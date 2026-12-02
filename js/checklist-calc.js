@@ -40,6 +40,7 @@
     return String(r).replace(".", ",");
   }
   /* Registro antigo sem status = Concluído. Parcial sem pct = 50. */
+  function equipeDe(e) { var n = e && e.equipe != null ? String(e.equipe) : ""; return n === ("Ad" + "ler") ? "Abner" : n; }
   function statusDe(e) { return e && e.tipo === "concluido" && e.status === "parcial" ? "parcial" : (e && e.tipo === "concluido" ? "concluido" : ""); }
   function pctDe(e) {
     if (statusDe(e) !== "parcial") return 100;
@@ -80,14 +81,14 @@
   function calcular(eventos) {
     var porId = {}, ultimo = {}, obras = {}, ordemObras = [], total = vazio("Total do dia");
     ordenar(eventos || []).forEach(function (e) {
-      var par = e.obraKey + "\u0001" + e.equipe;
+      var par = e.obraKey + "\u0001" + equipeDe(e);
       var t = seg(e.ts);
       if (e.tipo === "inicio") { ultimo[par] = t; return; }
       if (e.tipo !== "concluido") return;
       var o = obras[e.obraKey];
       if (!o) { o = vazio(e.obra); o.obraKey = e.obraKey; o.obra = e.obra; o.equipes = {}; o.ordemEq = []; obras[e.obraKey] = o; ordemObras.push(e.obraKey); }
-      var q = o.equipes[e.equipe];
-      if (!q) { q = o.equipes[e.equipe] = vazio(e.equipe); q.equipe = e.equipe; o.ordemEq.push(e.equipe); }
+      var eqNome = equipeDe(e), q = o.equipes[eqNome];
+      if (!q) { q = o.equipes[eqNome] = vazio(eqNome); q.equipe = eqNome; o.ordemEq.push(eqNome); }
       var ref = ultimo[par], ms = null;
       if (ref !== undefined) ms = Math.max(0, t - ref);
       ultimo[par] = t;
@@ -124,7 +125,7 @@
       var r = res.porId[e.id];
       var st = statusDe(e), pct = st ? pctDe(e) + "%" : "", eq = st ? fmtEq(centDe(e) / 100) : "";
       var rotStatus = st === "parcial" ? "Parcial" : (st === "concluido" ? "Concluído" : "");
-      L.push(linhaCsv([dataHoraLocal(e.ts, dia), e.tipo === "inicio" ? "Início de produção" : "Concluído", e.obra, e.equipe, rotStatus, pct, eq,
+      L.push(linhaCsv([dataHoraLocal(e.ts, dia), e.tipo === "inicio" ? "Início de produção" : "Concluído", e.obra, equipeDe(e), rotStatus, pct, eq,
         e.tipo === "inicio" ? "" : (r && r.ms !== null ? fmtDur(r.ms) : ""),
         e.tipo === "inicio" ? "" : (r && r.semInicio ? "sem início marcado: não entra no tempo" : "")]));
     });
@@ -160,7 +161,7 @@
     r.pct = pct(r.feitos, r.plan);
     return r;
   }
-  var api = { pct: pct, mediaDia: mediaDia, calcular: calcular, fmtDur: fmtDur, fmtEq: fmtEq, horaLocal: horaLocal, dataHoraLocal: dataHoraLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar, statusDe: statusDe, pctDe: pctDe, fracDe: fracDe };
+  var api = { pct: pct, mediaDia: mediaDia, calcular: calcular, fmtDur: fmtDur, fmtEq: fmtEq, horaLocal: horaLocal, dataHoraLocal: dataHoraLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar, statusDe: statusDe, pctDe: pctDe, fracDe: fracDe, equipeDe: equipeDe };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.HGIChecklistCalc = api;
 })(typeof window !== "undefined" ? window : this);

@@ -4,7 +4,7 @@
    Registro antigo sem status = Concluído. Campo "regiao" antigo é ignorado e permanece no registro. */
 (function (raiz) {
   var C = raiz.HGIChecklistCalc;
-  var EQUIPES = ["Fabi", "Jonas", "Adler", "Abimael"];
+  var EQUIPES = ["Fabi", "Jonas", "Abner", "Abimael"];
   var MANUAL = "__manual__";
 
   function esc(t) { return String(t === null || t === undefined ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -233,7 +233,7 @@
       evs.forEach(function (e) {
         var r = res.porId[e.id], tempo = "—";
         if (e.tipo === "concluido") tempo = r && r.ms !== null ? C.fmtDur(r.ms) : '<span class="ck-sem">sem início marcado</span>';
-        h += "<tr><td>" + esc(dataHora(e.ts)) + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" + rotuloStatus(e, r) +
+        h += "<tr><td>" + esc(dataHora(e.ts)) + "</td><td>" + esc(C.equipeDe(e)) + "</td><td>" + tempo + "</td><td>" + rotuloStatus(e, r) +
           '</td><td><button type="button" class="ck-x" data-id="' + esc(e.id) + '" aria-label="Remover registro">✕</button></td></tr>';
       });
       box.innerHTML = h + "</tbody></table></div>";
@@ -326,7 +326,7 @@
       if (!existe) { obrasSalvas.push(o.nome); gravarJSON(CH_OBRAS, obrasSalvas); }
     }
     function ultimoDoPar(key, eq) {
-      var l = C.ordenar(dados.eventos).filter(function (e) { return e.obraKey === key && e.equipe === eq; });
+      var l = C.ordenar(dados.eventos).filter(function (e) { return e.obraKey === key && C.equipeDe(e) === eq; });
       return l.length ? l[l.length - 1] : null;
     }
     function registrar(tipo, o, ts) {
@@ -386,7 +386,7 @@
       var e = dados.eventos.filter(function (x) { return x.id === id; })[0];
       if (!e || e.tipo !== "concluido") return;
       statusEd = { id: id, status: C.statusDe(e), pct: C.statusDe(e) === "parcial" ? C.pctDe(e) : 50 };
-      $("ck-st-info").textContent = e.obra + " · " + e.equipe + " · " + dataHora(e.ts);
+      $("ck-st-info").textContent = e.obra + " · " + C.equipeDe(e) + " · " + dataHora(e.ts);
       pintarStatusModal();
       $("ck-ov-status").hidden = false;
       $(statusEd.status === "parcial" ? "ck-st-parcial" : "ck-st-concluido").focus();
@@ -462,7 +462,7 @@
       C.ordenar(dados.eventos).reverse().forEach(function (e) {
         var r = res.porId[e.id], tempo = "—";
         if (e.tipo === "concluido") tempo = r && r.ms !== null ? C.fmtDur(r.ms) : '<span class="ck-sem">sem início marcado</span>';
-        h += "<tr><td>" + esc(e.obra) + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" + esc(dataHora(e.ts)) + "</td><td>" +
+        h += "<tr><td>" + esc(e.obra) + "</td><td>" + esc(C.equipeDe(e)) + "</td><td>" + tempo + "</td><td>" + esc(dataHora(e.ts)) + "</td><td>" +
           rotuloStatus(e, r) +
           '</td><td><button type="button" class="ck-x" data-id="' + esc(e.id) + '" aria-label="Remover registro">✕</button></td></tr>';
       });
@@ -472,7 +472,7 @@
     function andamento() {
       var pares = {}, agora = Date.now();
       C.ordenar(dados.eventos).forEach(function (e) {
-        var k = e.obraKey + "\u0001" + e.equipe, p = pares[k] || (pares[k] = { obra: e.obra, equipe: e.equipe, aptos: 0 });
+        var k = e.obraKey + "\u0001" + C.equipeDe(e), p = pares[k] || (pares[k] = { obra: e.obra, equipe: C.equipeDe(e), aptos: 0 });
         if (e.tipo === "concluido") p.aptos++;
         p.ultimo = e;
       });

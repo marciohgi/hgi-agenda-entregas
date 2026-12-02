@@ -59,7 +59,32 @@
     saida.sort(function (a, b) { return (ordem[a.grupo] - ordem[b.grupo]) || (a.data || "9").localeCompare(b.data || "9") || a.nome.localeCompare(b.nome, "pt"); });
     return saida;
   }
+  /* Velocímetros: as obras do checklist da semana, mais as concluídas na semana atual (dataConclusao entre a segunda e o domingo) = 100% verde. O seletor do checklist não muda. */
+  function listarObrasPainel(ents, hoje) {
+    var base = listarObras(ents, hoje), ids = {};
+    base.forEach(function (o) { ids[o.id] = 1; });
+    var seg = calc.segundaDe(hoje), limite = domingoDaSemana(hoje);
+    Object.keys(ents || {}).forEach(function (id) {
+      if (ids[id]) return;
+      var o = ents[id];
+      if (!o || typeof o !== "object" || !String(o.nome || "").trim()) return;
+      if (!enviadaOuPronta(o)) return;
+      var dc = ehIso(o.dataConclusao) ? o.dataConclusao : "";
+      if (!dc || dc < seg || dc > limite) return;
+      var q = X.qnum(o), tipo = ROT_TIPO[X.chaveTotal(o)] || ROT_TIPO[o.tipo] || "";
+      base.push({
+        id: id, hoje: false, nome: String(o.nome).trim(), grupo: "Concluídas na semana", data: dc, tipo: tipo, qtd: q,
+        rotulo: String(o.nome).trim() + (tipo ? " · " + tipo : "") + (q ? " · " + q + " aptos" : "") + " · concluída em " + calc.formatDataBR(dc).slice(0, 5),
+        atrasada: false, dataPrevista: dc, status: String(o.status || ""), statusCodigo: String(o.statusCodigo || ""),
+        concluidaAgenda: true
+      });
+    });
+    var ordem = { "Concluídas na semana": 0, "Hoje e atrasadas": 1, "Resto da semana": 2, "Sem data na agenda": 3, "Aberta pela agenda": 4 };
+    base.sort(function (a, b) { return (ordem[a.grupo] - ordem[b.grupo]) || (a.data || "9").localeCompare(b.data || "9") || a.nome.localeCompare(b.nome, "pt"); });
+    return base;
+  }
   window.HGIChecklistObras = listarObras;
+  window.HGIChecklistObrasPainel = listarObrasPainel;
 
   if (!/checklist\.html$/i.test(location.pathname)) return;
 

@@ -26,10 +26,10 @@ assert.strictEqual(r.total.aptos, 5);
 assert.strictEqual(c.fmtDur(3661000), "01:01:01");
 // pausa: novo início zera a referência
 var p = c.calcular([
-  { id: "a", tipo: "inicio", obraKey: "k", obra: "K", equipe: "Adler", ts: T(8, 0, 0) },
-  { id: "b", tipo: "concluido", obraKey: "k", obra: "K", equipe: "Adler", ts: T(8, 20, 0) },
-  { id: "c", tipo: "inicio", obraKey: "k", obra: "K", equipe: "Adler", ts: T(13, 0, 0) },
-  { id: "d", tipo: "concluido", obraKey: "k", obra: "K", equipe: "Adler", ts: T(13, 15, 0) }
+  { id: "a", tipo: "inicio", obraKey: "k", obra: "K", equipe: "Abner", ts: T(8, 0, 0) },
+  { id: "b", tipo: "concluido", obraKey: "k", obra: "K", equipe: "Abner", ts: T(8, 20, 0) },
+  { id: "c", tipo: "inicio", obraKey: "k", obra: "K", equipe: "Abner", ts: T(13, 0, 0) },
+  { id: "d", tipo: "concluido", obraKey: "k", obra: "K", equipe: "Abner", ts: T(13, 15, 0) }
 ]);
 assert.strictEqual(p.obras[0].ms, 35 * 60000);
 // remover registro recalcula
@@ -87,3 +87,20 @@ assert.strictEqual(c.dataHoraLocal(T(8, 30, 0), "2026-12-02"), "02/12/2026 08:30
 assert.strictEqual(c.dataHoraLocal(null, "2026-12-02"), "02/12/2026");
 assert.strictEqual(c.dataHoraLocal("x", "2026-12-02"), "02/12/2026");
 console.log("checklist-calc: ok (data e hora)");
+
+// registro antigo com a grafia anterior do nome da equipe é lido e contado como Abner (sem apagar o campo)
+var NOME_ANTIGO = "Ad" + "ler";
+var evA = [
+  { id: "1", tipo: "inicio", obraKey: "k", obra: "K", equipe: NOME_ANTIGO, ts: T(8, 0, 0) },
+  { id: "2", tipo: "concluido", obraKey: "k", obra: "K", equipe: NOME_ANTIGO, ts: T(8, 20, 0) },
+  { id: "3", tipo: "concluido", obraKey: "k", obra: "K", equipe: "Abner", ts: T(8, 40, 0) }
+];
+var ra = c.calcular(evA);
+assert.strictEqual(c.equipeDe({ equipe: NOME_ANTIGO }), "Abner");
+assert.strictEqual(ra.obras[0].equipes.length, 1);
+assert.strictEqual(ra.obras[0].equipes[0].equipe, "Abner");
+assert.strictEqual(ra.obras[0].equipes[0].aptos, 2);
+assert.strictEqual(ra.obras[0].ms, 40 * 60000);
+assert.ok(c.csv("2026-12-02", evA, ra).indexOf(NOME_ANTIGO) < 0);
+assert.ok(c.csv("2026-12-02", evA, ra).indexOf("Abner") > 0);
+console.log("checklist-calc: ok (equipe antiga lida como Abner)");

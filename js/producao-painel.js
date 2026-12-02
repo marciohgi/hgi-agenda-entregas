@@ -2,7 +2,7 @@
    Equivalentes vêm do localStorage hgi-checklist-dia-v2 deste aparelho — não inventa número.
    Toque no copo abre o checklist da obra. */
 (function () {
-  var calc = window.HGICalc, C = window.HGIChecklistCalc, listar = window.HGIChecklistObras;
+  var calc = window.HGICalc, C = window.HGIChecklistCalc, listar = window.HGIChecklistObrasPainel || window.HGIChecklistObras;
   var CH = "hgi-checklist-dia-v2";
   var app = document.getElementById("app");
   var uid = 0, obras = [], timer = 0;
@@ -42,16 +42,20 @@
       var plan = o.qtd > 0 ? o.qtd : 0;
       var eq = s.eq || 0;
       var concluida = !!o.concluidaAgenda || (plan > 0 && eq + 1e-9 >= plan);
+      var eqMostra = concluida && plan ? plan : eq;
       var pct = concluida && plan ? 100 : C.pct(eq, plan);
       var tom;
       if (concluida) tom = "verde";
       else if (o.atrasada) tom = "vermelho";
       else if (pct !== null && pct >= 85) tom = "verde";
       else tom = "laranja";
+      /* Situação no topo segue a agenda da semana, não o localStorage:
+         concluída na agenda nesta semana; em produção = hoje ou atrasada; planejada = resto da semana. */
+      var emProducao = !concluida && (o.grupo === "Hoje e atrasadas" || o.hoje || !!(o.dataPrevista && o.dataPrevista <= hoje) || !!(o.data && o.data <= hoje));
       return {
-        id: o.id, nome: o.nome, plan: plan, eq: eq, concluidos: s.concluidos || 0, parciais: s.parciais || 0,
+        id: o.id, nome: o.nome, plan: plan, eq: eqMostra, concluidos: concluida && plan ? plan : (s.concluidos || 0), parciais: s.parciais || 0,
         pct: pct, tom: tom, atrasada: !!o.atrasada && !concluida, concluida: concluida,
-        emProducao: !concluida && eq > 0, planejada: !concluida && !(eq > 0),
+        emProducao: emProducao, planejada: !concluida && !emProducao,
         dataPrevista: o.dataPrevista || o.data || "", status: statusTxt(o), grupo: o.grupo
       };
     });
