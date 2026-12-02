@@ -22,12 +22,15 @@
     if (!Array.isArray(regioes) || !regioes.length) regioes = REGIOES_PADRAO.slice();
     var obrasSalvas = lerJSON(CH_OBRAS, []);
     if (!Array.isArray(obrasSalvas)) obrasSalvas = [];
+    var CH_PLAN = "hgi-checklist-planejado";
+    var planLocal = lerJSON(CH_PLAN, {});
+    if (!planLocal || typeof planLocal !== "object" || Array.isArray(planLocal)) planLocal = {};
     var dados = novoDia();
     var salvo = lerJSON(CH, null);
-    if (salvo && salvo.dia === C.diaLocal(Date.now()) && Array.isArray(salvo.eventos)) dados = salvo;
+    if (salvo && salvo.dia === C.diaLocal(Date.now()) && Array.isArray(salvo.eventos)) { dados = salvo; if (!dados.incluir) dados.incluir = {}; }
     var sel = { obra: dados.sel && dados.sel.obra || "", equipe: dados.sel && dados.sel.equipe || "" };
 
-    function novoDia() { return { dia: C.diaLocal(Date.now()), eventos: [], fechadoEm: null, sel: {} }; }
+    function novoDia() { return { dia: C.diaLocal(Date.now()), eventos: [], fechadoEm: null, sel: {}, incluir: {} }; }
     function salvar() { dados.sel = { obra: sel.obra, equipe: sel.equipe }; gravarJSON(CH, dados); }
     function idNovo() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -37,9 +40,16 @@
       '<div class="ck-contador"><div class="num" id="ck-total">0</div><div class="lbl">aptos concluídos hoje</div></div>' +
       '<button type="button" class="ck-btn ck-fechar" id="ck-fechar-dia">Fechar o dia</button></section>' +
       '<div id="ck-faixa-fechado" class="ck-faixa" hidden></div>' +
+      '<div class="ck-abas" role="tablist"><button type="button" role="tab" class="ck-aba ativa" id="ck-aba-check" data-aba="check">Checklist</button>' +
+      '<button type="button" role="tab" class="ck-aba" id="ck-aba-media" data-aba="media">Média do dia <span id="ck-aba-pct"></span></button></div>' +
+      '<div id="ck-pg-check">' +
       '<section class="ck-card"><h3>1. Obra</h3><div class="ck-linha"><select id="ck-obra" aria-label="Obra"></select></div>' +
       '<div class="ck-linha" id="ck-manual-linha" hidden><input type="text" id="ck-obra-manual" placeholder="Digite o nome da obra" autocomplete="off" maxlength="120"></div>' +
-      '<p class="ck-nota" id="ck-obra-nota"></p></section>' +
+      '<p class="ck-nota" id="ck-obra-nota"></p>' +
+      '<div class="ck-prog" id="ck-prog" hidden><div class="ck-prog-cab"><b id="ck-prog-nome"></b><span id="ck-prog-txt"></span></div>' +
+      '<div class="ck-barra"><i id="ck-prog-barra"></i></div>' +
+      '<div class="ck-linha ck-plan"><label for="ck-plan">Aptos planejados</label><input type="number" id="ck-plan" min="1" max="9999" inputmode="numeric" placeholder="digite o planejado">' +
+      '<span class="ck-nota" id="ck-plan-fonte"></span></div></div></section>' +
       '<section class="ck-card"><h3>2. Equipe</h3><div class="ck-equipes" id="ck-equipes">' +
       EQUIPES.map(function (n) { return '<button type="button" data-equipe="' + n + '">' + n + "</button>"; }).join("") + "</div></section>" +
       '<section class="ck-card"><h3>3. Produção</h3>' +
@@ -54,8 +64,9 @@
       '<section class="ck-card"><h3>Resumo do dia por obra</h3><div id="ck-resumo"></div>' +
       '<p class="ck-nota">Tempo do apto = intervalo desde o <b>Iniciar produção</b> (1º apto) ou desde o <b>Concluído</b> anterior da mesma obra e equipe. ' +
       'Apto sem início marcado conta no total, mas fica sem tempo e fora da média. Depois de uma pausa, marque Iniciar produção de novo.</p></section>' +
-      '<section class="ck-card"><h3>Registros do dia</h3><div class="ck-rolagem"><table class="ck-tab"><thead><tr><th>Horário</th><th>Obra</th><th class="c-reg">Região</th><th>Equipe</th><th>Tempo do apto</th><th>Status</th><th></th></tr></thead>' +
-      '<tbody id="ck-corpo"></tbody></table></div></section>' +
+      '<section class="ck-card"><h3>Registros do dia</h3><div class="ck-rolagem"><table class="ck-tab"><thead><tr><th>Empresa / obra</th><th class="c-reg">Região</th><th>Equipe</th><th>Tempo do apto</th><th>Horário</th><th>Status</th><th></th></tr></thead>' +
+      '<tbody id="ck-corpo"></tbody></table></div></section></div>' +
+      '<div id="ck-pg-media" hidden><section class="ck-card"><h3>Média do dia</h3><div id="ck-media"></div></section></div>' +
       '<div class="ck-ov" id="ck-ov" hidden role="dialog" aria-modal="true" aria-labelledby="ck-ov-tit"><div class="ck-modal"><div class="ck-modal-cab"><h3 id="ck-ov-tit">Resumo final do dia</h3>' +
       '<button type="button" class="ck-x-fechar" id="ck-ov-x" aria-label="Fechar">×</button></div><div class="ck-modal-corpo" id="ck-ov-corpo"></div>' +
       '<div class="ck-modal-pe"><button type="button" class="ck-btn ck-iniciar" id="ck-csv">⬇ Baixar CSV</button>' +
@@ -102,8 +113,88 @@
       }
       return { key: sel.obra, nome: op.getAttribute("data-nome") || op.textContent };
     }
-    elObra.addEventListener("change", function () { sel.obra = elObra.value; $("ck-manual-linha").hidden = sel.obra !== MANUAL; if (sel.obra === MANUAL) elManual.focus(); aviso(""); salvar(); situacao(); });
-    elManual.addEventListener("input", situacao);
+    elObra.addEventListener("change", function () { sel.obra = elObra.value; $("ck-manual-linha").hidden = sel.obra !== MANUAL; if (sel.obra === MANUAL) elManual.focus(); aviso(""); salvar(); situacao(); desenharProgresso(); });
+    elManual.addEventListener("input", function () { situacao(); desenharProgresso(); });
+
+    /* ---- planejado e progresso ---- */
+    function agendaItem(key) { return obrasAgenda.filter(function (x) { return "a:" + x.id === key; })[0] || null; }
+    function planOf(key) {
+      var n = planLocal[key];
+      if (n > 0) return { n: n, fonte: "digitado neste aparelho" };
+      var a = agendaItem(key);
+      if (a && a.qtd > 0) return { n: a.qtd, fonte: "quantidade da agenda" };
+      return { n: 0, fonte: "" };
+    }
+    function feitosDe(key) { return dados.eventos.filter(function (e) { return e.tipo === "concluido" && e.obraKey === key; }).length; }
+    function barra(p) { return '<div class="ck-barra"><i style="width:' + Math.min(100, p || 0) + '%"' + (p >= 100 ? ' class="cheia"' : "") + "></i></div>"; }
+    function fmtPct(p) { return p === null ? "—" : String(p).replace(".", ",") + "%"; }
+    function desenharProgresso() {
+      var o = obraAtual(), box = $("ck-prog");
+      if (!o) { box.hidden = true; return; }
+      box.hidden = false;
+      var pl = planOf(o.key), f = feitosDe(o.key), p = C.pct(f, pl.n);
+      $("ck-prog-nome").textContent = o.nome;
+      $("ck-prog-txt").textContent = pl.n ? f + " de " + pl.n + " aptos · " + fmtPct(p) : f + " aptos concluídos · sem planejado";
+      var b = $("ck-prog-barra"); b.style.width = Math.min(100, p || 0) + "%"; b.classList.toggle("cheia", p >= 100);
+      var inp = $("ck-plan");
+      if (document.activeElement !== inp) inp.value = planLocal[o.key] > 0 ? planLocal[o.key] : (pl.n || "");
+      $("ck-plan-fonte").textContent = pl.n ? "Fonte: " + pl.fonte + ". Pode corrigir aqui." : "A agenda não tem a quantidade desta obra: digite o planejado.";
+    }
+    $("ck-plan").addEventListener("input", function () {
+      var o = obraAtual(); if (!o) return;
+      var n = parseInt(this.value, 10);
+      if (n > 0) planLocal[o.key] = Math.min(n, 9999); else delete planLocal[o.key];
+      gravarJSON(CH_PLAN, planLocal); desenharResumoEMedia();
+      var pl = planOf(o.key), f = feitosDe(o.key), p = C.pct(f, pl.n);
+      $("ck-prog-txt").textContent = pl.n ? f + " de " + pl.n + " aptos · " + fmtPct(p) : f + " aptos concluídos · sem planejado";
+      var b = $("ck-prog-barra"); b.style.width = Math.min(100, p || 0) + "%"; b.classList.toggle("cheia", p >= 100);
+    });
+    function desenharResumoEMedia() { desenharMedia(); $("ck-resumo").innerHTML = tabelaResumo(C.calcular(dados.eventos), true); }
+
+    /* ---- média do dia ---- */
+    function incluidaPadrao(key) {
+      var a = agendaItem(key);
+      return !!(a && a.hoje) || dados.eventos.some(function (e) { return e.obraKey === key; });
+    }
+    function obrasDoDia() {
+      var mapa = {}, ordem = [];
+      function add(key, nome) { if (!mapa[key]) { mapa[key] = { key: key, nome: nome }; ordem.push(key); } }
+      obrasAgenda.forEach(function (a) { add("a:" + a.id, a.nome); });
+      dados.eventos.forEach(function (e) { add(e.obraKey, e.obra); });
+      return ordem.map(function (k) {
+        var o = mapa[k], inc = dados.incluir[k];
+        o.incluir = inc === undefined ? incluidaPadrao(k) : !!inc;
+        o.plan = planOf(k).n; o.feitos = feitosDe(k);
+        return o;
+      });
+    }
+    function desenharMedia() {
+      var L = obrasDoDia(), m = C.mediaDia(L);
+      $("ck-aba-pct").textContent = m.pct === null ? "" : "· " + fmtPct(m.pct);
+      var h = '<div class="ck-media-topo"><div class="ck-media-pct">' + fmtPct(m.pct) + '</div><div class="ck-media-info"><b>' + m.feitos + " de " + m.plan + " aptos planejados no dia</b><span>" +
+        m.obras + (m.obras === 1 ? " obra" : " obras") + " na conta" + (m.alem ? " · +" + m.alem + " além do planejado" : "") + "</span></div></div>" + barra(m.pct);
+      if (m.semPlano) h += '<p class="ck-nota alerta">' + m.semPlano + (m.semPlano === 1 ? " obra marcada está" : " obras marcadas estão") + " sem planejado e ficou fora da conta. Digite o planejado na aba Checklist, em “Aptos planejados”.</p>";
+      h += '<p class="ck-nota">100% = soma do planejado do dia das obras marcadas abaixo. O percentual sobe a cada apto concluído (cada obra conta no máximo o próprio planejado). ' +
+        "Marcadas por padrão: obras da agenda com entrega hoje e obras com registro hoje. Marque ou desmarque para ajustar o dia.</p>";
+      if (!L.length) return ($("ck-media").innerHTML = h + '<p class="ck-vazio">Nenhuma obra na lista ainda.</p>');
+      h += '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>No dia</th><th>Empresa / obra</th><th class="n">Planejado</th><th class="n">Concluídos</th><th>Progresso</th></tr></thead><tbody>';
+      L.forEach(function (o) {
+        var p = C.pct(o.feitos, o.plan);
+        h += '<tr class="' + (o.incluir ? "" : "fora") + '"><td><input type="checkbox" class="ck-inc" data-k="' + esc(o.key) + '"' + (o.incluir ? " checked" : "") + ' aria-label="Incluir ' + esc(o.nome) + ' no dia"></td><td>' + esc(o.nome) +
+          '</td><td class="n">' + (o.plan || '<span class="ck-sem">sem planejado</span>') + '</td><td class="n">' + o.feitos + "</td><td>" + (o.plan ? barra(p) + '<small class="ck-pct">' + fmtPct(p) + "</small>" : "—") + "</td></tr>";
+      });
+      $("ck-media").innerHTML = h + "</tbody></table></div>";
+    }
+    $("ck-media").addEventListener("change", function (ev) {
+      var c = ev.target.closest(".ck-inc"); if (!c) return;
+      dados.incluir[c.getAttribute("data-k")] = c.checked; salvar(); desenharMedia();
+    });
+    function abrirAba(nome) {
+      $("ck-pg-check").hidden = nome !== "check"; $("ck-pg-media").hidden = nome !== "media";
+      Array.prototype.forEach.call(document.querySelectorAll(".ck-aba"), function (b) { var on = b.getAttribute("data-aba") === nome; b.classList.toggle("ativa", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+      if (nome === "media") desenharMedia();
+    }
+    document.querySelector(".ck-abas").addEventListener("click", function (ev) { var b = ev.target.closest(".ck-aba"); if (b) abrirAba(b.getAttribute("data-aba")); });
 
     /* ---- equipe e região ---- */
     function pintarEquipe() {
@@ -169,7 +260,7 @@
     });
     $("ck-limpar").addEventListener("click", function () {
       sel.obra = ""; sel.equipe = ""; elManual.value = ""; elReg.value = ""; elObra.value = "";
-      $("ck-manual-linha").hidden = true; pintarEquipe(); aviso(""); salvar(); situacao(); elObra.focus();
+      $("ck-manual-linha").hidden = true; pintarEquipe(); aviso(""); salvar(); situacao(); desenharProgresso(); elObra.focus();
     });
     $("ck-corpo").addEventListener("click", function (ev) {
       var b = ev.target.closest(".ck-x"); if (!b) return;
@@ -183,15 +274,16 @@
     /* ---- desenho ---- */
     function tabelaResumo(res, comEquipes) {
       if (!res.obras.length) return '<p class="ck-vazio">Nenhum apartamento concluído ainda hoje.</p>';
-      var h = '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>Obra</th><th class="n">Aptos</th><th class="n">Com tempo</th><th class="n">Sem tempo</th><th class="n">Tempo total</th><th class="n">Média por apto</th></tr></thead><tbody>';
+      var h = '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>Obra</th><th class="n">Aptos</th><th class="n">Com tempo</th><th class="n">Sem tempo</th><th class="n">Tempo total</th><th class="n">Média por apto</th><th>Progresso</th></tr></thead><tbody>';
       res.obras.forEach(function (o) {
-        h += '<tr class="obra"><td>' + esc(o.obra) + '</td><td class="n">' + o.aptos + '</td><td class="n">' + o.comTempo + '</td><td class="n' + (o.semTempo ? " alerta" : "") + '">' + o.semTempo + '</td><td class="n">' + (o.comTempo ? C.fmtDur(o.ms) : "—") + '</td><td class="n"><b>' + C.fmtDur(o.media) + "</b></td></tr>";
+        var pl = planOf(o.obraKey).n, pr = C.pct(o.aptos, pl);
+        h += '<tr class="obra"><td>' + esc(o.obra) + '</td><td class="n">' + o.aptos + '</td><td class="n">' + o.comTempo + '</td><td class="n' + (o.semTempo ? " alerta" : "") + '">' + o.semTempo + '</td><td class="n">' + (o.comTempo ? C.fmtDur(o.ms) : "—") + '</td><td class="n"><b>' + C.fmtDur(o.media) + "</b></td><td>" + (pl ? barra(pr) + '<small class="ck-pct">' + o.aptos + "/" + pl + " · " + fmtPct(pr) + "</small>" : '<small class="ck-pct">sem planejado</small>') + "</td></tr>";
         if (comEquipes) o.equipes.forEach(function (q) {
-          h += '<tr class="eq"><td>↳ ' + esc(q.equipe) + '</td><td class="n">' + q.aptos + '</td><td class="n">' + q.comTempo + '</td><td class="n">' + q.semTempo + '</td><td class="n">' + (q.comTempo ? C.fmtDur(q.ms) : "—") + '</td><td class="n">' + C.fmtDur(q.media) + "</td></tr>";
+          h += '<tr class="eq"><td>↳ ' + esc(q.equipe) + '</td><td class="n">' + q.aptos + '</td><td class="n">' + q.comTempo + '</td><td class="n">' + q.semTempo + '</td><td class="n">' + (q.comTempo ? C.fmtDur(q.ms) : "—") + '</td><td class="n">' + C.fmtDur(q.media) + "</td><td></td></tr>";
         });
       });
       var t = res.total;
-      h += '<tr class="tot"><td>Total do dia</td><td class="n">' + t.aptos + '</td><td class="n">' + t.comTempo + '</td><td class="n">' + t.semTempo + '</td><td class="n">' + C.fmtDur(t.ms) + '</td><td class="n">' + C.fmtDur(t.media) + "</td></tr></tbody></table></div>";
+      h += '<tr class="tot"><td>Total do dia</td><td class="n">' + t.aptos + '</td><td class="n">' + t.comTempo + '</td><td class="n">' + t.semTempo + '</td><td class="n">' + C.fmtDur(t.ms) + '</td><td class="n">' + C.fmtDur(t.media) + "</td><td></td></tr></tbody></table></div>";
       if (t.semTempo) h += '<p class="ck-nota alerta">' + t.semTempo + (t.semTempo === 1 ? " apto está" : " aptos estão") + " sem tempo porque não havia início marcado para a obra e equipe. Eles contam no total, mas não entram no tempo nem na média.</p>";
       return h;
     }
@@ -209,12 +301,12 @@
       C.ordenar(dados.eventos).reverse().forEach(function (e) {
         var r = res.porId[e.id], tempo = "—";
         if (e.tipo === "concluido") tempo = r && r.ms !== null ? C.fmtDur(r.ms) : '<span class="ck-sem">sem início marcado</span>';
-        h += "<tr><td>" + C.horaLocal(e.ts) + "</td><td>" + esc(e.obra) + '</td><td class="c-reg">' + esc(e.regiao || "—") + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" +
+        h += "<tr><td>" + esc(e.obra) + '</td><td class="c-reg">' + esc(e.regiao || "—") + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" + C.horaLocal(e.ts) + "</td><td>" +
           (e.tipo === "inicio" ? '<span class="ck-st ini">Início</span>' : '<span class="ck-st">Concluído</span>') +
           '</td><td><button type="button" class="ck-x" data-id="' + esc(e.id) + '" aria-label="Remover registro">✕</button></td></tr>';
       });
       $("ck-corpo").innerHTML = h || '<tr><td colspan="7" class="ck-vazio">Nenhum registro ainda hoje.</td></tr>';
-      andamento(); situacao();
+      andamento(); situacao(); desenharProgresso(); desenharMedia();
     }
     function andamento() {
       var pares = {}, agora = Date.now();
@@ -277,10 +369,17 @@
     }, 1000);
 
     desenharObras(); desenharRegioes(); pintarEquipe(); desenharTudo();
+    if (opts.obra && opts.origem !== "agenda") { var ach = obrasSalvas.filter(function (n) { return norm(n) === norm(opts.obra); })[0]; if (ach) { sel.obra = "m:" + norm(ach); desenharObras(); desenharProgresso(); } opts.obra = null; }
     return {
       definirObras: function (lista, info) {
         obrasAgenda = lista || []; infoAgenda = info || ""; agendaPronta = true;
-        desenharObras(); situacao();
+        if (opts.obra) {
+          var alvo = String(opts.obra), alvoN = norm(alvo), achou = null;
+          obrasAgenda.forEach(function (a) { if (a.id === alvo || (!achou && norm(a.nome) === alvoN)) achou = a; });
+          if (achou) { sel.obra = "a:" + achou.id; salvar(); }
+          opts.obra = null;
+        }
+        desenharObras(); situacao(); desenharProgresso(); desenharMedia();
       },
       _estado: function () { return { dados: dados, sel: sel }; }
     };

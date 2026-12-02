@@ -304,6 +304,9 @@
   .item .card-topo .nome{flex:1;min-width:0}
   .item .btn-card-editar{flex:none;background:#fff;color:#c86220;border:1px solid #E87731;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap}
   .item .btn-card-editar:hover,.item .btn-card-editar:focus{background:#E87731;color:#fff;outline:none}
+  .item .card-acoes{flex:none;display:flex;gap:4px;align-items:flex-start}
+  .item .btn-card-producao{flex:none;background:#111;color:#fff;border:1px solid #111;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap}
+  .item .btn-card-producao:hover,.item .btn-card-producao:focus{background:#E87731;border-color:#E87731;outline:none}
   .tipo-chip{display:inline-block;margin:4px 0 1px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#fff;vertical-align:middle}
   .t-eletrica{background:var(--eletrica)}.t-qdc{background:var(--qdc)}.t-hidraulica,.t-hidraulica-fria{background:var(--hidr-fria)}
   .t-hidraulica-quente{background:var(--hidr-quente)}.t-hidraulica-esgoto{background:var(--hidr-esgoto)}.t-hidraulica-sem{background:var(--hidr-sem)}
@@ -493,7 +496,7 @@
   }
   @media (prefers-reduced-motion:reduce){.item .alerta-mini.lote-vencido,.alerta-lote-vencido.alerta{animation:none}}
 </style>
-<link rel="stylesheet" href="css/modulos.css?v=20261202-0830">
+<link rel="stylesheet" href="css/modulos.css?v=20261202-0915">
 </head>
 <body>
 <div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
@@ -523,6 +526,7 @@
       <button type="button" class="btn-incluir" id="incluir">+ Incluir lembrete</button>
       <button type="button" class="btn-relatorio" id="relatorio">Gerar relatório</button>
       <button type="button" class="btn-relatorio" id="relatorio-entregas">Gerar relatório de entregas</button>
+      <button type="button" class="btn-lancar" id="abrir-producao" onclick="location.href='checklist.html'">▶ Produção</button>
     </div>
     <p>Grupo HGI · Kits elétricos, hidráulicos e gás</p>
     <div class="nav"><button type="button" id="ant">◀ Semana anterior</button><button type="button" id="hoje">Hoje / esta semana</button><button type="button" id="prox">Próxima semana ▶</button><select id="semanas" aria-label="Escolher semana"></select><label class="filtro-cliente"><span>Cliente</span><select id="filtro-cliente" aria-label="Filtrar por cliente"><option value="">Todos</option></select></label><label class="filtro-cliente"><span>Tipo</span><select id="filtro-tipo" aria-label="Filtrar por tipo de entrega"><option value="">Todos</option></select></label></div>
@@ -573,7 +577,7 @@
 
   <div class="outras" id="outras"><div class="rot" id="outras-rot">Sem data definida</div><div class="lista" id="outras-lista"></div></div>
 
-  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261202-0830</span></footer>
+  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261202-0915</span></footer>
 </div>
 
 <div class="ov" id="ov">
@@ -757,11 +761,11 @@
 
 <div class="dd-etapa" id="n-dd-etapa" role="listbox" hidden></div>
 
-<script src="js/firebase-config.js?v=20261202-0830"></script>
-<script src="js/calculos.js?v=20261202-0830"></script>
-<script src="js/sessao.js?v=20261202-0830"></script>
-<script src="js/kits-resumo.js?v=20261202-0830"></script>
-<script src="js/relatorio-pdf.js?v=20261202-0830"></script>
+<script src="js/firebase-config.js?v=20261202-0915"></script>
+<script src="js/calculos.js?v=20261202-0915"></script>
+<script src="js/sessao.js?v=20261202-0915"></script>
+<script src="js/kits-resumo.js?v=20261202-0915"></script>
+<script src="js/relatorio-pdf.js?v=20261202-0915"></script>
 <script>
 (function(){
   var DB="https://hgi-agenda-entregas-ab559-default-rtdb.firebaseio.com";
@@ -1401,7 +1405,11 @@
     var be=document.createElement("span");be.className="btn-card-editar";be.setAttribute("role","button");be.setAttribute("tabindex","0");be.textContent="✎ Editar";be.title="Editar obra: datas, previsão, tipo, nome e quantidade";
     function editaCard(ev){ev.preventDefault();ev.stopPropagation();abrirEdicao(x.id)}
     be.addEventListener("click",editaCard);be.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" ")editaCard(ev)});
-    topo.appendChild(be);b.appendChild(topo);
+    var bp=document.createElement("span");bp.className="btn-card-producao";bp.setAttribute("role","button");bp.setAttribute("tabindex","0");bp.textContent="▶ Produção";bp.title="Abrir o checklist de produção desta obra";
+    function abreProducao(ev){ev.preventDefault();ev.stopPropagation();location.href="checklist.html?obra="+encodeURIComponent(x.id)}
+    bp.addEventListener("click",abreProducao);bp.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" ")abreProducao(ev)});
+    var acs=document.createElement("span");acs.className="card-acoes";acs.appendChild(bp);acs.appendChild(be);
+    topo.appendChild(acs);b.appendChild(topo);
     var tc=document.createElement("span");tc.className="tipo-chip "+clsTipo(o);tc.textContent=rotTipo(o);b.appendChild(tc);
     var dest=document.createElement("div");dest.className="dest";
     function linha(cls,txt){var d=document.createElement("div");d.className=cls;d.textContent=txt;dest.appendChild(d)}

@@ -90,7 +90,22 @@
     return L.join("\r\n") + "\r\n";
   }
 
-  var api = { calcular: calcular, fmtDur: fmtDur, horaLocal: horaLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar };
+  /* Progresso de uma obra: aptos concluídos ÷ aptos planejados (null se não há planejado). */
+  function pct(feitos, plan) { return plan > 0 ? Math.round(feitos / plan * 1000) / 10 : null; }
+  /* Média do dia: 100% = soma do planejado das obras incluídas no dia.
+     Cada obra conta no máximo o próprio planejado (aptos além do planejado aparecem à parte, não cobrem outra obra).
+     Obra incluída sem planejado fica fora da conta e é avisada. linhas: [{ plan, feitos, incluir }] */
+  function mediaDia(linhas) {
+    var r = { plan: 0, feitos: 0, alem: 0, semPlano: 0, obras: 0, pct: null };
+    (linhas || []).forEach(function (l) {
+      if (!l.incluir) return;
+      if (!(l.plan > 0)) { r.semPlano++; return; }
+      r.obras++; r.plan += l.plan; r.feitos += Math.min(l.feitos, l.plan); r.alem += Math.max(0, l.feitos - l.plan);
+    });
+    r.pct = pct(r.feitos, r.plan);
+    return r;
+  }
+  var api = { pct: pct, mediaDia: mediaDia, calcular: calcular, fmtDur: fmtDur, horaLocal: horaLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.HGIChecklistCalc = api;
 })(typeof window !== "undefined" ? window : this);

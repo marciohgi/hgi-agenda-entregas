@@ -74,10 +74,35 @@ body.checklist .hgi-gate-card button:hover{background:var(--ck-lar);filter:none}
 .ck-x-fechar{background:none;border:0;color:#fff;font-size:34px;cursor:pointer;line-height:1;padding:0 8px}
 .ck-modal-corpo{padding:16px 18px;overflow:auto}
 .ck-modal-pe{padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid #e5e5e5}
+.ck-abas{display:flex;gap:10px;margin-bottom:12px}
+.ck-aba{flex:1;font:inherit;font-size:19px;font-weight:bold;padding:16px 10px;border:3px solid #111;background:#fff;color:#111;border-radius:10px;cursor:pointer;min-height:60px}
+.ck-aba.ativa{background:#111;color:#fff;border-color:#111;box-shadow:inset 0 -5px 0 var(--ck-lar)}
+.ck-aba span{color:var(--ck-lar)}
+.ck-prog{margin-top:14px;border-top:1px solid #e5e5e5;padding-top:12px}
+.ck-prog[hidden]{display:none}
+.ck-prog-cab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:18px;margin-bottom:6px}
+.ck-prog-cab span{font-weight:bold;color:var(--ck-lar2)}
+.ck-barra{height:22px;background:#e8e8e8;border-radius:11px;overflow:hidden;min-width:90px}
+.ck-barra i{display:block;height:100%;width:0;background:var(--ck-lar);border-radius:11px;transition:width .4s}
+.ck-barra i.cheia{background:var(--ck-verde)}
+.ck-plan{align-items:center}
+.ck-plan label{font-weight:bold;font-size:15px}
+.ck .ck-plan input[type=number]{flex:0 0 190px;font:inherit;font-size:20px;padding:12px;border:2px solid #ccc;border-radius:10px;min-height:56px}
+.ck-pct{display:block;font-size:12px;color:#555;margin-top:3px}
+.ck-media-topo{display:flex;align-items:center;gap:18px;margin-bottom:10px}
+.ck-media-pct{font-size:56px;font-weight:800;color:var(--ck-lar);line-height:1}
+.ck-media-info{display:flex;flex-direction:column;gap:3px;font-size:17px}
+.ck-media-info span{font-size:14px;color:#555}
+.ck-inc{width:30px;height:30px;accent-color:var(--ck-lar)}
+.ck-tab tr.fora td{color:#999}
 @media (max-width:700px){
   .ck-equipes{grid-template-columns:repeat(2,1fr)}
   .c-reg{display:none}
-  .ck-tab td,.ck-tab th{padding:9px;font-size:14px}
+  .ck-tab td,.ck-tab th{padding:8px 5px;font-size:13px}
+  .ck-tab th{white-space:normal}
+  .ck-x{width:38px;height:38px;font-size:15px}
+  .ck-st{padding:3px 8px;font-size:12px}
+  .ck-media-pct{font-size:44px}
 }
 @media print{
   body.checklist .ck-cab,body.checklist .ck-rodape,.ck>section,.ck>#ck-faixa-fechado{display:none!important}
