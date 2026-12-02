@@ -47,7 +47,8 @@ assert.strictEqual(c.fracDe(ev[1]), 1);
 assert.strictEqual(r.obras[0].concluidos, 4);
 assert.strictEqual(r.obras[0].parciais, 0);
 assert.strictEqual(r.obras[0].eq, 4);
-assert.ok(s.indexOf("Horário;Tipo;Obra;Equipe;Status") >= 0);
+assert.ok(s.indexOf("Data e hora;Tipo;Obra;Equipe;Status") >= 0);
+assert.ok(s.indexOf("02/12/2026 08:30:00") >= 0);
 assert.ok(s.indexOf("Região") < 0);
 assert.ok(s.indexOf("Equivalente") > 0);
 // parcial 50%: entra no somatório e na média por equivalente
@@ -81,3 +82,8 @@ assert.strictEqual(md.concluidos, 19);
 assert.strictEqual(md.parciais, 1);
 console.log("checklist-calc: ok (parcial + compatibilidade)");
 
+
+assert.strictEqual(c.dataHoraLocal(T(8, 30, 0), "2026-12-02"), "02/12/2026 08:30:00");
+assert.strictEqual(c.dataHoraLocal(null, "2026-12-02"), "02/12/2026");
+assert.strictEqual(c.dataHoraLocal("x", "2026-12-02"), "02/12/2026");
+console.log("checklist-calc: ok (data e hora)");

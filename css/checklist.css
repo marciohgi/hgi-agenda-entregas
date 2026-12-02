@@ -114,6 +114,30 @@ body.checklist .hgi-gate-card button:hover{background:var(--ck-lar);filter:none}
   .ck-st,.ck-btn-st{padding:8px 10px;font-size:14px;min-height:48px}
   .ck-media-pct{font-size:44px}
 }
+
+.ck-topo-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ck-rapido{border:2px solid #111;border-top:6px solid var(--ck-lar)}
+.ck-rapido-cab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
+.ck-rapido-cab h3{margin:0}
+.ck-rapido-cab .ck-nota{margin:0}
+.ck-obras-btns{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:8px 0 12px}
+.ck-obra-btn{font:inherit;text-align:left;background:#fff;color:#111;border:3px solid #111;border-radius:10px;padding:10px 12px;min-height:64px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.ck-obra-btn b{font-size:15px;line-height:1.2}
+.ck-obra-btn span{font-size:12px;color:#555}
+.ck-obra-btn.ativa{background:var(--ck-lar);border-color:var(--ck-lar);color:#fff;box-shadow:0 0 0 4px rgba(232,119,49,.3)}
+.ck-obra-btn.ativa span{color:#fff}
+.ck-obra-btn.atrasada{border-color:#b42318}
+.ck-obra-btn.atrasada:not(.ativa) b{color:#b42318}
+.ck-maisum-linha{align-items:center}
+.ck-maisum{background:var(--ck-verde);flex:2 1 280px;font-size:26px;min-height:72px;box-shadow:0 6px 0 #167a42}
+.ck-maisum:active{transform:translateY(2px);box-shadow:0 4px 0 #167a42}
+.ck-marcas{margin-top:16px;border-top:1px solid #e5e5e5;padding-top:12px}
+.ck-marcas h4{margin:0 0 8px;font-size:16px}
+@media (max-width:700px){
+  .ck-obras-btns{grid-template-columns:repeat(2,1fr)}
+  .ck-maisum{font-size:22px;min-height:64px;flex:1 1 100%}
+}
+
 @media print{
   body.checklist .ck-cab,body.checklist .ck-rodape,.ck>section,.ck>#ck-faixa-fechado{display:none!important}
   .ck-ov{position:static;background:none;padding:0;display:block}

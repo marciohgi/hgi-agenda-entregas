@@ -24,6 +24,16 @@
   function horaLocal(ts) { var d = new Date(ts); return dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds()); }
   function diaLocal(ts) { var d = new Date(ts); return d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate()); }
   function dataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; }
+  /* DD/MM/AAAA HH:MM:SS. Se o ts não tiver data válida, usa a data do dia salvo (registros antigos). */
+  function dataHoraLocal(ts, diaIso) {
+    var d = ts !== null && ts !== undefined && isFinite(+ts) ? new Date(+ts) : null;
+    var ok = d && !isNaN(d.getTime());
+    var dia = ok ? diaLocal(d.getTime()) : "";
+    var hora = ok ? horaLocal(d.getTime()) : "";
+    var data = dataBR(dia) || dataBR(diaIso) || "";
+    if (!data && !hora) return "";
+    return data ? (hora ? data + " " + hora : data) : hora;
+  }
   function fmtEq(n) {
     if (n === null || n === undefined || !isFinite(n)) return "—";
     var r = Math.round(n * 100) / 100;
@@ -109,12 +119,12 @@
     L.push(linhaCsv(["Média", "tempo total ÷ soma dos equivalentes com tempo"]));
     L.push("");
     L.push(linhaCsv(["REGISTROS"]));
-    L.push(linhaCsv(["Horário", "Tipo", "Obra", "Equipe", "Status", "Percentual", "Equivalente", "Tempo do apto", "Observação"]));
+    L.push(linhaCsv(["Data e hora", "Tipo", "Obra", "Equipe", "Status", "Percentual", "Equivalente", "Tempo do apto", "Observação"]));
     ordenar(eventos).forEach(function (e) {
       var r = res.porId[e.id];
       var st = statusDe(e), pct = st ? pctDe(e) + "%" : "", eq = st ? fmtEq(centDe(e) / 100) : "";
       var rotStatus = st === "parcial" ? "Parcial" : (st === "concluido" ? "Concluído" : "");
-      L.push(linhaCsv([horaLocal(e.ts), e.tipo === "inicio" ? "Início de produção" : "Concluído", e.obra, e.equipe, rotStatus, pct, eq,
+      L.push(linhaCsv([dataHoraLocal(e.ts, dia), e.tipo === "inicio" ? "Início de produção" : "Concluído", e.obra, e.equipe, rotStatus, pct, eq,
         e.tipo === "inicio" ? "" : (r && r.ms !== null ? fmtDur(r.ms) : ""),
         e.tipo === "inicio" ? "" : (r && r.semInicio ? "sem início marcado: não entra no tempo" : "")]));
     });
@@ -150,7 +160,7 @@
     r.pct = pct(r.feitos, r.plan);
     return r;
   }
-  var api = { pct: pct, mediaDia: mediaDia, calcular: calcular, fmtDur: fmtDur, fmtEq: fmtEq, horaLocal: horaLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar, statusDe: statusDe, pctDe: pctDe, fracDe: fracDe };
+  var api = { pct: pct, mediaDia: mediaDia, calcular: calcular, fmtDur: fmtDur, fmtEq: fmtEq, horaLocal: horaLocal, dataHoraLocal: dataHoraLocal, diaLocal: diaLocal, dataBR: dataBR, csv: csv, ordenar: ordenar, statusDe: statusDe, pctDe: pctDe, fracDe: fracDe };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.HGIChecklistCalc = api;
 })(typeof window !== "undefined" ? window : this);

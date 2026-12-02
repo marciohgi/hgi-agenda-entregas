@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261202-0940";
+  var VERSAO = "20261202-1010";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -22,7 +22,7 @@
   conferirVersao();
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") conferirVersao(); });
   if (EQUIPE_OCULTA && /equipe\.html$/i.test(location.pathname)) { location.replace("index.html"); return; }
-  var paginaNova = /(?:almoxarifado|romaneio|financeiro|painel|heitor|checklist|equipe)\.html$/i.test(location.pathname);
+  var paginaNova = /(?:almoxarifado|romaneio|financeiro|painel|heitor|checklist|producao-painel|equipe)\.html$/i.test(location.pathname);
   var exemplo = paginaNova && /(?:\?|&)exemplo=1(?:&|$)/.test(location.search);
   var papelExemplo = /(?:\?|&)papel=almoxarife(?:&|$)/.test(location.search) ? "almoxarife" : "total";
   var state = { pronto: false, uid: "", email: "", nome: "", setor: "", papel: "", token: "" };
@@ -62,6 +62,8 @@
     { id: "heitor", href: "heitor.html", rot: "Heitor", papeis: ["total"] },
     // Checklist de Produção (pedido do Márcio, 02/12): aptos concluídos por obra e equipe, com tempo. Só lê a agenda.
     { id: "checklist", href: "checklist.html", rot: "Checklist", papeis: ["total"] },
+    // Velocímetros da produção da semana (pedido do Márcio, 02/12): copos por obra, progresso deste aparelho.
+    { id: "producao-painel", href: "producao-painel.html", rot: "Velocímetros", papeis: ["total"] },
     // Equipe escondida da barra por enquanto (pedido do Márcio, 24/11). Para voltar: oculto: false.
     { id: "equipe", href: "equipe.html", rot: "Equipe", papeis: ["total"], oculto: EQUIPE_OCULTA }
   ];

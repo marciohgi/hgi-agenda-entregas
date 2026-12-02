@@ -49,7 +49,10 @@
       var dataTxt = !ref ? "sem data" : (orig < hoje ? "atrasada desde " + calc.formatDataBR(orig).slice(0, 5) : calc.formatDataBR(ref).slice(0, 5));
       saida.push({
         id: id, hoje: ref === hoje && orig === hoje, nome: String(o.nome).trim(), grupo: grupo, data: ref, tipo: tipo, qtd: q,
-        rotulo: String(o.nome).trim() + (tipo ? " · " + tipo : "") + (q ? " · " + q + " aptos" : "") + " · " + dataTxt
+        rotulo: String(o.nome).trim() + (tipo ? " · " + tipo : "") + (q ? " · " + q + " aptos" : "") + " · " + dataTxt,
+        atrasada: !!(orig && orig < hoje), dataPrevista: orig || ref || "",
+        status: String(o.status || ""), statusCodigo: String(o.statusCodigo || ""),
+        concluidaAgenda: !!(forcada && enviadaOuPronta(o))
       });
     });
     var ordem = { "Hoje e atrasadas": 0, "Resto da semana": 1, "Sem data na agenda": 2, "Aberta pela agenda": 3 };
@@ -57,6 +60,8 @@
     return saida;
   }
   window.HGIChecklistObras = listarObras;
+
+  if (!/checklist\.html$/i.test(location.pathname)) return;
 
   HGI.aoEntrar(function (s) {
     if (s.papel !== "total") { HGI.mostrarBloqueio("checklist"); return; }
