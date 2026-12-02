@@ -326,13 +326,50 @@
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
             },
             "ts": {
-              ".validate": "newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 172800000"
+              ".validate": "newData.isNumber() && newData.val() <= now + 300000 && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || newData.val() >= now - 172800000)"
             },
             "qtd": {
               ".validate": "newData.val() == 1"
             },
             "unidade": {
               ".validate": "newData.val() == 'apartamento' || newData.val() == 'hall'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "correcoes": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+        "$dia": {
+          ".validate": "$dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+          "$id": {
+            ".write": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total' && !data.exists() && newData.exists()",
+            ".validate": "newData.hasChildren(['tipo', 'dia', 'porUid', 'porNome', 'em']) && newData.child('porUid').val() == auth.uid && (newData.child('tipo').val() == 'exclusao' || newData.child('tipo').val() == 'inclusao')",
+            "tipo": {
+              ".validate": "newData.val() == 'exclusao' || newData.val() == 'inclusao'"
+            },
+            "dia": {
+              ".validate": "newData.isString() && newData.val() == $dia"
+            },
+            "eventoId": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "evento": {
+              ".validate": "newData.hasChildren()"
+            },
+            "porUid": {
+              ".validate": "newData.val() == auth.uid"
+            },
+            "porNome": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+            },
+            "em": {
+              ".validate": "newData.isNumber()"
+            },
+            "observacao": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
             },
             "$other": {
               ".validate": false

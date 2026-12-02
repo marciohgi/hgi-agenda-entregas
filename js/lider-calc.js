@@ -91,6 +91,43 @@
     var j = janelaMs || 30000;
     return agora - ultimo.ts >= -5000 && agora - ultimo.ts <= j;
   }
+  /* Agrupa eventos do dia para a tela de correção da diretoria.
+     Retorna [{ equipe, itens: [{ obraId, obra, halls: [ev], aptos: [ev] }] }], ev com id. */
+  function agruparEventos(evs) {
+    var porEq = {}, ordemEq = [];
+    Object.keys(evs || {}).forEach(function (k) {
+      var e = evs[k];
+      if (!e || !(Number(e.qtd) > 0)) return;
+      var eq = String(e.equipe || "?");
+      if (!porEq[eq]) { porEq[eq] = { equipes: eq, obras: {}, ordem: [] }; ordemEq.push(eq); }
+      var g = porEq[eq];
+      var oid = e.obraId || e.obra || "?";
+      if (!g.obras[oid]) { g.obras[oid] = { obraId: oid, obra: e.obra || oid, halls: [], aptos: [] }; g.ordem.push(oid); }
+      var rec = { id: k, ts: +e.ts || 0, unidade: e.unidade || "apartamento", qtd: Number(e.qtd), uid: e.uid || "", equipe: eq, obra: e.obra || "", obraId: e.obraId || "" };
+      if (e.unidade === "hall") g.obras[oid].halls.push(rec);
+      else g.obras[oid].aptos.push(rec);
+    });
+    function porTs(a, b) { return a.ts - b.ts; }
+    ordemEq.sort(function (a, b) { return a.localeCompare(b, "pt"); });
+    return ordemEq.map(function (eq) {
+      var g = porEq[eq];
+      g.ordem.sort(function (a, b) { return String(g.obras[a].obra).localeCompare(String(g.obras[b].obra), "pt"); });
+      return {
+        equipe: eq,
+        itens: g.ordem.map(function (oid) {
+          var o = g.obras[oid];
+          o.halls.sort(porTs); o.aptos.sort(porTs);
+          return o;
+        })
+      };
+    });
+  }
+  /* Instante para um lançamento de correção no dia escolhido: agora se for hoje (SP), senão meio-dia desse dia em SP. */
+  function tsDoDia(diaIso, agora) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(diaIso || "")) return agora;
+    if (diaSP(agora) === diaIso) return agora;
+    return new Date(diaIso + "T12:00:00-03:00").getTime();
+  }
   /* Lista pública de obras para os líderes, a partir da lista do checklist (HGIChecklistObras). */
   function obrasParaLideres(lista) {
     var o = {};
@@ -100,7 +137,7 @@
     });
     return o;
   }
-  var api = { diaSP: diaSP, somar: somar, resumoDia: resumoDia, podeDesfazer: podeDesfazer, rotuloUnidade: rotuloUnidade, obrasParaLideres: obrasParaLideres, equipeChecklist: equipeChecklist, LIDER_EQUIPE_CHECKLIST: LIDER_EQUIPE_CHECKLIST, fmtHojeObra: fmtHojeObra };
+  var api = { diaSP: diaSP, somar: somar, resumoDia: resumoDia, podeDesfazer: podeDesfazer, rotuloUnidade: rotuloUnidade, obrasParaLideres: obrasParaLideres, equipeChecklist: equipeChecklist, LIDER_EQUIPE_CHECKLIST: LIDER_EQUIPE_CHECKLIST, fmtHojeObra: fmtHojeObra, agruparEventos: agruparEventos, tsDoDia: tsDoDia };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.HGILiderCalc = api;
 })(typeof window !== "undefined" ? window : this);

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correção dos lançamentos · Grupo HGI</title>
+<script>if(/[?&]exemplo=1(?:&|$)/.test(location.search))document.documentElement.classList.add("hgi-exemplo");</script>
+<link rel="stylesheet" href="css/modulos.css?v=20261202-1440">
+<link rel="stylesheet" href="css/correcao.css?v=20261202-1440">
+</head>
+<body class="pagina cr">
+<div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
+  <div class="hgi-gate-card">
+    <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+    <h2 id="hgi-gate-titulo">Entrar · Grupo HGI</h2>
+    <p class="sub">Correção dos lançamentos dos líderes. Só a diretoria entra aqui.</p>
+    <form id="hgi-gate-form">
+      <label>Usuário ou setor<input type="text" id="hgi-setor" autocomplete="username" required placeholder="Ex.: marcio, diretoria"></label>
+      <label>Senha<input type="password" id="hgi-senha" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p id="hgi-gate-erro" class="hgi-erro" role="alert"></p>
+    </form>
+  </div>
+</div>
+<div class="miolo">
+  <header class="topo">
+    <div class="marca">
+      <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+      <div>
+        <h1>Correção dos lançamentos</h1>
+        <p>Só a diretoria. Apaga um toque errado ou lança +1 hall / +1 apartamento. O velocímetro atualiza na hora. Tudo fica registrado.</p>
+      </div>
+    </div>
+    <div class="topo-lado">
+      <nav id="hgi-nav" class="hgi-modnav" aria-label="Módulos"></nav>
+      <div id="hgi-quem"></div>
+    </div>
+  </header>
+  <main id="app"></main>
+  <footer class="rodape">Grupo HGI · uso interno · não altera a agenda (/entregas)</footer>
+</div>
+<script src="js/firebase-config.js?v=20261202-1440"></script>
+<script src="js/calculos.js?v=20261202-1440"></script>
+<script src="js/sessao.js?v=20261202-1440"></script>
+<script src="js/dados.js?v=20261202-1440"></script>
+<script src="js/lider-calc.js?v=20261202-1440"></script>
+<script src="js/correcao.js?v=20261202-1440"></script>
+</body>
+</html>

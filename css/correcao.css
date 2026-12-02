@@ -1,0 +1,37 @@
+/* Correção dos lançamentos · diretoria · preto, branco, laranja #E87731 */
+.cr .miolo{max-width:1100px;margin:0 auto}
+.cr-barra{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 18px;margin:0 0 16px;padding:12px 14px;background:#111;border-radius:12px;border:1px solid #333}
+.cr-barra label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:#ccc}
+.cr-barra input,.cr-barra select{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:2px solid #444;background:#000;color:#fff}
+.cr-barra input:focus,.cr-barra select:focus{outline:none;border-color:#E87731}
+.cr-resumo{margin:0;color:#ddd;font-size:15px}
+.cr-resumo b{color:#E87731}
+.cr-aviso{margin:0 0 14px;color:#bbb;font-size:14px}
+.cr-grupo{margin:0 0 18px;border:1px solid #333;border-radius:12px;overflow:hidden;background:#0c0c0c}
+.cr-grupo h2{margin:0;padding:10px 14px;background:#161616;border-bottom:3px solid #E87731;font-size:20px}
+.cr-obra{padding:10px 14px 14px;border-top:1px solid #2a2a2a}
+.cr-obra h3{margin:0 0 8px;font-size:16px}
+.cr-obra h3 span{font-weight:600;color:#aaa;font-size:13px}
+.cr-lista{list-style:none;margin:0;padding:0}
+.cr-lista li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:7px 0;border-top:1px solid #222;font-size:15px}
+.cr-lista li:first-child{border-top:0}
+.cr-hora{font-variant-numeric:tabular-nums;font-weight:800;min-width:74px}
+.cr-un{display:inline-block;min-width:7.5rem;color:#E87731;font-weight:700}
+.cr-un.apto{color:#ddd}
+.cr-btn{font:inherit;font-size:14px;font-weight:800;padding:6px 12px;border-radius:8px;border:2px solid #fff;background:#000;color:#fff;cursor:pointer}
+.cr-btn:hover,.cr-btn:focus{border-color:#E87731;color:#E87731;outline:none}
+.cr-btn.mais{border-color:#E87731;color:#000;background:#E87731}
+.cr-btn.mais:hover{background:#ff8a3d;color:#000}
+.cr-acoes{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.cr-form{margin:18px 0 0;padding:14px;border:1px dashed #E87731;border-radius:12px}
+.cr-form h2{margin:0 0 10px;font-size:18px;color:#E87731}
+.cr-form .linha{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.cr-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
+.cr-form select{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:2px solid #444;background:#000;color:#fff;min-width:160px}
+.cr-vazio{color:#aaa;padding:8px 0}
+.cr-msg{min-height:22px;margin:8px 0 0;font-weight:700}
+.cr-msg.ok{color:#86efac}
+.cr-msg.erro{color:#ff8a80}
+.cr-hist{margin-top:24px}
+.cr-hist h2{font-size:18px}
+.cr-hist li{font-size:13px;color:#bbb;padding:4px 0;border-top:1px solid #222}

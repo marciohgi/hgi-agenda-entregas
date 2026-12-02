@@ -5,7 +5,7 @@
    Grava: /lideres/{uid}/obra (obra atual) e /producaoLideres/eventos/{hoje}/{pushId} (+1 com horário). Nunca grava em /entregas. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, L = window.HGILiderCalc;
-  var VERSAO = "20261202-1400";
+  var VERSAO = "20261202-1440";
   var JANELA_DESFAZER = 30000;
   var st = { uid: "", perfil: null, obras: {}, obra: null, evs: {}, offset: 0, online: true, trocando: false, ultimoLocal: null };
   var fechar = [];

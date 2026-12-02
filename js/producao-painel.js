@@ -387,6 +387,8 @@
     document.body.classList.add("hgi-ok");
     HGI.montarChrome("producao-painel");
     ligarControles();
+    var bc = document.getElementById("vp-btn-correcao");
+    if (bc && HGI.exemplo) bc.href = "correcao.html?exemplo=1";
     var negou = function () { pintar([], "Sem permissão para ler a agenda."); };
     HGIDados.escutar("entregas", function (v) {
       entregasAtual = v || {};

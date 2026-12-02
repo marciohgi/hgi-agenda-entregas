@@ -180,7 +180,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - Romaneio não numera: publique as regras e confira se o papel é `total` ou `almoxarife`.
 - A agenda antiga parou para quem não tem conta: também é o esperado, depois das regras.
 
-## Página do líder (lider.html) · v20261202-1400
+## Página do líder (lider.html) · v20261202-1440
 
 - Cada líder de produção (Fabielly, Jhonas, Abiner, Abimael) tem login próprio (`usuario@setor.grupohgi.com.br`, papel `lider`). O líder que entrar em qualquer outra página é mandado para `lider.html`; a página dele não usa a barra de módulos.
 - Tela: obra atual (fica até "Finalizar obra" ou "Trocar") e dois botões grandes: "Mais um hall" (principal) e "Mais um apartamento". Todos os líderes lançam as duas unidades. "Desfazer último" aparece por 30 s.
@@ -188,3 +188,4 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - Toques: `/producaoLideres/eventos/{AAAA-MM-DD}/{pushId}` = { uid, equipe, setor, obraId, obra, ts, qtd: 1, unidade }. O líder só cria os próprios eventos e só apaga o próprio nos primeiros 10 min (regra do banco).
 - Lista de obras do líder: `/producaoLideres/obras`, publicada pelo acesso total (Agenda, Checklist, Velocímetros) com o mesmo critério do checklist (`js/lider-obras-sync.js`). Nada é gravado em `/entregas`.
 - Velocímetros: somam ao vivo os apartamentos dos líderes da semana + equivalentes do checklist do aparelho. Halls aparecem à parte.
+- Correção (só diretoria): botão **Correção** nos Velocímetros ou `correcao.html`. Lista os lançamentos do dia (data escolhida), apaga um toque errado ou lança +1. O registro vai para `/producaoLideres/correcoes`. Líderes não entram nesta tela.

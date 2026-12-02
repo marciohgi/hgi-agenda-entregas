@@ -43,4 +43,17 @@ assert.strictEqual(L.rotuloUnidade("hall", 2), "halls");
 var ob = L.obrasParaLideres([{ id: "-Nabc", nome: "AORB", qtd: 24, dataPrevista: "2026-12-01", grupo: "Hoje e atrasadas", atrasada: true }, { id: "a/b", nome: "x" }]);
 assert.deepStrictEqual(Object.keys(ob), ["-Nabc"]);
 assert.strictEqual(ob["-Nabc"].qtd, 24);
+var ag = L.agruparEventos({
+  a: { equipe: "Abiner", obraId: "S", obra: "SMART", qtd: 1, unidade: "hall", ts: 20, uid: "u" },
+  b: { equipe: "Abiner", obraId: "S", obra: "SMART", qtd: 1, unidade: "apartamento", ts: 10, uid: "u" },
+  c: { equipe: "Fabielly", obraId: "A", obra: "AORB", qtd: 1, unidade: "hall", ts: 5, uid: "v" }
+});
+assert.strictEqual(ag.length, 2);
+assert.strictEqual(ag[0].equipe, "Abiner");
+assert.strictEqual(ag[0].itens[0].halls.length, 1);
+assert.strictEqual(ag[0].itens[0].aptos[0].id, "b");
+assert.strictEqual(ag[1].equipe, "Fabielly");
+var agora = Date.UTC(2026, 11, 2, 17, 0, 0);
+assert.strictEqual(L.tsDoDia("2026-12-02", agora), agora);
+assert.strictEqual(L.tsDoDia("2026-12-01", agora), new Date("2026-12-01T12:00:00-03:00").getTime());
 console.log("lider-calc: ok");
