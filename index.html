@@ -300,12 +300,12 @@
   .alerta .ldata{font-size:11px;color:#a0473d;margin-top:4px}
   .btn.verm{background:#c0392b}
   .btn.lar{background:#E87731}.btn.lar:hover{background:#c86220}
-  .item .card-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
-  .item .card-topo .nome{flex:1;min-width:0}
-  .item .btn-card-editar{flex:none;background:#fff;color:#c86220;border:1px solid #E87731;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap}
+  .item .card-topo{display:block}
+  .item .card-topo .nome{display:block;min-width:0;overflow-wrap:anywhere}
+  .item .card-acoes{display:flex;flex-wrap:wrap;gap:4px;align-items:stretch;margin-top:8px;width:100%;position:static;float:none}
+  .item .btn-card-editar{flex:1 1 auto;background:#fff;color:#c86220;border:1px solid #E87731;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap;text-align:center}
   .item .btn-card-editar:hover,.item .btn-card-editar:focus{background:#E87731;color:#fff;outline:none}
-  .item .card-acoes{flex:none;display:flex;gap:4px;align-items:flex-start}
-  .item .btn-card-producao{flex:none;background:#111;color:#fff;border:1px solid #111;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap}
+  .item .btn-card-producao{flex:1 1 auto;background:#111;color:#fff;border:1px solid #111;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.4;white-space:nowrap;text-align:center}
   .item .btn-card-producao:hover,.item .btn-card-producao:focus{background:#E87731;border-color:#E87731;outline:none}
   .tipo-chip{display:inline-block;margin:4px 0 1px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#fff;vertical-align:middle}
   .t-eletrica{background:var(--eletrica)}.t-qdc{background:var(--qdc)}.t-hidraulica,.t-hidraulica-fria{background:var(--hidr-fria)}
@@ -496,7 +496,7 @@
   }
   @media (prefers-reduced-motion:reduce){.item .alerta-mini.lote-vencido,.alerta-lote-vencido.alerta{animation:none}}
 </style>
-<link rel="stylesheet" href="css/modulos.css?v=20261202-1115">
+<link rel="stylesheet" href="css/modulos.css?v=20261202-1130">
 </head>
 <body>
 <div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
@@ -577,7 +577,7 @@
 
   <div class="outras" id="outras"><div class="rot" id="outras-rot">Sem data definida</div><div class="lista" id="outras-lista"></div></div>
 
-  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261202-1115</span></footer>
+  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261202-1130</span></footer>
 </div>
 
 <div class="ov" id="ov">
@@ -761,11 +761,11 @@
 
 <div class="dd-etapa" id="n-dd-etapa" role="listbox" hidden></div>
 
-<script src="js/firebase-config.js?v=20261202-1115"></script>
-<script src="js/calculos.js?v=20261202-1115"></script>
-<script src="js/sessao.js?v=20261202-1115"></script>
-<script src="js/kits-resumo.js?v=20261202-1115"></script>
-<script src="js/relatorio-pdf.js?v=20261202-1115"></script>
+<script src="js/firebase-config.js?v=20261202-1130"></script>
+<script src="js/calculos.js?v=20261202-1130"></script>
+<script src="js/sessao.js?v=20261202-1130"></script>
+<script src="js/kits-resumo.js?v=20261202-1130"></script>
+<script src="js/relatorio-pdf.js?v=20261202-1130"></script>
 <script>
 (function(){
   var DB="https://hgi-agenda-entregas-ab559-default-rtdb.firebaseio.com";
@@ -1402,6 +1402,7 @@
     if(atraso)b.setAttribute("data-atrasada","1");
     var topo=document.createElement("div");topo.className="card-topo";
     var nm=document.createElement("span");nm.className="nome";nm.textContent=o.nome||x.id;topo.appendChild(nm);
+    b.appendChild(topo);
     var be=document.createElement("span");be.className="btn-card-editar";be.setAttribute("role","button");be.setAttribute("tabindex","0");be.textContent="✎ Editar";be.title="Editar obra: datas, previsão, tipo, nome e quantidade";
     function editaCard(ev){ev.preventDefault();ev.stopPropagation();abrirEdicao(x.id)}
     be.addEventListener("click",editaCard);be.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" ")editaCard(ev)});
@@ -1409,7 +1410,6 @@
     function abreProducao(ev){ev.preventDefault();ev.stopPropagation();location.href="checklist.html?obra="+encodeURIComponent(x.id)}
     bp.addEventListener("click",abreProducao);bp.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" ")abreProducao(ev)});
     var acs=document.createElement("span");acs.className="card-acoes";acs.appendChild(bp);acs.appendChild(be);
-    topo.appendChild(acs);b.appendChild(topo);
     var tc=document.createElement("span");tc.className="tipo-chip "+clsTipo(o);tc.textContent=rotTipo(o);b.appendChild(tc);
     var dest=document.createElement("div");dest.className="dest";
     function linha(cls,txt){var d=document.createElement("div");d.className=cls;d.textContent=txt;dest.appendChild(d)}
@@ -1452,6 +1452,7 @@
       b.appendChild(bc);
     }
     if(atraso){var sa=document.createElement("span");sa.className="selo-atraso";sa.textContent=atraso;b.appendChild(sa)}
+    b.appendChild(acs);
     b.addEventListener("click",function(){abrir(x.id)});return b;
   }
   function botaoAdd(data){var b=document.createElement("button");b.className="add-dia";b.type="button";b.textContent="+ Adicionar";
