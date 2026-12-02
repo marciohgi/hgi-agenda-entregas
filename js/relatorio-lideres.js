@@ -50,7 +50,7 @@
 
   /* ---------- gráfico de linhas em SVG (leve, sem biblioteca) ---------- */
   function linhas(o) {
-    var W = 680, H = 270, pl = 38, pr = 14, pt = 14, pb = 30, iw = W - pl - pr, ih = H - pt - pb;
+    var W = 680, H = 270, pl = 38, pr = 26, pt = 14, pb = 30, iw = W - pl - pr, ih = H - pt - pb;
     var max = 0;
     o.series.forEach(function (s) { s.valores.forEach(function (v) { if (v > max) max = v; }); });
     var passo = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : max <= 100 ? 20 : 50;
