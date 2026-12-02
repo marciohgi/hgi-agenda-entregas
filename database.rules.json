@@ -258,6 +258,9 @@
         "equipe": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
         },
+        "equipeChecklist": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
         "setor": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
         },

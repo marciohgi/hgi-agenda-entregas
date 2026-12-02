@@ -3,8 +3,23 @@
    Cada toque em "Mais um" grava 1 evento com horário. "Desfazer último" apaga o próprio evento.
    No velocímetro: apartamentos dos líderes somam aos equivalentes do checklist deste aparelho (fontes diferentes,
    não há dupla contagem entre elas; o mesmo apartamento não deve ser lançado nas duas). "hall" não entra no copo de aptos;
-   aparece à parte. */
+   aparece à parte.
+
+   Nomes de login/exibição dos líderes × botão da equipe no checklist (tablet):
+     Fabielly → Fabi, Jhonas → Jonas, Abiner → Abner, Abimael → Abimael.
+   São fontes diferentes (celular × tablet): o copo soma as duas, então o mesmo item
+   não deve ser lançado nas duas. O mapa evita misturar nomes novos com os antigos
+   se no futuro se agrupar por equipe. Nomes antigos (Fabi, Jonas, Abner, Adler) também resolvem. */
 (function (raiz) {
+  var LIDER_EQUIPE_CHECKLIST = {
+    Fabielly: "Fabi", Jhonas: "Jonas", Abiner: "Abner", Abimael: "Abimael", Teste: "Teste",
+    Fabi: "Fabi", Jonas: "Jonas", Abner: "Abner", Adler: "Abner"
+  };
+  function equipeChecklist(equipe) {
+    var n = equipe == null ? "" : String(equipe);
+    if (n === "Ad" + "ler") return "Abner";
+    return LIDER_EQUIPE_CHECKLIST[n] || n;
+  }
   function dois(n) { return (n < 10 ? "0" : "") + n; }
   /* Dia em São Paulo (AAAA-MM-DD) de um instante. */
   function diaSP(ts) {
@@ -33,11 +48,13 @@
         if (!e || typeof e !== "object" || !e.obraId) return;
         var q = Number(e.qtd);
         if (!(q > 0)) return;
-        var o = mapa[e.obraId] || (mapa[e.obraId] = { aptos: 0, halls: 0, ultimoTs: 0, porEquipe: {} });
+        var o = mapa[e.obraId] || (mapa[e.obraId] = { aptos: 0, halls: 0, ultimoTs: 0, porEquipe: {}, porEquipeChecklist: {} });
         var eq = String(e.equipe || "?");
+        var ck = equipeChecklist(eq) || eq;
         var pe = o.porEquipe[eq] || (o.porEquipe[eq] = { aptos: 0, halls: 0 });
-        if (e.unidade === "hall") { o.halls += q; pe.halls += q; }
-        else { o.aptos += q; pe.aptos += q; }
+        var pc = o.porEquipeChecklist[ck] || (o.porEquipeChecklist[ck] = { aptos: 0, halls: 0 });
+        if (e.unidade === "hall") { o.halls += q; pe.halls += q; pc.halls += q; }
+        else { o.aptos += q; pe.aptos += q; pc.aptos += q; }
         if (+e.ts > o.ultimoTs) o.ultimoTs = +e.ts;
       });
     });
@@ -45,15 +62,28 @@
   }
   /* Eventos de um líder num dia: total, por obra e o último (para desfazer). evs: { id: evento } */
   function resumoDia(evs, obraId) {
-    var r = { total: 0, naObra: 0, ultimo: null };
+    var r = { total: 0, naObra: 0, aptos: 0, halls: 0, aptosNaObra: 0, hallsNaObra: 0, ultimo: null };
     Object.keys(evs || {}).forEach(function (k) {
       var e = evs[k];
       if (!e || !(Number(e.qtd) > 0)) return;
-      r.total += Number(e.qtd);
-      if (obraId && e.obraId === obraId) r.naObra += Number(e.qtd);
-      if (!r.ultimo || (+e.ts || 0) > (+r.ultimo.ts || 0)) r.ultimo = { id: k, ts: +e.ts || 0, obraId: e.obraId };
+      var q = Number(e.qtd), hall = e.unidade === "hall";
+      r.total += q;
+      if (hall) r.halls += q; else r.aptos += q;
+      if (obraId && e.obraId === obraId) {
+        r.naObra += q;
+        if (hall) r.hallsNaObra += q; else r.aptosNaObra += q;
+      }
+      if (!r.ultimo || (+e.ts || 0) > (+r.ultimo.ts || 0)) r.ultimo = { id: k, ts: +e.ts || 0, obraId: e.obraId, unidade: e.unidade || "apartamento" };
     });
     return r;
+  }
+  /* Texto "Hoje nesta obra: N halls · M apartamentos". */
+  function fmtHojeObra(r) {
+    var partes = [];
+    if (r.hallsNaObra) partes.push(r.hallsNaObra + " " + rotuloUnidade("hall", r.hallsNaObra));
+    if (r.aptosNaObra) partes.push(r.aptosNaObra + " " + rotuloUnidade("apartamento", r.aptosNaObra));
+    if (!partes.length) partes.push("0");
+    return "Hoje nesta obra: " + partes.join(" · ");
   }
   /* Pode desfazer o último toque? Só dentro da janela (padrão 30 s). */
   function podeDesfazer(ultimo, agora, janelaMs) {
@@ -70,7 +100,7 @@
     });
     return o;
   }
-  var api = { diaSP: diaSP, somar: somar, resumoDia: resumoDia, podeDesfazer: podeDesfazer, rotuloUnidade: rotuloUnidade, obrasParaLideres: obrasParaLideres };
+  var api = { diaSP: diaSP, somar: somar, resumoDia: resumoDia, podeDesfazer: podeDesfazer, rotuloUnidade: rotuloUnidade, obrasParaLideres: obrasParaLideres, equipeChecklist: equipeChecklist, LIDER_EQUIPE_CHECKLIST: LIDER_EQUIPE_CHECKLIST, fmtHojeObra: fmtHojeObra };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   raiz.HGILiderCalc = api;
 })(typeof window !== "undefined" ? window : this);

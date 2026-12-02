@@ -1,11 +1,11 @@
 /* Página do líder de produção (lider.html). Independente do resto do sistema: não usa sessao.js nem a barra de módulos.
-   Lê:   /usuarios/{uid}/papel (precisa ser "lider"), /lideres/{uid} (nome, equipe, setor, unidade, obra atual),
+   Lê:   /usuarios/{uid}/papel (precisa ser "lider"), /lideres/{uid} (nome, equipe, equipeChecklist, setor, obra atual),
          /producaoLideres/obras (lista da semana publicada pelo painel da diretoria),
          /producaoLideres/eventos/{hoje} filtrado pelo próprio uid.
    Grava: /lideres/{uid}/obra (obra atual) e /producaoLideres/eventos/{hoje}/{pushId} (+1 com horário). Nunca grava em /entregas. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, L = window.HGILiderCalc;
-  var VERSAO = "20261202-1215";
+  var VERSAO = "20261202-1400";
   var JANELA_DESFAZER = 30000;
   var st = { uid: "", perfil: null, obras: {}, obra: null, evs: {}, offset: 0, online: true, trocando: false, ultimoLocal: null };
   var fechar = [];
@@ -124,7 +124,6 @@
   }
 
   /* ---------- telas ---------- */
-  function unidade() { return st.perfil && st.perfil.unidade === "hall" ? "hall" : "apartamento"; }
   function pintar() {
     if (!st.perfil) return;
     if (!st.obra || st.trocando) { pintarObras(); mostrar("ld-escolher"); return; }
@@ -134,7 +133,6 @@
     if (o && o.dataPrevista) info.push((o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista));
     info.push("desde " + dataBR(L.diaSP(st.obra.desde)) + " " + hora(st.obra.desde));
     $("ld-obra-info").textContent = info.join(" · ");
-    $("ld-mais-txt").textContent = unidade() === "hall" ? "Mais um hall" : "Mais um apartamento";
     mostrar("ld-principal");
     pintarContagem();
   }
@@ -182,10 +180,13 @@
 
   function pintarContagem() {
     if (!st.obra) return;
-    var r = L.resumoDia(st.evs, st.obra.obraId), u = unidade();
-    $("ld-hoje").innerHTML = "Hoje nesta obra: <b>" + r.naObra + "</b> " + L.rotuloUnidade(u, r.naObra) +
-      (r.total !== r.naObra ? " · " + r.total + " no dia" : "") +
-      (r.ultimo ? " · último " + hora(r.ultimo.ts) : "");
+    var r = L.resumoDia(st.evs, st.obra.obraId);
+    var txt = L.fmtHojeObra(r);
+    /* destaca os números */
+    txt = txt.replace(/(\d+)/g, "<b>$1</b>");
+    if (r.total !== r.naObra) txt += " · " + r.total + " no dia";
+    if (r.ultimo) txt += " · último " + hora(r.ultimo.ts);
+    $("ld-hoje").innerHTML = txt;
     atualizarDesfazer();
   }
   function ultimoDesfazivel() {
@@ -198,22 +199,27 @@
   function atualizarDesfazer() { if ($("ld-desfazer")) $("ld-desfazer").hidden = !ultimoDesfazivel(); }
 
   var travado = false;
-  $("ld-mais").addEventListener("click", function () {
+  function lancar(unidade, botao) {
     if (travado || !st.obra || !st.perfil) return;
+    if (unidade !== "hall" && unidade !== "apartamento") return;
     travado = true; setTimeout(function () { travado = false; }, 700);
-    var b = $("ld-mais"); b.classList.add("toque"); setTimeout(function () { b.classList.remove("toque"); }, 150);
+    if (botao) { botao.classList.add("toque"); setTimeout(function () { botao.classList.remove("toque"); }, 150); }
     try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
     var dia = hoje(), ts = agora();
     var ref = db("producaoLideres/eventos/" + dia).push();
     var ev = { uid: st.uid, equipe: String(st.perfil.equipe || st.perfil.nome).slice(0, 40), setor: String(st.perfil.setor || "Produção").slice(0, 40),
-      obraId: st.obra.obraId, obra: st.obra.nome, ts: ts, qtd: 1, unidade: unidade() };
+      obraId: st.obra.obraId, obra: st.obra.nome, ts: ts, qtd: 1, unidade: unidade };
     st.ultimoLocal = { id: ref.key, ts: ts, dia: dia, pendente: true };
     ref.set(ev).then(function () {
       if (st.ultimoLocal && st.ultimoLocal.id === ref.key) st.ultimoLocal.pendente = false;
-      if (st.online) status("Registrado " + hora(ts) + " · já está no velocímetro", "ok");
+      if (st.online) status("Registrado " + hora(ts) + " · " + L.rotuloUnidade(unidade, 1) + " · já está no velocímetro", "ok");
     }).catch(function () { status("Não foi aceito. Confira a obra e tente de novo.", "off"); });
     if (!st.online) status("Sem internet: guardado no celular, sobe quando o sinal voltar.", "off");
     atualizarDesfazer();
+  }
+  ["ld-mais-hall", "ld-mais-apto"].forEach(function (id) {
+    var b = $(id);
+    if (b) b.addEventListener("click", function () { lancar(b.getAttribute("data-unidade"), b); });
   });
   $("ld-desfazer").addEventListener("click", function () {
     var u = ultimoDesfazivel();

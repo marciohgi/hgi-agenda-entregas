@@ -4,6 +4,9 @@
    Registro antigo sem status = Concluído. Campo "regiao" antigo é ignorado e permanece no registro. */
 (function (raiz) {
   var C = raiz.HGIChecklistCalc;
+  /* Botões do checklist no tablet (nomes curtos, inalterados).
+     No celular os líderes entram como Fabielly, Jhonas, Abiner e Abimael.
+     Mapa líder → este botão: HGILiderCalc.equipeChecklist (js/lider-calc.js). */
   var EQUIPES = ["Fabi", "Jonas", "Abner", "Abimael"];
   var MANUAL = "__manual__";
 

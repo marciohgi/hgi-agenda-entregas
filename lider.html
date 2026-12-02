@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Produção · Líder · Grupo HGI</title>
-<link rel="stylesheet" href="css/lider.css?v=20261202-1215">
+<link rel="stylesheet" href="css/lider.css?v=20261202-1400">
 </head>
 <body>
 <!-- Página do LÍDER: independente do resto do sistema. Só grava em /producaoLideres e em /lideres/{uid}/obra. -->
@@ -20,7 +20,7 @@
   <h1>Produção</h1>
   <p class="ld-sub">Acesso do líder</p>
   <form id="ld-form" autocomplete="on">
-    <label>Usuário<input type="text" id="ld-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Ex.: abner"></label>
+    <label>Usuário<input type="text" id="ld-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Ex.: abiner"></label>
     <label>Senha<input type="password" id="ld-senha" autocomplete="current-password" required></label>
     <button type="submit" class="ld-btn-entrar" id="ld-entrar">Entrar</button>
     <p class="ld-erro" id="ld-erro" role="alert"></p>
@@ -52,10 +52,16 @@
     <span class="ld-obra-info" id="ld-obra-info"></span>
     <span class="ld-obra-trocar">Trocar ›</span>
   </button>
-  <button type="button" class="ld-mais" id="ld-mais">
-    <span class="ld-mais-mais">+1</span>
-    <span class="ld-mais-txt" id="ld-mais-txt">Mais um apartamento</span>
-  </button>
+  <div class="ld-mais-grupo">
+    <button type="button" class="ld-mais ld-mais-hall" id="ld-mais-hall" data-unidade="hall">
+      <span class="ld-mais-mais">+1</span>
+      <span class="ld-mais-txt">Mais um hall</span>
+    </button>
+    <button type="button" class="ld-mais ld-mais-apto" id="ld-mais-apto" data-unidade="apartamento">
+      <span class="ld-mais-mais">+1</span>
+      <span class="ld-mais-txt">Mais um apartamento</span>
+    </button>
+  </div>
   <p class="ld-hoje" id="ld-hoje"></p>
   <div class="ld-rodape-acoes">
     <button type="button" class="ld-desfazer" id="ld-desfazer" hidden>↶ Desfazer último</button>
@@ -72,8 +78,8 @@
 <p class="ld-status" id="ld-status" aria-live="polite"></p>
 <footer class="ld-pe"><button type="button" class="ld-link" id="ld-sair" hidden>Sair</button></footer>
 
-<script src="js/firebase-config.js?v=20261202-1215"></script>
-<script src="js/lider-calc.js?v=20261202-1215"></script>
-<script src="js/lider.js?v=20261202-1215"></script>
+<script src="js/firebase-config.js?v=20261202-1400"></script>
+<script src="js/lider-calc.js?v=20261202-1400"></script>
+<script src="js/lider.js?v=20261202-1400"></script>
 </body>
 </html>
