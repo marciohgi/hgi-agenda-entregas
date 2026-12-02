@@ -149,6 +149,12 @@ Quem entra sem papel vê o pedido para falar com o Márcio. O setor não grava o
 
 **Acumulado do mês.** O botão abre o modal com o mês até hoje: produzido, romaneios lançados e projeção acumulada até cada dia, de novo em R$ e em quantidade, mais o recorte por obra.
 
+**Checklist de Produção** (`checklist.html`, aba "Checklist" ao lado de Heitor, acesso total). Só lê a agenda (`/entregas`); nada é gravado no banco. Os registros ficam no `localStorage` do aparelho e zeram a cada novo dia.
+- *Obras do seletor:* da agenda, exceto concluídas, entregues por inteiro e com status pronto/entregue/enviado. Andamento e "não pode falhar" entram com próxima data de hoje até 7 dias à frente, atrasadas (grupo "Hoje e atrasadas") ou sem data; aguardando só entra com data de hoje até 7 dias à frente. Obra fora da lista: "Outra obra (digitar)".
+- *Tempo do apto:* para cada obra + equipe, o "Concluído" mede o intervalo desde o "Iniciar produção" mais recente ou desde o "Concluído" anterior. Sem início marcado, o apto conta no total, mas fica sem tempo e fora da média. Média = tempo total ÷ aptos com tempo. Depois de uma pausa, marcar "Iniciar produção" de novo.
+- *Fechar o dia:* mostra o resumo por obra (e por equipe) e baixa o CSV (separador `;`).
+- *Versão avulsa:* `node test/gerar-checklist-standalone.js caminho/checklist-producao.html` gera um HTML único, com a mesma lógica, sem ler a agenda. Testes: `node test/checklist-calc.test.js`.
+
 ## Exemplo visual
 
 `almoxarifado.html?exemplo=1`, `romaneio.html?exemplo=1`, `financeiro.html?exemplo=1` e `painel.html?exemplo=1` mostram o formato com a faixa **Exemplo visual**. Esses números não vão para o Firebase. O almoxarifado de exemplo continua com quantidade em branco. `painel.html?exemplo=1&modal=1` abre o acumulado do mês.

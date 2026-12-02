@@ -1,0 +1,87 @@
+/* Checklist de Produção · preto, branco e laranja HGI (#E87731). Botões grandes para tablet. */
+body.checklist,.ck-corpo{--ck-lar:#E87731;--ck-lar2:#c86220;--ck-preto:#111;--ck-verde:#1f9d55;--ck-verde-c:#e6f6ec;--ck-verm:#b42318;background:#f3f3f3;color:#111;font-size:18px}
+body.ck-corpo{margin:0;font-family:Arial,Helvetica,sans-serif}
+.ck-miolo{max-width:1100px;margin:0 auto;padding:12px 14px 24px}
+.ck-cab{background:#fff;color:#111;border-radius:14px;padding:12px 18px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:4px solid var(--ck-lar)}
+.ck-marca{display:flex;gap:16px;align-items:center;min-width:0}
+.ck-marca img{height:40px;width:auto}
+.ck-marca h1{margin:0;font-size:22px;font-weight:800}
+.ck-marca p{margin:2px 0 0;font-size:12.5px;color:#444}
+.ck-cab-lado{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+body.checklist .hgi-modnav a{color:#111;background:#f2f2f2;border:1px solid #ddd;padding:9px 12px;font-size:14px}
+body.checklist .hgi-modnav a:hover{background:#e6e6e6}
+body.checklist .hgi-modnav a[aria-current="page"]{background:var(--ck-lar);border-color:var(--ck-lar);color:#fff}
+body.checklist #hgi-quem{color:#333}
+body.checklist #hgi-quem button{color:#111;border-color:#bbb}
+body.checklist .hgi-gate-card button{background:#111}
+body.checklist .hgi-gate-card button:hover{background:var(--ck-lar);filter:none}
+.ck-rodape{color:#777!important;text-align:center;font-size:12px;margin-top:14px}
+
+.ck{font-family:Arial,Helvetica,sans-serif}
+.ck *{box-sizing:border-box}
+.ck-topo{background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-bottom:5px solid var(--ck-lar)}
+.ck-topo h2{margin:0;font-size:24px}
+.ck-topo h2 span{color:var(--ck-lar)}
+.ck-topo p{margin:4px 0 0;font-size:13px;color:#bbb}
+.ck-contador{background:var(--ck-lar);color:#fff;border-radius:12px;padding:8px 20px;text-align:center;font-weight:bold}
+.ck-contador .num{font-size:38px;line-height:1}
+.ck-contador .lbl{font-size:13px}
+.ck-faixa{background:#fff3e8;border:2px solid var(--ck-lar);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-weight:bold;font-size:15px}
+.ck-link{background:none;border:0;color:var(--ck-lar2);font:inherit;font-weight:bold;text-decoration:underline;cursor:pointer;padding:6px}
+.ck-card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.ck-card h3{margin:0 0 10px;font-size:16px;text-transform:uppercase;letter-spacing:.5px}
+.ck-linha{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.ck-linha:first-of-type{margin-top:0}
+.ck select,.ck input[type=text]{flex:1 1 220px;min-width:0;font:inherit;font-size:20px;padding:14px;border:2px solid #ccc;border-radius:10px;background:#fff;color:#111;min-height:56px}
+.ck select:focus,.ck input[type=text]:focus{outline:none;border-color:var(--ck-lar)}
+.ck-equipes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ck-equipes button{font:inherit;font-size:22px;font-weight:bold;padding:20px 8px;border:3px solid #111;background:#fff;color:#111;border-radius:10px;cursor:pointer;min-height:68px}
+.ck-equipes button.ativa{background:var(--ck-lar);border-color:var(--ck-lar);color:#fff;box-shadow:0 0 0 4px rgba(232,119,49,.3)}
+.ck-btn{font:inherit;font-size:20px;font-weight:bold;padding:14px 20px;border:0;border-radius:10px;cursor:pointer;min-height:60px;color:#fff}
+.ck-btn:active{filter:brightness(.9)}
+.ck-iniciar{background:var(--ck-lar);flex:1 1 220px}
+.ck-concluir{background:var(--ck-verde);flex:2 1 300px}
+.ck-limpar{background:#111;flex:0 1 auto}
+.ck-add{background:var(--ck-lar);flex:0 0 auto}
+.ck-fechar{background:#fff;color:#111;border:3px solid var(--ck-lar);padding:12px 22px}
+.ck-aviso{color:var(--ck-verm);font-size:15px;min-height:20px;margin-top:10px;font-weight:bold}
+.ck-aviso.ok{color:var(--ck-verde)}
+.ck-nota{font-size:13.5px;color:#555;margin:10px 0 0;line-height:1.45}
+.ck-nota.alerta{color:#8a4b00}
+.ck-chips{display:flex;flex-wrap:wrap;gap:10px}
+.ck-chip{background:#111;color:#fff;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:230px}
+.ck-chip b{color:var(--ck-lar)}
+.ck-chip span b{color:#fff}
+.ck-rolagem{overflow-x:auto}
+.ck-tab{width:100%;border-collapse:collapse}
+.ck-tab th{background:#111;color:#fff;text-align:left;padding:12px;font-size:14px;white-space:nowrap}
+.ck-tab td{padding:12px;border-bottom:1px solid #e5e5e5;font-size:16px}
+.ck-tab .n{text-align:right;font-variant-numeric:tabular-nums}
+.ck-tab-res tr.obra td{font-weight:bold;background:#fafafa}
+.ck-tab-res tr.eq td{font-size:14px;color:#444}
+.ck-tab-res tr.tot td{background:var(--ck-lar);color:#fff;font-weight:bold}
+.ck-tab-res td.alerta{color:#b45309;font-weight:bold}
+.ck-st{background:var(--ck-verde-c);color:var(--ck-verde);font-weight:bold;border-radius:20px;padding:4px 12px;display:inline-block}
+.ck-st.ini{background:#fff3e8;color:var(--ck-lar2)}
+.ck-sem{color:#8a4b00;font-size:13px}
+.ck-x{background:none;border:2px solid var(--ck-verm);color:var(--ck-verm);font-size:18px;font-weight:bold;width:46px;height:46px;border-radius:50%;cursor:pointer}
+.ck-vazio{text-align:center;color:#888;padding:16px;font-size:15px}
+.ck-ov{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:90;display:flex;align-items:center;justify-content:center;padding:14px}
+.ck-ov[hidden]{display:none}
+.ck-modal{background:#fff;border-radius:14px;width:min(900px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border-top:6px solid var(--ck-lar)}
+.ck-modal-cab{background:#111;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+.ck-modal-cab h3{margin:0;font-size:20px}
+.ck-x-fechar{background:none;border:0;color:#fff;font-size:34px;cursor:pointer;line-height:1;padding:0 8px}
+.ck-modal-corpo{padding:16px 18px;overflow:auto}
+.ck-modal-pe{padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid #e5e5e5}
+@media (max-width:700px){
+  .ck-equipes{grid-template-columns:repeat(2,1fr)}
+  .c-reg{display:none}
+  .ck-tab td,.ck-tab th{padding:9px;font-size:14px}
+}
+@media print{
+  body.checklist .ck-cab,body.checklist .ck-rodape,.ck>section,.ck>#ck-faixa-fechado{display:none!important}
+  .ck-ov{position:static;background:none;padding:0;display:block}
+  .ck-modal{max-height:none;border:0}
+  .ck-modal-pe,.ck-x-fechar{display:none}
+}
