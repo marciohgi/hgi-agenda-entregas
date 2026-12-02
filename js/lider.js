@@ -109,7 +109,7 @@
       var sm = document.createElement("small"); sm.textContent = p.setor || "Produção"; $("ld-quem").appendChild(sm);
       pintar();
     }, function () { $("ld-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro de líder."; mostrar("ld-sem-acesso"); });
-    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (!$("ld-escolher").hidden) pintarObras(); }, function () { st.obras = {}; });
+    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (!$("ld-escolher").hidden) pintarObras(); else if (!$("ld-principal").hidden) pintar(); }, function () { st.obras = {}; });
     ouvirDia();
     setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); }, 5000);
   }

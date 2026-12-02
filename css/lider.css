@@ -4,10 +4,10 @@ html,body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-syste
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 [hidden]{display:none!important}
 button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.ld-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:3px solid #E87731}
+.ld-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#fff;color:#000;border-bottom:4px solid #E87731}
 .ld-topo img{height:26px;width:auto}
 .ld-quem{font-size:15px;font-weight:700;text-align:right;line-height:1.2}
-.ld-quem small{display:block;font-weight:400;color:#bbb;font-size:12px}
+.ld-quem small{display:block;font-weight:600;color:#E87731;font-size:12px}
 .ld-tela{flex:1;display:flex;flex-direction:column;gap:14px;padding:18px 16px 8px;max-width:560px;width:100%;margin:0 auto}
 .ld-centro{justify-content:center;align-items:center;text-align:center}
 h1{margin:10px 0 0;font-size:34px;color:#E87731}
