@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261202-1130";
+  var VERSAO = "20261202-1215";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -234,6 +234,8 @@
         token: window.HGI_TOKEN
       };
       if (!state.papel) { HGI.sessao = state; mostrarSemPapel(); return; }
+      // Líder de produção só usa a página dele (lider.html), nunca o resto do sistema.
+      if (state.papel === "lider") { location.replace("lider.html"); return; }
       publicar();
     }).catch(function () {
       if (g !== geracao) return;

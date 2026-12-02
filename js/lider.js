@@ -1,0 +1,233 @@
+/* Página do líder de produção (lider.html). Independente do resto do sistema: não usa sessao.js nem a barra de módulos.
+   Lê:   /usuarios/{uid}/papel (precisa ser "lider"), /lideres/{uid} (nome, equipe, setor, unidade, obra atual),
+         /producaoLideres/obras (lista da semana publicada pelo painel da diretoria),
+         /producaoLideres/eventos/{hoje} filtrado pelo próprio uid.
+   Grava: /lideres/{uid}/obra (obra atual) e /producaoLideres/eventos/{hoje}/{pushId} (+1 com horário). Nunca grava em /entregas. */
+(function () {
+  var cfg = window.HGI_FIREBASE || {}, L = window.HGILiderCalc;
+  var VERSAO = "20261202-1215";
+  var JANELA_DESFAZER = 30000;
+  var st = { uid: "", perfil: null, obras: {}, obra: null, evs: {}, offset: 0, online: true, trocando: false, ultimoLocal: null };
+  var fechar = [];
+  function $(id) { return document.getElementById(id); }
+  function mostrar(id) {
+    ["ld-login", "ld-carregando", "ld-escolher", "ld-principal", "ld-sem-acesso"].forEach(function (t) { $(t).hidden = t !== id; });
+    $("ld-sair").hidden = id === "ld-login" || id === "ld-carregando";
+  }
+  function status(t, cls) { var el = $("ld-status"); el.textContent = t || ""; el.className = "ld-status" + (cls ? " " + cls : ""); }
+  function agora() { return Date.now() + (st.offset || 0); }
+  function hoje() { return L.diaSP(agora()); }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9]/g, ""); }
+  function dataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : ""; }
+  function hora(ts) { var d = new Date(ts); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+
+  /* versão nova publicada: recarrega uma vez */
+  try {
+    fetch("versao.json?cb=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.versao || j.versao === VERSAO) return;
+      var k = "hgi-lider-recarregou-" + j.versao;
+      if (sessionStorage.getItem(k)) return;
+      sessionStorage.setItem(k, "1"); location.reload();
+    }).catch(function () {});
+  } catch (e) {}
+
+  function carregarSdk() {
+    return new Promise(function (resolve, reject) {
+      var f = ["https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js",
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js",
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"];
+      (function prox(i) {
+        if (i >= f.length) { if (!firebase.apps.length) firebase.initializeApp(cfg); resolve(); return; }
+        var s = document.createElement("script"); s.src = f[i];
+        s.onload = function () { prox(i + 1); }; s.onerror = function () { reject(new Error("sdk")); };
+        document.head.appendChild(s);
+      })(0);
+    });
+  }
+  function db(p) { return firebase.database().ref(p); }
+  function ouvir(ref, ev, cb, err) { var fn = ref.on(ev, cb, err); fechar.push(function () { ref.off(ev, fn); }); }
+  function fecharTudo() { fechar.splice(0).forEach(function (f) { try { f(); } catch (e) {} }); }
+
+  /* ---------- login ---------- */
+  function msgAuth(e) {
+    var c = e && e.code || "";
+    if (/invalid-email|user-not-found|wrong-password|invalid-credential|invalid-login-credentials/.test(c)) return "Usuário ou senha incorretos.";
+    if (c === "auth/too-many-requests") return "Muitas tentativas. Espere um pouco e tente de novo.";
+    if (c === "auth/network-request-failed" || (e && e.message === "sdk")) return "Sem internet. Confira o sinal e tente de novo.";
+    return "Não foi possível entrar. Tente de novo.";
+  }
+  $("ld-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var u = norm($("ld-usuario").value), s = $("ld-senha").value;
+    $("ld-erro").textContent = "";
+    if (!u || !s) { $("ld-erro").textContent = "Informe usuário e senha."; return; }
+    $("ld-entrar").disabled = true;
+    carregarSdk().then(function () {
+      return firebase.auth().signInWithEmailAndPassword(u + "@setor.grupohgi.com.br", s);
+    }).catch(function (e) { $("ld-erro").textContent = msgAuth(e); }).then(function () { $("ld-entrar").disabled = false; });
+  });
+  $("ld-sair").addEventListener("click", function () {
+    fecharTudo();
+    firebase.auth().signOut().then(function () { location.reload(); });
+  });
+
+  /* ---------- sessão ---------- */
+  function aoUsuario(user) {
+    fecharTudo();
+    st.uid = ""; st.perfil = null; st.obra = null; st.evs = {};
+    if (!user) { $("ld-quem").innerHTML = ""; mostrar("ld-login"); status(""); return; }
+    mostrar("ld-carregando");
+    st.uid = user.uid;
+    db("usuarios/" + user.uid + "/papel").once("value").then(function (s) {
+      if (s.val() !== "lider") {
+        $("ld-sem-acesso-txt").textContent = "Este usuário não é de líder de produção. A diretoria usa o painel normal.";
+        mostrar("ld-sem-acesso"); return;
+      }
+      ligar(user.uid);
+    }).catch(function () {
+      $("ld-sem-acesso-txt").textContent = "Não foi possível ler o seu acesso. Peça ao Márcio para liberar este usuário.";
+      mostrar("ld-sem-acesso");
+    });
+  }
+  function ligar(uid) {
+    ouvir(db(".info/serverTimeOffset"), "value", function (s) { st.offset = +s.val() || 0; });
+    ouvir(db(".info/connected"), "value", function (s) {
+      st.online = !!s.val();
+      if (!st.online) status("Sem internet: os toques ficam guardados e sobem quando o sinal voltar.", "off");
+      else status("Conectado · aparece no velocímetro na hora", "ok");
+    });
+    ouvir(db("lideres/" + uid), "value", function (s) {
+      var p = s.val();
+      if (!p || p.ativo !== true) {
+        $("ld-sem-acesso-txt").textContent = "Seu acesso de líder ainda não foi ativado. Fale com o Márcio.";
+        mostrar("ld-sem-acesso"); return;
+      }
+      st.perfil = p;
+      st.obra = p.obra && p.obra.obraId ? p.obra : null;
+      $("ld-quem").innerHTML = "";
+      $("ld-quem").appendChild(document.createTextNode(p.nome || p.equipe || ""));
+      var sm = document.createElement("small"); sm.textContent = p.setor || "Produção"; $("ld-quem").appendChild(sm);
+      pintar();
+    }, function () { $("ld-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro de líder."; mostrar("ld-sem-acesso"); });
+    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (!$("ld-escolher").hidden) pintarObras(); }, function () { st.obras = {}; });
+    ouvirDia();
+    setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); }, 5000);
+  }
+  var offDia = null;
+  function ouvirDia() {
+    if (offDia) offDia();
+    st.dia = hoje(); st.evs = {};
+    var ref = db("producaoLideres/eventos/" + st.dia).orderByChild("uid").equalTo(st.uid);
+    var fn = ref.on("value", function (s) { st.evs = s.val() || {}; pintarContagem(); }, function () {});
+    offDia = function () { ref.off("value", fn); };
+    fechar.push(function () { if (offDia) offDia(); offDia = null; });
+  }
+
+  /* ---------- telas ---------- */
+  function unidade() { return st.perfil && st.perfil.unidade === "hall" ? "hall" : "apartamento"; }
+  function pintar() {
+    if (!st.perfil) return;
+    if (!st.obra || st.trocando) { pintarObras(); mostrar("ld-escolher"); return; }
+    $("ld-obra-nome").textContent = st.obra.nome;
+    var o = st.obras[st.obra.obraId], info = [];
+    if (o && o.qtd) info.push(o.qtd + " aptos planejados");
+    if (o && o.dataPrevista) info.push((o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista));
+    info.push("desde " + dataBR(L.diaSP(st.obra.desde)) + " " + hora(st.obra.desde));
+    $("ld-obra-info").textContent = info.join(" · ");
+    $("ld-mais-txt").textContent = unidade() === "hall" ? "Mais um hall" : "Mais um apartamento";
+    mostrar("ld-principal");
+    pintarContagem();
+  }
+  function pintarObras() {
+    var box = $("ld-obras"); box.innerHTML = "";
+    var ids = Object.keys(st.obras || {}).sort(function (a, b) {
+      var x = st.obras[a], y = st.obras[b];
+      return (x.dataPrevista || "9").localeCompare(y.dataPrevista || "9") || String(x.nome).localeCompare(String(y.nome), "pt");
+    });
+    if (!ids.length) { var p = document.createElement("p"); p.className = "vazio"; p.textContent = "A lista da semana ainda não chegou. Use “Obra não está na lista”."; box.appendChild(p); }
+    ids.forEach(function (id) {
+      var o = st.obras[id], b = document.createElement("button");
+      b.type = "button";
+      if (st.obra && st.obra.obraId === id) b.className = "atual";
+      b.appendChild(document.createTextNode(o.nome));
+      var sm = document.createElement("small");
+      sm.textContent = [o.qtd ? o.qtd + " aptos" : "", o.dataPrevista ? (o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista) : "sem data"].filter(Boolean).join(" · ");
+      b.appendChild(sm);
+      b.onclick = function () { escolher(id, o.nome); };
+      box.appendChild(b);
+    });
+    $("ld-cancelar-troca").hidden = !st.obra;
+  }
+  function escolher(id, nome) {
+    var v = { obraId: String(id).slice(0, 120), nome: String(nome).slice(0, 120), desde: agora() };
+    st.trocando = false;
+    st.obra = v; pintar();
+    db("lideres/" + st.uid + "/obra").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
+  }
+  $("ld-form-outra").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var n = $("ld-outra-nome").value.trim();
+    if (!n) return;
+    escolher("digitada-" + norm(n).slice(0, 60), n);
+    $("ld-outra-nome").value = "";
+  });
+  $("ld-obra").addEventListener("click", function () { st.trocando = true; pintar(); });
+  $("ld-cancelar-troca").addEventListener("click", function () { st.trocando = false; pintar(); });
+  $("ld-finalizar").addEventListener("click", function () {
+    if (!st.obra) return;
+    if (!confirm("Finalizar a obra " + st.obra.nome + "?\nDepois você escolhe a próxima.")) return;
+    db("lideres/" + st.uid + "/obra").remove();
+    st.obra = null; st.ultimoLocal = null; pintar();
+  });
+
+  function pintarContagem() {
+    if (!st.obra) return;
+    var r = L.resumoDia(st.evs, st.obra.obraId), u = unidade();
+    $("ld-hoje").innerHTML = "Hoje nesta obra: <b>" + r.naObra + "</b> " + L.rotuloUnidade(u, r.naObra) +
+      (r.total !== r.naObra ? " · " + r.total + " no dia" : "") +
+      (r.ultimo ? " · último " + hora(r.ultimo.ts) : "");
+    atualizarDesfazer();
+  }
+  function ultimoDesfazivel() {
+    var r = L.resumoDia(st.evs, st.obra && st.obra.obraId);
+    var u = st.ultimoLocal && st.evs[st.ultimoLocal.id] ? st.ultimoLocal : null;
+    if (!u && st.ultimoLocal && st.ultimoLocal.pendente) u = st.ultimoLocal;
+    if (!u) u = r.ultimo;
+    return L.podeDesfazer(u, agora(), JANELA_DESFAZER) ? u : null;
+  }
+  function atualizarDesfazer() { if ($("ld-desfazer")) $("ld-desfazer").hidden = !ultimoDesfazivel(); }
+
+  var travado = false;
+  $("ld-mais").addEventListener("click", function () {
+    if (travado || !st.obra || !st.perfil) return;
+    travado = true; setTimeout(function () { travado = false; }, 700);
+    var b = $("ld-mais"); b.classList.add("toque"); setTimeout(function () { b.classList.remove("toque"); }, 150);
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+    var dia = hoje(), ts = agora();
+    var ref = db("producaoLideres/eventos/" + dia).push();
+    var ev = { uid: st.uid, equipe: String(st.perfil.equipe || st.perfil.nome).slice(0, 40), setor: String(st.perfil.setor || "Produção").slice(0, 40),
+      obraId: st.obra.obraId, obra: st.obra.nome, ts: ts, qtd: 1, unidade: unidade() };
+    st.ultimoLocal = { id: ref.key, ts: ts, dia: dia, pendente: true };
+    ref.set(ev).then(function () {
+      if (st.ultimoLocal && st.ultimoLocal.id === ref.key) st.ultimoLocal.pendente = false;
+      if (st.online) status("Registrado " + hora(ts) + " · já está no velocímetro", "ok");
+    }).catch(function () { status("Não foi aceito. Confira a obra e tente de novo.", "off"); });
+    if (!st.online) status("Sem internet: guardado no celular, sobe quando o sinal voltar.", "off");
+    atualizarDesfazer();
+  });
+  $("ld-desfazer").addEventListener("click", function () {
+    var u = ultimoDesfazivel();
+    if (!u) { atualizarDesfazer(); return; }
+    var dia = u.dia || st.dia;
+    db("producaoLideres/eventos/" + dia + "/" + u.id).remove().then(function () {
+      status("Último toque desfeito.", "ok");
+    }).catch(function () { status("Não deu para desfazer (passou do tempo).", "off"); });
+    st.ultimoLocal = null;
+    $("ld-desfazer").hidden = true;
+  });
+
+  mostrar("ld-carregando");
+  carregarSdk().then(function () {
+    firebase.auth().onAuthStateChanged(aoUsuario);
+  }).catch(function () { mostrar("ld-login"); $("ld-erro").textContent = "Sem internet para carregar a página. Tente de novo."; });
+})();

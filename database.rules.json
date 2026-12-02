@@ -17,7 +17,7 @@
           ".validate": "newData.isString() && newData.val().length <= 120"
         },
         "papel": {
-          ".validate": "newData.val() == 'total' || newData.val() == 'almoxarife'"
+          ".validate": "newData.val() == 'total' || newData.val() == 'almoxarife' || newData.val() == 'lider'"
         },
         "atualizadoEm": {
           ".validate": "newData.isNumber()"
@@ -245,6 +245,97 @@
       "$id": {
         ".write": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
         ".validate": "newData.child('nome').isString() && newData.child('nome').val().length > 0 && newData.child('nome').val().length <= 120"
+      }
+    },
+    "lideres": {
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid == $uid || root.child('usuarios').child(auth.uid).child('papel').val() == 'total')",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+        "nome": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        },
+        "equipe": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "setor": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "unidade": {
+          ".validate": "newData.val() == 'apartamento' || newData.val() == 'hall'"
+        },
+        "ativo": {
+          ".validate": "newData.isBoolean()"
+        },
+        "atualizadoEm": {
+          ".validate": "newData.isNumber()"
+        },
+        "obra": {
+          ".write": "auth != null && auth.uid == $uid && root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child($uid).child('ativo').val() == true",
+          ".validate": "newData.hasChildren(['obraId', 'nome', 'desde'])",
+          "obraId": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+          },
+          "nome": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+          },
+          "desde": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "producaoLideres": {
+      "obras": {
+        ".read": "(auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || (auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child(auth.uid).child('ativo').val() == true)",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'"
+      },
+      "eventos": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+        "$dia": {
+          ".indexOn": [
+            "uid"
+          ],
+          ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child(auth.uid).child('ativo').val() == true && query.orderByChild == 'uid' && query.equalTo == auth.uid",
+          ".validate": "$dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+          "$id": {
+            ".write": "(auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || ((auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child(auth.uid).child('ativo').val() == true) && ((!data.exists() && newData.exists() && newData.child('uid').val() == auth.uid) || (data.exists() && !newData.exists() && data.child('uid').val() == auth.uid && data.child('ts').val() > now - 600000)))",
+            ".validate": "newData.hasChildren(['uid', 'equipe', 'obraId', 'obra', 'ts', 'qtd', 'unidade']) && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || newData.child('equipe').val() == root.child('lideres').child(auth.uid).child('equipe').val())",
+            "uid": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "equipe": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "obraId": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+            },
+            "obra": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+            },
+            "setor": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 172800000"
+            },
+            "qtd": {
+              ".validate": "newData.val() == 1"
+            },
+            "unidade": {
+              ".validate": "newData.val() == 'apartamento' || newData.val() == 'hall'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }

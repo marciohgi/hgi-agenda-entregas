@@ -10,6 +10,8 @@
   var app = document.getElementById("app");
   var uid = 0, listaAtual = [], infoAtual = "", timer = 0, timerTV = 0, hideTvCmd = 0, lastSig = "", entregasAtual = null;
   var MIN_SVG = 88;
+  /* Produção lançada pelos líderes no celular (lider.html), ao vivo de /producaoLideres/eventos (semana atual). */
+  var LC = window.HGILiderCalc, lideresAtual = {}, lideresSig = "";
 
   function esc(t) { return String(t === null || t === undefined ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function qsObra(id) {
@@ -43,8 +45,10 @@
     var ev = lerEventos(), saldos = saldoPorObra(ev);
     return (lista || []).map(function (o) {
       var s = saldos["a:" + o.id] || { eq: 0, concluidos: 0, parciais: 0, aptos: 0 };
+      var lid = lideresAtual[o.id] || { aptos: 0, halls: 0, porEquipe: {} };
       var plan = o.qtd > 0 ? o.qtd : 0;
-      var eq = s.eq || 0;
+      /* checklist deste aparelho + toques dos líderes (fontes separadas, somadas uma vez cada) */
+      var eq = (s.eq || 0) + (lid.aptos || 0);
       var concluida = !!o.concluidaAgenda || (plan > 0 && eq + 1e-9 >= plan);
       var eqMostra = concluida && plan ? plan : eq;
       var pct = concluida && plan ? 100 : C.pct(eq, plan);
@@ -55,6 +59,7 @@
       else tom = "laranja";
       var emProducao = !concluida && (o.grupo === "Hoje e atrasadas" || o.hoje || !!(o.dataPrevista && o.dataPrevista <= hoje) || !!(o.data && o.data <= hoje));
       return {
+        lidAptos: lid.aptos || 0, lidHalls: lid.halls || 0, lidEquipes: Object.keys(lid.porEquipe || {}),
         id: o.id, nome: o.nome, plan: plan, eq: eqMostra, concluidos: concluida && plan ? plan : (s.concluidos || 0), parciais: s.parciais || 0,
         pct: pct, tom: tom, atrasada: !!o.atrasada && !concluida, concluida: concluida,
         emProducao: emProducao, planejada: !concluida && !emProducao,
@@ -127,6 +132,7 @@
   }
   function card(o) {
     var det = o.concluidos + " concl." + (o.parciais ? " + " + o.parciais + " parc." : "");
+    if (o.lidAptos || o.lidHalls) det += " · líderes " + (o.lidAptos ? o.lidAptos + " apto" + (o.lidAptos === 1 ? "" : "s") : "") + (o.lidHalls ? (o.lidAptos ? " + " : "") + o.lidHalls + " hall" + (o.lidHalls === 1 ? "" : "s") : "");
     var aria = o.nome + ": " + fmtEq(o.eq) + " de " + (o.plan || "—") + " aptos, " + fmtPct(o.pct);
     return '<a class="vp-copo ' + o.tom + '" href="' + esc(qsObra(o.id)) + '" aria-label="' + esc(aria) + '">' +
       '<p class="vp-copo-nome">' + esc(o.nome) + "</p>" +
@@ -202,7 +208,7 @@
   function render(lista, hoje, info, forcar) {
     uid = 0;
     var linhas = montarLinhas(lista, hoje), t = totz(linhas);
-    var sig = JSON.stringify({ ids: (lista || []).map(function (o) { return o.id; }), ev: lerEventos(), tv: document.body.classList.contains("vp-tv") });
+    var sig = JSON.stringify({ ids: (lista || []).map(function (o) { return o.id; }), ev: lerEventos(), lid: lideresSig, tv: document.body.classList.contains("vp-tv") });
     if (!forcar && sig === lastSig && app.querySelector(".vp-grid")) {
       atualizarBarraTV(t, hoje);
       return;
@@ -215,10 +221,10 @@
     var h = '<section class="vp-hero' + (t.atrasadas.length ? " alerta" : "") + '">';
     h += '<div class="vp-geral"><div class="vp-geral-rot">Semana ' + esc(fx) + '</div><div class="vp-geral-pct">' + fmtPct(t.pct) + '</div><div class="vp-geral-sub">' + fmtEq(t.eqCap) + " de " + t.plan + " aptos equivalentes</div></div>";
     h += '<article class="vp-kpi lar"><div class="vp-kpi-rot">Obras / planejados</div><div class="vp-kpi-val">' + t.obras + " / " + t.plan + '</div><div class="vp-kpi-sub">obras da agenda da semana e soma dos aptos planejados</div></article>';
-    h += '<article class="vp-kpi lar"><div class="vp-kpi-rot">Equivalentes neste aparelho</div><div class="vp-kpi-val">' + fmtEq(t.eq) + '</div><div class="vp-kpi-sub">concluído = 1 · parcial = a fração informada no checklist</div></article>';
+    h += '<article class="vp-kpi lar"><div class="vp-kpi-rot">Equivalentes</div><div class="vp-kpi-val">' + fmtEq(t.eq) + '</div><div class="vp-kpi-sub">checklist deste aparelho + celular dos líderes (ao vivo)</div></article>';
     h += '<article class="vp-kpi verde"><div class="vp-kpi-rot">Situação das obras</div><div class="vp-kpi-val">' + t.concluidas + " · " + t.producao + " · " + t.planejadas + '</div><div class="vp-kpi-sub">concluídas · em produção · planejadas</div></article>';
     h += alerta + "</section>";
-    h += '<p class="vp-aviso"><b>Progresso deste aparelho.</b> As obras, as datas e o planejado vêm da agenda (somente leitura). Os equivalentes concluídos vêm dos registros do checklist salvos neste aparelho (chave do dia inalterada) e zeram a cada novo dia. Não há progresso compartilhado entre tablets. Toque no copo para abrir o checklist da obra.</p>';
+    h += '<p class="vp-aviso"><b>Progresso ao vivo.</b> As obras, as datas e o planejado vêm da agenda (somente leitura). O copo soma os apartamentos lançados pelos líderes no celular na semana (página do líder, compartilhado entre aparelhos e atualizado na hora) e os equivalentes do checklist salvos neste aparelho (zeram a cada novo dia). Halls aparecem à parte e não enchem o copo de apartamentos. Toque no copo para abrir o checklist da obra.</p>';
     h += '<div class="vp-grid-cab"><h2>Um copo por obra da semana</h2><div class="vp-leg vp-tag"><span><i class="lg-verde"></i> concluída, 100% ou ≥ 85%</span><span><i class="lg-laranja"></i> no meio</span><span><i class="lg-verm"></i> atrasada</span><span><i class="lg-100"></i> 100% = aptos planejados</span><span><i class="lg-85"></i> 85%</span></div></div>';
     if (!linhas.length) h += '<p class="vp-vazio">' + esc(info || "Nenhuma obra na agenda desta semana.") + "</p>";
     else h += '<div class="vp-grade"><div class="vp-grid">' + linhas.map(card).join("") + "</div></div>";
@@ -388,6 +394,17 @@
       var n = l.length, fx = faixa(calc.hojeSP());
       pintar(l, n ? "" : "Nenhuma obra programada na agenda para a semana " + fx + ".");
     }, negou);
+    if (LC && window.firebase && !HGI.exemplo) {
+      var hj = calc.hojeSP(), dsem = calc.diasDaSemana(calc.segundaDe(hj));
+      var refL = firebase.database().ref("producaoLideres/eventos").orderByKey().startAt(dsem[0]).endAt(dsem[6]);
+      var fnL = refL.on("value", function (v) {
+        var bruto = v.val() || {};
+        lideresAtual = LC.somar(bruto, dsem[0], dsem[6]);
+        lideresSig = JSON.stringify(lideresAtual);
+        if (listaAtual.length) render(listaAtual, calc.hojeSP(), infoAtual, false);
+      }, function () { lideresAtual = {}; lideresSig = ""; });
+      (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { refL.off("value", fnL); });
+    }
     timer = setInterval(function () {
       if (listaAtual.length) render(listaAtual, calc.hojeSP(), infoAtual, false);
     }, 4000);

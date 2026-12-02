@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Produção · Líder · Grupo HGI</title>
+<link rel="stylesheet" href="css/lider.css?v=20261202-1215">
+</head>
+<body>
+<!-- Página do LÍDER: independente do resto do sistema. Só grava em /producaoLideres e em /lideres/{uid}/obra. -->
+<header class="ld-topo">
+  <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
+  <div class="ld-quem" id="ld-quem"></div>
+</header>
+
+<main id="ld-login" class="ld-tela" hidden>
+  <h1>Produção</h1>
+  <p class="ld-sub">Acesso do líder</p>
+  <form id="ld-form" autocomplete="on">
+    <label>Usuário<input type="text" id="ld-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Ex.: abner"></label>
+    <label>Senha<input type="password" id="ld-senha" autocomplete="current-password" required></label>
+    <button type="submit" class="ld-btn-entrar" id="ld-entrar">Entrar</button>
+    <p class="ld-erro" id="ld-erro" role="alert"></p>
+  </form>
+</main>
+
+<main id="ld-carregando" class="ld-tela ld-centro">
+  <p class="ld-sub">Carregando…</p>
+</main>
+
+<main id="ld-escolher" class="ld-tela" hidden>
+  <h2>Em qual obra você está?</h2>
+  <p class="ld-sub">Toque na obra. Ela fica marcada até você finalizar ou trocar.</p>
+  <div id="ld-obras" class="ld-obras"></div>
+  <details class="ld-outra">
+    <summary>Obra não está na lista</summary>
+    <form id="ld-form-outra">
+      <label>Nome da obra<input type="text" id="ld-outra-nome" maxlength="80" required></label>
+      <button type="submit" class="ld-btn-sec">Usar esta obra</button>
+    </form>
+  </details>
+  <button type="button" class="ld-link" id="ld-cancelar-troca" hidden>Voltar sem trocar</button>
+</main>
+
+<main id="ld-principal" class="ld-tela" hidden>
+  <button type="button" class="ld-obra" id="ld-obra" aria-label="Obra atual. Toque para trocar.">
+    <span class="ld-obra-rot">Obra</span>
+    <span class="ld-obra-nome" id="ld-obra-nome"></span>
+    <span class="ld-obra-info" id="ld-obra-info"></span>
+    <span class="ld-obra-trocar">Trocar ›</span>
+  </button>
+  <button type="button" class="ld-mais" id="ld-mais">
+    <span class="ld-mais-mais">+1</span>
+    <span class="ld-mais-txt" id="ld-mais-txt">Mais um apartamento</span>
+  </button>
+  <p class="ld-hoje" id="ld-hoje"></p>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="ld-desfazer" hidden>↶ Desfazer último</button>
+    <button type="button" class="ld-link" id="ld-finalizar">Finalizar obra</button>
+  </div>
+</main>
+
+<main id="ld-sem-acesso" class="ld-tela ld-centro" hidden>
+  <h2>Página dos líderes</h2>
+  <p class="ld-sub" id="ld-sem-acesso-txt">Este usuário não é de líder de produção.</p>
+  <a class="ld-btn-sec" href="index.html">Abrir o painel</a>
+</main>
+
+<p class="ld-status" id="ld-status" aria-live="polite"></p>
+<footer class="ld-pe"><button type="button" class="ld-link" id="ld-sair" hidden>Sair</button></footer>
+
+<script src="js/firebase-config.js?v=20261202-1215"></script>
+<script src="js/lider-calc.js?v=20261202-1215"></script>
+<script src="js/lider.js?v=20261202-1215"></script>
+</body>
+</html>

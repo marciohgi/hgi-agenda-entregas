@@ -1,0 +1,50 @@
+/* Página do líder · celular primeiro · preto, branco e laranja #E87731 */
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ld-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:3px solid #E87731}
+.ld-topo img{height:26px;width:auto}
+.ld-quem{font-size:15px;font-weight:700;text-align:right;line-height:1.2}
+.ld-quem small{display:block;font-weight:400;color:#bbb;font-size:12px}
+.ld-tela{flex:1;display:flex;flex-direction:column;gap:14px;padding:18px 16px 8px;max-width:560px;width:100%;margin:0 auto}
+.ld-centro{justify-content:center;align-items:center;text-align:center}
+h1{margin:10px 0 0;font-size:34px;color:#E87731}
+h2{margin:4px 0 0;font-size:24px}
+.ld-sub{margin:0;color:#ccc;font-size:16px}
+form{display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;font-size:16px;font-weight:600}
+input{font:inherit;font-size:20px;padding:14px;border-radius:10px;border:2px solid #444;background:#111;color:#fff;width:100%}
+input:focus{outline:none;border-color:#E87731}
+.ld-btn-entrar{font-size:22px;font-weight:800;padding:18px;border:0;border-radius:12px;background:#E87731;color:#000}
+.ld-btn-entrar:disabled{opacity:.6}
+.ld-erro{min-height:22px;margin:0;color:#ff8a80;font-weight:600}
+.ld-obras{display:flex;flex-direction:column;gap:10px}
+.ld-obras button{display:block;width:100%;text-align:left;padding:16px;border-radius:12px;border:2px solid #333;background:#111;color:#fff;font-size:20px;font-weight:800;line-height:1.2}
+.ld-obras button small{display:block;font-size:14px;font-weight:500;color:#bbb;margin-top:4px}
+.ld-obras button.atual{border-color:#E87731}
+.ld-obras button:active{background:#E87731;color:#000}
+.ld-obras .vazio{color:#ccc}
+.ld-outra summary{color:#E87731;font-weight:700;padding:8px 0;font-size:16px}
+.ld-btn-sec{display:inline-block;text-decoration:none;text-align:center;font-weight:800;font-size:18px;padding:14px;border-radius:12px;border:2px solid #E87731;background:#000;color:#E87731}
+.ld-link{background:none;border:0;color:#bbb;text-decoration:underline;font-size:15px;padding:10px}
+.ld-obra{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:14px 16px;border-radius:14px;border:2px solid #fff;background:#fff;color:#000;position:relative}
+.ld-obra-rot{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#E87731}
+.ld-obra-nome{font-size:26px;font-weight:900;line-height:1.1;padding-right:70px;word-break:break-word}
+.ld-obra-info{font-size:14px;color:#333}
+.ld-obra-trocar{position:absolute;right:14px;top:14px;font-size:15px;font-weight:800;color:#E87731}
+.ld-mais{flex:1;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:0;border-radius:22px;background:#E87731;color:#000;box-shadow:0 6px 0 #9c4a16;transition:transform .06s}
+.ld-mais:active,.ld-mais.toque{transform:translateY(4px);box-shadow:0 2px 0 #9c4a16;background:#ff8a3d}
+.ld-mais:disabled{opacity:.5}
+.ld-mais-mais{font-size:92px;font-weight:900;line-height:1}
+.ld-mais-txt{font-size:26px;font-weight:900;text-transform:uppercase;text-align:center;padding:0 10px}
+.ld-hoje{margin:0;text-align:center;font-size:18px;color:#fff}
+.ld-hoje b{color:#E87731;font-size:22px}
+.ld-rodape-acoes{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
+.ld-desfazer{border:2px solid #fff;background:#000;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;font-size:16px}
+.ld-rodape-acoes .ld-link{margin-left:auto}
+.ld-status{margin:0;text-align:center;font-size:14px;color:#bbb;min-height:20px;padding:0 12px}
+.ld-status.off{color:#ff8a80;font-weight:700}
+.ld-status.ok{color:#86efac}
+.ld-pe{text-align:center;padding:4px 0 10px}
