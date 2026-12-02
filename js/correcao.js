@@ -119,6 +119,7 @@
     var h = '<div class="cr-barra">';
     h += '<label>Dia<input type="date" id="cr-dia" value="' + esc(st.dia) + '"></label>';
     h += '<p class="cr-resumo"><b>' + n + "</b> lançamento" + (n === 1 ? "" : "s") + " neste dia · " + halls + " hall" + (halls === 1 ? "" : "s") + " · " + aptos + " apto" + (aptos === 1 ? "" : "s") + "</p>";
+    h += '<a class="cr-btn mais" href="relatorio-lideres.html" style="text-decoration:none">Relatório</a>';
     h += '<p class="cr-msg" id="cr-msg"></p></div>';
     h += '<p class="cr-aviso">Toque em <b>Apagar</b> para tirar um lançamento feito por engano. Use <b>+1 hall</b> ou <b>+1 apartamento</b> para um ajuste. Só a diretoria faz isso; o líder não vê esta tela.</p>';
 

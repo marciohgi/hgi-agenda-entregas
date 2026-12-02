@@ -56,4 +56,43 @@ assert.strictEqual(ag[1].equipe, "Fabielly");
 var agora = Date.UTC(2026, 11, 2, 17, 0, 0);
 assert.strictEqual(L.tsDoDia("2026-12-02", agora), agora);
 assert.strictEqual(L.tsDoDia("2026-12-01", agora), new Date("2026-12-01T12:00:00-03:00").getTime());
+/* ---- relatório por líder ---- */
+assert.deepStrictEqual(L.semanaDe("2026-12-02"), ["2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06"]);
+assert.strictEqual(L.semanaDe("2026-12-06")[0], "2026-11-30");
+var T = function (h, m, s) { return Date.UTC(2026, 11, 2, h + 3, m, s || 0); }; /* hora de SP */
+assert.strictEqual(L.horaDecimalSP(T(14, 30, 0)), 14.5);
+var r0 = L.ritmo([T(9, 0), T(9, 0, 5)]);
+assert.strictEqual(r0.porHora, null); /* menos de 10 min */
+var r1 = L.ritmo([T(9, 0), T(9, 30), T(10, 0)]);
+assert.strictEqual(r1.intervaloMs, 30 * 60000);
+assert.strictEqual(r1.porHora, 2);
+assert.strictEqual(L.ritmo([T(9, 0)]).porHora, null);
+assert.strictEqual(L.ritmo([]).n, 0);
+var evsD = {
+  a: { equipe: "Abiner", obra: "S", obraId: "s", qtd: 1, unidade: "hall", ts: T(9, 0) },
+  b: { equipe: "Abiner", obra: "S", obraId: "s", qtd: 1, unidade: "apartamento", ts: T(10, 0) },
+  c: { equipe: "Abiner", obra: "T", obraId: "t", qtd: 1, unidade: "apartamento", ts: T(11, 0) },
+  d: { equipe: "Teste", obra: "S", obraId: "s", qtd: 1, unidade: "hall", ts: T(8, 0) }
+};
+var rd = L.relatorioDia(evsD, ["Fabielly", "Abiner"]);
+assert.strictEqual(rd.length, 3);
+assert.strictEqual(rd[0].equipe, "Fabielly"); assert.strictEqual(rd[0].total, 0); assert.strictEqual(rd[0].primeiro, null);
+assert.strictEqual(rd[1].total, 3); assert.strictEqual(rd[1].halls, 1); assert.strictEqual(rd[1].aptos, 2);
+assert.strictEqual(rd[1].ultimoObra, "T"); assert.strictEqual(rd[1].porHora, 1);
+assert.strictEqual(rd[2].equipe, "Teste");
+var pd = { "2026-11-30": { a: { equipe: "Abiner", qtd: 1, unidade: "hall", ts: 1 }, b: { equipe: "Abiner", qtd: 1, unidade: "apartamento", ts: 2 } }, "2026-12-02": { c: { equipe: "Abiner", qtd: 1, unidade: "apartamento", ts: 3 } } };
+var tsm = L.totaisSemana(pd, L.semanaDe("2026-12-02"), ["Abiner", "Fabielly"]);
+assert.strictEqual(tsm.Abiner["2026-11-30"].total, 2);
+var ms = L.mediaSemana(tsm.Abiner, "todos");
+assert.strictEqual(ms.total, 3); assert.strictEqual(ms.dias, 2); assert.strictEqual(ms.media, 1.5);
+assert.strictEqual(L.mediaSemana(tsm.Fabielly, "todos").media, null);
+assert.strictEqual(L.mediaSemana(tsm.Abiner, "hall").total, 1);
+var acu = L.acumuladoPorHora(L.listaLancamentos(evsD).filter(function (x) { return x.equipe === "Abiner"; }).map(function (x) { return { ts: x.ts, unidade: x.unidade, qtd: x.qtd }; }), 8, 12, "todos");
+assert.deepStrictEqual(acu.valores, [0, 1, 2, 3, 3]);
+var acuH = L.acumuladoPorHora([{ ts: T(9, 0), unidade: "hall", qtd: 1 }, { ts: T(10, 0), unidade: "apartamento", qtd: 1 }], 8, 11, "hall");
+assert.deepStrictEqual(acuH.valores, [0, 1, 1, 1]);
+var ll = L.listaLancamentos(evsD, { a: "ajuste manual" });
+assert.strictEqual(ll[0].id, "c"); assert.strictEqual(ll[ll.length - 1].id, "d");
+assert.strictEqual(ll.filter(function (x) { return x.id === "a"; })[0].marca, "ajuste manual");
+assert.strictEqual(L.csvLinha(["a;b", 'c"d', "e"]), '"a;b";"c""d";e');
 console.log("lider-calc: ok");
