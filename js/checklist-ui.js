@@ -1,10 +1,10 @@
 /* Checklist de Produção · tela. Usada pela aba do painel (checklist.html) e pelo arquivo avulso
    (checklist-producao.html, gerado por test/gerar-checklist-standalone.js). Só lê a agenda, nunca grava nela.
-   Registros: localStorage deste aparelho, zeram a cada novo dia. Regras de tempo em js/checklist-calc.js. */
+   Registros: localStorage deste aparelho (chave do dia inalterada), zeram a cada novo dia. Regras de tempo em js/checklist-calc.js.
+   Registro antigo sem status = Concluído. Campo "regiao" antigo é ignorado e permanece no registro. */
 (function (raiz) {
   var C = raiz.HGIChecklistCalc;
   var EQUIPES = ["Fabi", "Jonas", "Adler", "Abimael"];
-  var REGIOES_PADRAO = ["Região 1", "Região 2", "Região 3", "Região 4", "Outra"];
   var MANUAL = "__manual__";
 
   function esc(t) { return String(t === null || t === undefined ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -15,11 +15,9 @@
   function montar(app, opts) {
     opts = opts || {};
     var CH = opts.chave || "hgi-checklist-dia-v2";
-    var CH_REG = "hgi-checklist-regioes";
     var CH_OBRAS = "hgi-checklist-obras-digitadas";
+    try { localStorage.removeItem("hgi-checklist-regioes"); } catch (e) {}
     var obrasAgenda = [], infoAgenda = "", agendaPronta = false;
-    var regioes = lerJSON(CH_REG, null);
-    if (!Array.isArray(regioes) || !regioes.length) regioes = REGIOES_PADRAO.slice();
     var obrasSalvas = lerJSON(CH_OBRAS, []);
     if (!Array.isArray(obrasSalvas)) obrasSalvas = [];
     var CH_PLAN = "hgi-checklist-planejado";
@@ -29,6 +27,7 @@
     var salvo = lerJSON(CH, null);
     if (salvo && salvo.dia === C.diaLocal(Date.now()) && Array.isArray(salvo.eventos)) { dados = salvo; if (!dados.incluir) dados.incluir = {}; }
     var sel = { obra: dados.sel && dados.sel.obra || "", equipe: dados.sel && dados.sel.equipe || "" };
+    var statusEd = { id: null, status: "concluido", pct: 50 };
 
     function novoDia() { return { dia: C.diaLocal(Date.now()), eventos: [], fechadoEm: null, sel: {}, incluir: {} }; }
     function salvar() { dados.sel = { obra: sel.obra, equipe: sel.equipe }; gravarJSON(CH, dados); }
@@ -37,7 +36,7 @@
     app.classList.add("ck");
     app.innerHTML =
       '<section class="ck-topo"><div><h2>Checklist de <span>Produção</span></h2><p id="ck-data"></p></div>' +
-      '<div class="ck-contador"><div class="num" id="ck-total">0</div><div class="lbl">aptos concluídos hoje</div></div>' +
+      '<div class="ck-contador"><div class="num" id="ck-total">0</div><div class="lbl" id="ck-total-lbl">aptos concluídos hoje</div></div>' +
       '<button type="button" class="ck-btn ck-fechar" id="ck-fechar-dia">Fechar o dia</button></section>' +
       '<div id="ck-faixa-fechado" class="ck-faixa" hidden></div>' +
       '<div class="ck-abas" role="tablist"><button type="button" role="tab" class="ck-aba ativa" id="ck-aba-check" data-aba="check">Checklist</button>' +
@@ -53,28 +52,37 @@
       '<section class="ck-card"><h3>2. Equipe</h3><div class="ck-equipes" id="ck-equipes">' +
       EQUIPES.map(function (n) { return '<button type="button" data-equipe="' + n + '">' + n + "</button>"; }).join("") + "</div></section>" +
       '<section class="ck-card"><h3>3. Produção</h3>' +
-      '<div class="ck-linha"><select id="ck-regiao" aria-label="Região (opcional)"></select>' +
-      '<input type="text" id="ck-nova-regiao" placeholder="Nova região (opcional)" autocomplete="off" maxlength="40">' +
-      '<button type="button" class="ck-btn ck-add" id="ck-add-regiao">+ Região</button></div>' +
       '<div class="ck-linha"><button type="button" class="ck-btn ck-iniciar" id="ck-iniciar">▶ Iniciar produção</button>' +
       '<button type="button" class="ck-btn ck-concluir" id="ck-concluir">✔ Concluído (+1 apto / +1 pavimento)</button>' +
       '<button type="button" class="ck-btn ck-limpar" id="ck-limpar">Nova obra / limpar</button></div>' +
       '<div class="ck-aviso" id="ck-aviso" role="status"></div><p class="ck-nota" id="ck-situacao"></p></section>' +
       '<section class="ck-card"><h3>Em andamento agora</h3><div id="ck-andamento" class="ck-chips"></div></section>' +
       '<section class="ck-card"><h3>Resumo do dia por obra</h3><div id="ck-resumo"></div>' +
-      '<p class="ck-nota">Tempo do apto = intervalo desde o <b>Iniciar produção</b> (1º apto) ou desde o <b>Concluído</b> anterior da mesma obra e equipe. ' +
-      'Apto sem início marcado conta no total, mas fica sem tempo e fora da média. Depois de uma pausa, marque Iniciar produção de novo.</p></section>' +
-      '<section class="ck-card"><h3>Registros do dia</h3><div class="ck-rolagem"><table class="ck-tab"><thead><tr><th>Empresa / obra</th><th class="c-reg">Região</th><th>Equipe</th><th>Tempo do apto</th><th>Horário</th><th>Status</th><th></th></tr></thead>' +
+      '<p class="ck-nota">Tempo do apto = intervalo desde o <b>Iniciar produção</b> (1º apto) ou desde o registro anterior da mesma obra e equipe. ' +
+      'Apto <b>parcial</b> entra no tempo com o intervalo normal; no progresso e na média vale a fração informada (ex.: 50% = 0,5). ' +
+      'Apto sem início marcado conta no total, mas fica sem tempo e fora da média. Depois de uma pausa, marque Iniciar produção de novo. ' +
+      'Toque no status da linha para alternar entre Concluído e Parcial.</p></section>' +
+      '<section class="ck-card"><h3>Registros do dia</h3><div class="ck-rolagem"><table class="ck-tab"><thead><tr><th>Empresa / obra</th><th>Equipe</th><th>Tempo do apto</th><th>Horário</th><th>Status</th><th></th></tr></thead>' +
       '<tbody id="ck-corpo"></tbody></table></div></section></div>' +
       '<div id="ck-pg-media" hidden><section class="ck-card"><h3>Média do dia</h3><div id="ck-media"></div></section></div>' +
       '<div class="ck-ov" id="ck-ov" hidden role="dialog" aria-modal="true" aria-labelledby="ck-ov-tit"><div class="ck-modal"><div class="ck-modal-cab"><h3 id="ck-ov-tit">Resumo final do dia</h3>' +
       '<button type="button" class="ck-x-fechar" id="ck-ov-x" aria-label="Fechar">×</button></div><div class="ck-modal-corpo" id="ck-ov-corpo"></div>' +
       '<div class="ck-modal-pe"><button type="button" class="ck-btn ck-iniciar" id="ck-csv">⬇ Baixar CSV</button>' +
       '<button type="button" class="ck-btn ck-limpar" id="ck-imprimir">Imprimir</button>' +
-      '<button type="button" class="ck-btn ck-limpar" id="ck-ov-fechar">Voltar ao checklist</button></div></div></div>';
+      '<button type="button" class="ck-btn ck-limpar" id="ck-ov-fechar">Voltar ao checklist</button></div></div></div>' +
+      '<div class="ck-ov" id="ck-ov-status" hidden role="dialog" aria-modal="true" aria-labelledby="ck-st-tit"><div class="ck-modal ck-modal-status"><div class="ck-modal-cab"><h3 id="ck-st-tit">Status do apartamento</h3>' +
+      '<button type="button" class="ck-x-fechar" id="ck-st-x" aria-label="Fechar">×</button></div><div class="ck-modal-corpo">' +
+      '<p class="ck-st-info" id="ck-st-info"></p>' +
+      '<div class="ck-linha ck-st-escolha"><button type="button" class="ck-btn-st ok" id="ck-st-concluido">Concluído</button>' +
+      '<button type="button" class="ck-btn-st parcial" id="ck-st-parcial">Parcial</button></div>' +
+      '<div id="ck-st-pct-box" hidden><p class="ck-nota" style="margin-top:0">Quanto está feito deste apto?</p>' +
+      '<div class="ck-pct-ops" id="ck-st-pct-ops"><button type="button" data-pct="25">25%</button><button type="button" data-pct="50">50%</button><button type="button" data-pct="75">75%</button></div>' +
+      '<div class="ck-linha ck-plan"><label for="ck-st-pct">Outro %</label><input type="number" id="ck-st-pct" min="1" max="99" inputmode="numeric"></div></div>' +
+      '</div><div class="ck-modal-pe"><button type="button" class="ck-btn ck-concluir" id="ck-st-ok">Confirmar</button>' +
+      '<button type="button" class="ck-btn ck-limpar" id="ck-st-cancelar">Cancelar</button></div></div></div>';
 
     function $(id) { return document.getElementById(id); }
-    var elObra = $("ck-obra"), elManual = $("ck-obra-manual"), elReg = $("ck-regiao"), elAviso = $("ck-aviso");
+    var elObra = $("ck-obra"), elManual = $("ck-obra-manual"), elAviso = $("ck-aviso");
 
     /* ---- obra ---- */
     function opcoesObra() {
@@ -125,17 +133,37 @@
       if (a && a.qtd > 0) return { n: a.qtd, fonte: "quantidade da agenda" };
       return { n: 0, fonte: "" };
     }
-    function feitosDe(key) { return dados.eventos.filter(function (e) { return e.tipo === "concluido" && e.obraKey === key; }).length; }
+    function saldoDe(key) {
+      var s = { aptos: 0, concluidos: 0, parciais: 0, eqCent: 0, eq: 0 };
+      dados.eventos.forEach(function (e) {
+        if (e.tipo !== "concluido" || e.obraKey !== key) return;
+        s.aptos++;
+        if (C.statusDe(e) === "parcial") s.parciais++; else s.concluidos++;
+        s.eqCent += Math.round(C.fracDe(e) * 100);
+      });
+      s.eq = s.eqCent / 100;
+      return s;
+    }
     function barra(p) { return '<div class="ck-barra"><i style="width:' + Math.min(100, p || 0) + '%"' + (p >= 100 ? ' class="cheia"' : "") + "></i></div>"; }
     function fmtPct(p) { return p === null ? "—" : String(p).replace(".", ",") + "%"; }
+    function txtSaldo(s, plan) {
+      var t = s.concluidos + (s.concluidos === 1 ? " concluído" : " concluídos");
+      if (s.parciais) t += " + " + s.parciais + (s.parciais === 1 ? " parcial" : " parciais") + " (" + C.fmtEq(s.eq) + " eq.)";
+      if (plan) return t + " de " + plan + " aptos · " + fmtPct(C.pct(s.eq, plan));
+      return t + (s.aptos ? " · sem planejado" : "");
+    }
+    function aplicarBarra(s, plan) {
+      var p = C.pct(s.eq, plan);
+      $("ck-prog-txt").textContent = plan || s.aptos ? txtSaldo(s, plan) : "sem lançamento";
+      var b = $("ck-prog-barra"); b.style.width = Math.min(100, p || 0) + "%"; b.classList.toggle("cheia", p >= 100);
+    }
     function desenharProgresso() {
       var o = obraAtual(), box = $("ck-prog");
       if (!o) { box.hidden = true; return; }
       box.hidden = false;
-      var pl = planOf(o.key), f = feitosDe(o.key), p = C.pct(f, pl.n);
+      var pl = planOf(o.key), s = saldoDe(o.key);
       $("ck-prog-nome").textContent = o.nome;
-      $("ck-prog-txt").textContent = pl.n ? f + " de " + pl.n + " aptos · " + fmtPct(p) : f + " aptos concluídos · sem planejado";
-      var b = $("ck-prog-barra"); b.style.width = Math.min(100, p || 0) + "%"; b.classList.toggle("cheia", p >= 100);
+      aplicarBarra(s, pl.n);
       var inp = $("ck-plan");
       if (document.activeElement !== inp) inp.value = planLocal[o.key] > 0 ? planLocal[o.key] : (pl.n || "");
       $("ck-plan-fonte").textContent = pl.n ? "Fonte: " + pl.fonte + ". Pode corrigir aqui." : "A agenda não tem a quantidade desta obra: digite o planejado.";
@@ -145,9 +173,7 @@
       var n = parseInt(this.value, 10);
       if (n > 0) planLocal[o.key] = Math.min(n, 9999); else delete planLocal[o.key];
       gravarJSON(CH_PLAN, planLocal); desenharResumoEMedia();
-      var pl = planOf(o.key), f = feitosDe(o.key), p = C.pct(f, pl.n);
-      $("ck-prog-txt").textContent = pl.n ? f + " de " + pl.n + " aptos · " + fmtPct(p) : f + " aptos concluídos · sem planejado";
-      var b = $("ck-prog-barra"); b.style.width = Math.min(100, p || 0) + "%"; b.classList.toggle("cheia", p >= 100);
+      aplicarBarra(saldoDe(o.key), planOf(o.key).n);
     });
     function desenharResumoEMedia() { desenharMedia(); $("ck-resumo").innerHTML = tabelaResumo(C.calcular(dados.eventos), true); }
 
@@ -162,26 +188,28 @@
       obrasAgenda.forEach(function (a) { add("a:" + a.id, a.nome); });
       dados.eventos.forEach(function (e) { add(e.obraKey, e.obra); });
       return ordem.map(function (k) {
-        var o = mapa[k], inc = dados.incluir[k];
+        var o = mapa[k], inc = dados.incluir[k], s = saldoDe(k);
         o.incluir = inc === undefined ? incluidaPadrao(k) : !!inc;
-        o.plan = planOf(k).n; o.feitos = feitosDe(k);
+        o.plan = planOf(k).n; o.feitos = s.eq; o.concluidos = s.concluidos; o.parciais = s.parciais;
         return o;
       });
     }
     function desenharMedia() {
       var L = obrasDoDia(), m = C.mediaDia(L);
       $("ck-aba-pct").textContent = m.pct === null ? "" : "· " + fmtPct(m.pct);
-      var h = '<div class="ck-media-topo"><div class="ck-media-pct">' + fmtPct(m.pct) + '</div><div class="ck-media-info"><b>' + m.feitos + " de " + m.plan + " aptos planejados no dia</b><span>" +
-        m.obras + (m.obras === 1 ? " obra" : " obras") + " na conta" + (m.alem ? " · +" + m.alem + " além do planejado" : "") + "</span></div></div>" + barra(m.pct);
+      var det = m.concluidos + (m.concluidos === 1 ? " concluído" : " concluídos");
+      if (m.parciais) det += " + " + m.parciais + (m.parciais === 1 ? " parcial" : " parciais") + " · " + C.fmtEq(m.eq) + " eq.";
+      var h = '<div class="ck-media-topo"><div class="ck-media-pct">' + fmtPct(m.pct) + '</div><div class="ck-media-info"><b>' + C.fmtEq(m.feitos) + " de " + m.plan + " aptos equivalentes no dia</b><span>" +
+        det + " · " + m.obras + (m.obras === 1 ? " obra" : " obras") + " na conta" + (m.alem ? " · +" + C.fmtEq(m.alem) + " além do planejado" : "") + "</span></div></div>" + barra(m.pct);
       if (m.semPlano) h += '<p class="ck-nota alerta">' + m.semPlano + (m.semPlano === 1 ? " obra marcada está" : " obras marcadas estão") + " sem planejado e ficou fora da conta. Digite o planejado na aba Checklist, em “Aptos planejados”.</p>";
-      h += '<p class="ck-nota">100% = soma do planejado do dia das obras marcadas abaixo. O percentual sobe a cada apto concluído (cada obra conta no máximo o próprio planejado). ' +
+      h += '<p class="ck-nota">100% = soma do planejado do dia das obras marcadas abaixo. Concluído conta 1; parcial conta a fração (ex.: 50% = 0,5). Cada obra conta no máximo o próprio planejado. ' +
         "Marcadas por padrão: obras da agenda com entrega hoje e obras com registro hoje. Marque ou desmarque para ajustar o dia.</p>";
       if (!L.length) return ($("ck-media").innerHTML = h + '<p class="ck-vazio">Nenhuma obra na lista ainda.</p>');
-      h += '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>No dia</th><th>Empresa / obra</th><th class="n">Planejado</th><th class="n">Concluídos</th><th>Progresso</th></tr></thead><tbody>';
+      h += '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>No dia</th><th>Empresa / obra</th><th class="n">Planejado</th><th class="n">Concluídos</th><th class="n">Parciais</th><th class="n">Equivalente</th><th>Progresso</th></tr></thead><tbody>';
       L.forEach(function (o) {
         var p = C.pct(o.feitos, o.plan);
         h += '<tr class="' + (o.incluir ? "" : "fora") + '"><td><input type="checkbox" class="ck-inc" data-k="' + esc(o.key) + '"' + (o.incluir ? " checked" : "") + ' aria-label="Incluir ' + esc(o.nome) + ' no dia"></td><td>' + esc(o.nome) +
-          '</td><td class="n">' + (o.plan || '<span class="ck-sem">sem planejado</span>') + '</td><td class="n">' + o.feitos + "</td><td>" + (o.plan ? barra(p) + '<small class="ck-pct">' + fmtPct(p) + "</small>" : "—") + "</td></tr>";
+          '</td><td class="n">' + (o.plan || '<span class="ck-sem">sem planejado</span>') + '</td><td class="n">' + o.concluidos + '</td><td class="n">' + o.parciais + '</td><td class="n">' + C.fmtEq(o.feitos) + "</td><td>" + (o.plan ? barra(p) + '<small class="ck-pct">' + fmtPct(p) + "</small>" : "—") + "</td></tr>";
       });
       $("ck-media").innerHTML = h + "</tbody></table></div>";
     }
@@ -196,7 +224,7 @@
     }
     document.querySelector(".ck-abas").addEventListener("click", function (ev) { var b = ev.target.closest(".ck-aba"); if (b) abrirAba(b.getAttribute("data-aba")); });
 
-    /* ---- equipe e região ---- */
+    /* ---- equipe ---- */
     function pintarEquipe() {
       Array.prototype.forEach.call(document.querySelectorAll("#ck-equipes button"), function (b) {
         var on = b.getAttribute("data-equipe") === sel.equipe;
@@ -206,17 +234,6 @@
     $("ck-equipes").addEventListener("click", function (ev) {
       var b = ev.target.closest("button"); if (!b) return;
       sel.equipe = b.getAttribute("data-equipe"); pintarEquipe(); aviso(""); salvar(); situacao();
-    });
-    function desenharRegioes(manter) {
-      var atual = manter || elReg.value;
-      elReg.innerHTML = '<option value="">Região (opcional)</option>' + regioes.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("");
-      if (atual && regioes.indexOf(atual) >= 0) elReg.value = atual;
-    }
-    $("ck-add-regiao").addEventListener("click", function () {
-      var campo = $("ck-nova-regiao"), nome = campo.value.replace(/\s+/g, " ").trim();
-      if (!nome) { aviso("Digite o nome da nova região."); campo.focus(); return; }
-      if (regioes.indexOf(nome) < 0) { regioes.push(nome); gravarJSON(CH_REG, regioes); }
-      campo.value = ""; aviso(""); desenharRegioes(nome);
     });
 
     /* ---- ações ---- */
@@ -238,7 +255,7 @@
     }
     function registrar(tipo, o) {
       var agora = Date.now();
-      dados.eventos.push({ id: idNovo(), tipo: tipo, obraKey: o.key, obra: o.nome, equipe: sel.equipe, regiao: tipo === "concluido" ? elReg.value : "", ts: agora });
+      dados.eventos.push({ id: idNovo(), tipo: tipo, obraKey: o.key, obra: o.nome, equipe: sel.equipe, ts: agora });
       lembrarObra(o);
       if (o.novo) { sel.obra = o.key; elManual.value = ""; desenharObras(); }
       dados.fechadoEm = null;
@@ -259,10 +276,12 @@
       aviso(u ? "Apto concluído às " + h + "." : "Apto concluído às " + h + ", mas sem início marcado: entra na contagem, sem tempo.", !!u);
     });
     $("ck-limpar").addEventListener("click", function () {
-      sel.obra = ""; sel.equipe = ""; elManual.value = ""; elReg.value = ""; elObra.value = "";
+      sel.obra = ""; sel.equipe = ""; elManual.value = ""; elObra.value = "";
       $("ck-manual-linha").hidden = true; pintarEquipe(); aviso(""); salvar(); situacao(); desenharProgresso(); elObra.focus();
     });
     $("ck-corpo").addEventListener("click", function (ev) {
+      var st = ev.target.closest(".ck-btn-st");
+      if (st) { abrirStatus(st.getAttribute("data-id")); return; }
       var b = ev.target.closest(".ck-x"); if (!b) return;
       var id = b.getAttribute("data-id");
       if (window.confirm("Remover este registro? Os tempos do dia são recalculados.")) {
@@ -271,41 +290,101 @@
       }
     });
 
+    /* ---- status Concluído / Parcial (não reescreve o registro; não apaga campos antigos, ex.: regiao) ---- */
+    function pintarStatusModal() {
+      $("ck-st-concluido").classList.toggle("ativa", statusEd.status === "concluido");
+      $("ck-st-parcial").classList.toggle("ativa", statusEd.status === "parcial");
+      $("ck-st-pct-box").hidden = statusEd.status !== "parcial";
+      $("ck-st-pct").value = statusEd.pct;
+      Array.prototype.forEach.call(document.querySelectorAll("#ck-st-pct-ops button"), function (b) {
+        b.classList.toggle("ativa", +b.getAttribute("data-pct") === +statusEd.pct);
+      });
+    }
+    function abrirStatus(id) {
+      var e = dados.eventos.filter(function (x) { return x.id === id; })[0];
+      if (!e || e.tipo !== "concluido") return;
+      statusEd = { id: id, status: C.statusDe(e), pct: C.statusDe(e) === "parcial" ? C.pctDe(e) : 50 };
+      $("ck-st-info").textContent = e.obra + " · " + e.equipe + " · " + C.horaLocal(e.ts);
+      pintarStatusModal();
+      $("ck-ov-status").hidden = false;
+      $(statusEd.status === "parcial" ? "ck-st-parcial" : "ck-st-concluido").focus();
+    }
+    function fecharStatus() { $("ck-ov-status").hidden = true; statusEd.id = null; }
+    function aplicarPct(n) {
+      n = parseInt(n, 10);
+      if (!isFinite(n)) n = 50;
+      if (n < 1) n = 1;
+      if (n > 99) n = 99;
+      statusEd.pct = n;
+      pintarStatusModal();
+    }
+    $("ck-st-concluido").addEventListener("click", function () { statusEd.status = "concluido"; pintarStatusModal(); });
+    $("ck-st-parcial").addEventListener("click", function () { statusEd.status = "parcial"; if (!statusEd.pct) statusEd.pct = 50; pintarStatusModal(); $("ck-st-pct").focus(); });
+    $("ck-st-pct-ops").addEventListener("click", function (ev) { var b = ev.target.closest("button"); if (b) aplicarPct(b.getAttribute("data-pct")); });
+    $("ck-st-pct").addEventListener("input", function () { aplicarPct(this.value); });
+    $("ck-st-ok").addEventListener("click", function () {
+      if (!statusEd.id) return;
+      if (statusEd.status === "parcial") {
+        var n = parseInt($("ck-st-pct").value, 10);
+        if (!isFinite(n) || n < 1 || n > 99) { $("ck-st-pct").focus(); return; }
+        statusEd.pct = n;
+      }
+      dados.eventos.forEach(function (e) {
+        if (e.id !== statusEd.id) return;
+        if (statusEd.status === "parcial") { e.status = "parcial"; e.pct = statusEd.pct; }
+        else { e.status = "concluido"; delete e.pct; }
+      });
+      salvar(); fecharStatus(); desenharTudo();
+    });
+    $("ck-st-x").addEventListener("click", fecharStatus);
+    $("ck-st-cancelar").addEventListener("click", fecharStatus);
+
     /* ---- desenho ---- */
     function tabelaResumo(res, comEquipes) {
       if (!res.obras.length) return '<p class="ck-vazio">Nenhum apartamento concluído ainda hoje.</p>';
-      var h = '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>Obra</th><th class="n">Aptos</th><th class="n">Com tempo</th><th class="n">Sem tempo</th><th class="n">Tempo total</th><th class="n">Média por apto</th><th>Progresso</th></tr></thead><tbody>';
+      var h = '<div class="ck-rolagem"><table class="ck-tab ck-tab-res"><thead><tr><th>Obra</th><th class="n">Concluídos</th><th class="n">Parciais</th><th class="n">Equivalente</th><th class="n">Com tempo</th><th class="n">Sem tempo</th><th class="n">Tempo total</th><th class="n">Média / eq.</th><th>Progresso</th></tr></thead><tbody>';
       res.obras.forEach(function (o) {
-        var pl = planOf(o.obraKey).n, pr = C.pct(o.aptos, pl);
-        h += '<tr class="obra"><td>' + esc(o.obra) + '</td><td class="n">' + o.aptos + '</td><td class="n">' + o.comTempo + '</td><td class="n' + (o.semTempo ? " alerta" : "") + '">' + o.semTempo + '</td><td class="n">' + (o.comTempo ? C.fmtDur(o.ms) : "—") + '</td><td class="n"><b>' + C.fmtDur(o.media) + "</b></td><td>" + (pl ? barra(pr) + '<small class="ck-pct">' + o.aptos + "/" + pl + " · " + fmtPct(pr) + "</small>" : '<small class="ck-pct">sem planejado</small>') + "</td></tr>";
+        var pl = planOf(o.obraKey).n, pr = C.pct(o.eq, pl);
+        h += '<tr class="obra"><td>' + esc(o.obra) + '</td><td class="n">' + o.concluidos + '</td><td class="n">' + o.parciais + '</td><td class="n">' + C.fmtEq(o.eq) + '</td><td class="n">' + o.comTempo + '</td><td class="n' + (o.semTempo ? " alerta" : "") + '">' + o.semTempo + '</td><td class="n">' + (o.comTempo ? C.fmtDur(o.ms) : "—") + '</td><td class="n"><b>' + C.fmtDur(o.media) + "</b></td><td>" + (pl ? barra(pr) + '<small class="ck-pct">' + C.fmtEq(o.eq) + "/" + pl + " · " + fmtPct(pr) + "</small>" : '<small class="ck-pct">sem planejado</small>') + "</td></tr>";
         if (comEquipes) o.equipes.forEach(function (q) {
-          h += '<tr class="eq"><td>↳ ' + esc(q.equipe) + '</td><td class="n">' + q.aptos + '</td><td class="n">' + q.comTempo + '</td><td class="n">' + q.semTempo + '</td><td class="n">' + (q.comTempo ? C.fmtDur(q.ms) : "—") + '</td><td class="n">' + C.fmtDur(q.media) + "</td><td></td></tr>";
+          h += '<tr class="eq"><td>↳ ' + esc(q.equipe) + '</td><td class="n">' + q.concluidos + '</td><td class="n">' + q.parciais + '</td><td class="n">' + C.fmtEq(q.eq) + '</td><td class="n">' + q.comTempo + '</td><td class="n">' + q.semTempo + '</td><td class="n">' + (q.comTempo ? C.fmtDur(q.ms) : "—") + '</td><td class="n">' + C.fmtDur(q.media) + "</td><td></td></tr>";
         });
       });
       var t = res.total;
-      h += '<tr class="tot"><td>Total do dia</td><td class="n">' + t.aptos + '</td><td class="n">' + t.comTempo + '</td><td class="n">' + t.semTempo + '</td><td class="n">' + C.fmtDur(t.ms) + '</td><td class="n">' + C.fmtDur(t.media) + "</td><td></td></tr></tbody></table></div>";
+      h += '<tr class="tot"><td>Total do dia</td><td class="n">' + t.concluidos + '</td><td class="n">' + t.parciais + '</td><td class="n">' + C.fmtEq(t.eq) + '</td><td class="n">' + t.comTempo + '</td><td class="n">' + t.semTempo + '</td><td class="n">' + C.fmtDur(t.ms) + '</td><td class="n">' + C.fmtDur(t.media) + "</td><td></td></tr></tbody></table></div>";
+      if (t.parciais) h += '<p class="ck-nota">Média = tempo total ÷ equivalente com tempo (' + C.fmtEq(t.eqComTempo) + " eq." + (t.parciais === 1 ? " · 1 parcial" : " · " + t.parciais + " parciais") + ").</p>";
       if (t.semTempo) h += '<p class="ck-nota alerta">' + t.semTempo + (t.semTempo === 1 ? " apto está" : " aptos estão") + " sem tempo porque não havia início marcado para a obra e equipe. Eles contam no total, mas não entram no tempo nem na média.</p>";
       return h;
     }
+    function rotuloStatus(e, r) {
+      if (e.tipo === "inicio") return '<span class="ck-st ini">Início</span>';
+      var st = r && r.status ? r.status : C.statusDe(e);
+      if (st === "parcial") {
+        return '<button type="button" class="ck-btn-st parcial" data-id="' + esc(e.id) + '" aria-label="Alterar status, parcial ' + C.pctDe(e) + '%">Parcial ' + C.pctDe(e) + "%</button>";
+      }
+      return '<button type="button" class="ck-btn-st ok" data-id="' + esc(e.id) + '" aria-label="Alterar status, concluído">Concluído</button>';
+    }
     function desenharTudo() {
       var res = C.calcular(dados.eventos);
-      var aptos = dados.eventos.filter(function (e) { return e.tipo === "concluido"; }).length;
-      $("ck-total").textContent = aptos;
+      var t = res.total;
+      $("ck-total").textContent = t.aptos;
+      $("ck-total-lbl").textContent = t.parciais
+        ? t.concluidos + " concl. + " + t.parciais + " parc. · " + C.fmtEq(t.eq) + " eq."
+        : "aptos concluídos hoje";
       $("ck-data").textContent = C.dataBR(dados.dia) + " · registros salvos neste aparelho; zeram a cada novo dia";
       $("ck-resumo").innerHTML = tabelaResumo(res, true);
       var f = $("ck-faixa-fechado");
       f.hidden = !dados.fechadoEm;
       if (dados.fechadoEm) f.innerHTML = "Dia fechado às " + C.horaLocal(dados.fechadoEm) + ". Novos registros reabrem o dia. <button type=\"button\" class=\"ck-link\" id=\"ck-ver-final\">Ver resumo final</button>";
-      // registros
       var h = "";
       C.ordenar(dados.eventos).reverse().forEach(function (e) {
         var r = res.porId[e.id], tempo = "—";
         if (e.tipo === "concluido") tempo = r && r.ms !== null ? C.fmtDur(r.ms) : '<span class="ck-sem">sem início marcado</span>';
-        h += "<tr><td>" + esc(e.obra) + '</td><td class="c-reg">' + esc(e.regiao || "—") + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" + C.horaLocal(e.ts) + "</td><td>" +
-          (e.tipo === "inicio" ? '<span class="ck-st ini">Início</span>' : '<span class="ck-st">Concluído</span>') +
+        h += "<tr><td>" + esc(e.obra) + "</td><td>" + esc(e.equipe) + "</td><td>" + tempo + "</td><td>" + C.horaLocal(e.ts) + "</td><td>" +
+          rotuloStatus(e, r) +
           '</td><td><button type="button" class="ck-x" data-id="' + esc(e.id) + '" aria-label="Remover registro">✕</button></td></tr>';
       });
-      $("ck-corpo").innerHTML = h || '<tr><td colspan="7" class="ck-vazio">Nenhum registro ainda hoje.</td></tr>';
+      $("ck-corpo").innerHTML = h || '<tr><td colspan="6" class="ck-vazio">Nenhum registro ainda hoje.</td></tr>';
       andamento(); situacao(); desenharProgresso(); desenharMedia();
     }
     function andamento() {
@@ -316,8 +395,9 @@
         p.ultimo = e;
       });
       var h = Object.keys(pares).map(function (k) {
-        var p = pares[k], u = p.ultimo;
-        return '<div class="ck-chip"><b>' + esc(p.obra) + " · " + esc(p.equipe) + "</b><span>último marco: " + (u.tipo === "inicio" ? "início" : "concluído") + " às " + C.horaLocal(u.ts) +
+        var p = pares[k], u = p.ultimo, marco = "início";
+        if (u.tipo !== "inicio") marco = C.statusDe(u) === "parcial" ? "parcial " + C.pctDe(u) + "%" : "concluído";
+        return '<div class="ck-chip"><b>' + esc(p.obra) + " · " + esc(p.equipe) + "</b><span>último marco: " + marco + " às " + C.horaLocal(u.ts) +
           '</span><span>há <b data-desde="' + u.ts + '">' + C.fmtDur(agora - u.ts) + "</b> · " + p.aptos + (p.aptos === 1 ? " apto" : " aptos") + "</span></div>";
       }).join("");
       $("ck-andamento").innerHTML = h || '<p class="ck-vazio">Nada em andamento. Escolha obra e equipe e toque em “Iniciar produção”.</p>';
@@ -326,17 +406,20 @@
       var o = obraAtual(), el = $("ck-situacao");
       if (!o || !sel.equipe) { el.textContent = "Escolha a obra e a equipe para ver o último marco."; return; }
       var u = ultimoDoPar(o.key, sel.equipe);
-      el.textContent = u ? o.nome + " · " + sel.equipe + ": último marco " + (u.tipo === "inicio" ? "(início)" : "(concluído)") + " às " + C.horaLocal(u.ts) + ". O próximo Concluído conta o tempo a partir daí."
+      var marco = u ? (u.tipo === "inicio" ? "(início)" : (C.statusDe(u) === "parcial" ? "(parcial " + C.pctDe(u) + "%)" : "(concluído)")) : "";
+      el.textContent = u ? o.nome + " · " + sel.equipe + ": último marco " + marco + " às " + C.horaLocal(u.ts) + ". O próximo Concluído conta o tempo a partir daí."
         : o.nome + " · " + sel.equipe + ": ainda sem início marcado. Toque em “Iniciar produção” para o 1º apto ter tempo.";
     }
 
     /* ---- fechar o dia ---- */
     function resumoFinal() {
-      var res = C.calcular(dados.eventos);
+      var res = C.calcular(dados.eventos), t = res.total;
+      var det = t.concluidos + (t.concluidos === 1 ? " concluído" : " concluídos");
+      if (t.parciais) det += " + " + t.parciais + (t.parciais === 1 ? " parcial" : " parciais") + " · " + C.fmtEq(t.eq) + " eq.";
       $("ck-ov-tit").textContent = "Resumo final do dia " + C.dataBR(dados.dia);
-      $("ck-ov-corpo").innerHTML = '<p class="ck-nota">Gerado às ' + C.horaLocal(dados.fechadoEm || Date.now()) + ". " + res.total.aptos + (res.total.aptos === 1 ? " apto concluído" : " aptos concluídos") +
-        " · tempo total " + C.fmtDur(res.total.ms) + " · média " + C.fmtDur(res.total.media) + " por apto com tempo.</p>" + tabelaResumo(res, true) +
-        '<p class="ck-nota">Como o tempo é calculado: intervalo desde o Iniciar produção (1º apto) ou desde o Concluído anterior da mesma obra e equipe. Apto sem início marcado fica sem tempo e fora da média.</p>';
+      $("ck-ov-corpo").innerHTML = '<p class="ck-nota">Gerado às ' + C.horaLocal(dados.fechadoEm || Date.now()) + ". " + t.aptos + (t.aptos === 1 ? " apto" : " aptos") +
+        " (" + det + ") · tempo total " + C.fmtDur(t.ms) + " · média " + C.fmtDur(t.media) + " por apto equivalente.</p>" + tabelaResumo(res, true) +
+        '<p class="ck-nota">Como o tempo é calculado: intervalo desde o Iniciar produção (1º apto) ou desde o registro anterior da mesma obra e equipe. Apto parcial entra no somatório com o intervalo normal; a média divide pelo equivalente com tempo. Apto sem início marcado fica sem tempo e fora da média.</p>';
       $("ck-ov").hidden = false; $("ck-ov-fechar").focus();
     }
     $("ck-fechar-dia").addEventListener("click", function () {
@@ -357,18 +440,22 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
     });
-    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") fecharOv(); });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Escape") return;
+      if (!$("ck-ov-status").hidden) { fecharStatus(); ev.preventDefault(); return; }
+      fecharOv();
+    });
 
     /* ---- relógio: cronômetros e virada do dia ---- */
     setInterval(function () {
       if (C.diaLocal(Date.now()) !== dados.dia) {
-        dados = novoDia(); sel = { obra: sel.obra, equipe: sel.equipe }; salvar(); fecharOv(); desenharTudo(); return;
+        dados = novoDia(); sel = { obra: sel.obra, equipe: sel.equipe }; salvar(); fecharOv(); fecharStatus(); desenharTudo(); return;
       }
       var agora = Date.now();
       Array.prototype.forEach.call(document.querySelectorAll("[data-desde]"), function (b) { b.textContent = C.fmtDur(agora - (+b.getAttribute("data-desde"))); });
     }, 1000);
 
-    desenharObras(); desenharRegioes(); pintarEquipe(); desenharTudo();
+    desenharObras(); pintarEquipe(); desenharTudo();
     if (opts.obra && opts.origem !== "agenda") { var ach = obrasSalvas.filter(function (n) { return norm(n) === norm(opts.obra); })[0]; if (ach) { sel.obra = "m:" + norm(ach); desenharObras(); desenharProgresso(); } opts.obra = null; }
     return {
       definirObras: function (lista, info) {
