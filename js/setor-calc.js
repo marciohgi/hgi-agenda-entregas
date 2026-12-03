@@ -205,8 +205,8 @@
   }
 
   /* ---------- evolução do corte por equipe (gráfico acumulado, planilha aberta pelos EVENTOS) ---------- */
-  var CORES_EQUIPE = { "Robson": "#111111", "João Paulo": "#E87731", "Paulo Henrique": "#5C5C5C", "João Roberto": "#C45A1A" };
-  var CORES_FILA = ["#E87731", "#111111", "#5C5C5C", "#C45A1A", "#8A8A8A"];
+  var CORES_EQUIPE = { "Robson": "#111111", "João Paulo": "#E87731", "Paulo Henrique": "#111111", "João Roberto": "#8A8A8A" };
+  var CORES_FILA = ["#E87731", "#111111", "#8A8A8A", "#B34700", "#F5B27F", "#5C5C5C"];
   function corEquipe(nome, i) { return CORES_EQUIPE[nome] || CORES_FILA[(i || 0) % CORES_FILA.length]; }
   function partesSP(ts) {
     try {
@@ -307,11 +307,67 @@
     return { setor: setor, dia: dia, paginas: r.paginas, planilhasFim: r.planilhasFim, tPagina: r.tPagina, tPlanilha: r.tPlanilha, ultimoTs: r.ultimoTs, horas: horas, equipes: equipes };
   }
 
+  /* Reparte n segmentos entre as pessoas na proporção do que cada uma fez (maior resto).
+     Devolve um vetor de índices de pessoa, um por segmento aceso (comprimento ≤ n). Sem produção → []. */
+  function segmentosPartilha(valores, n) {
+    n = n || SEGMENTOS;
+    var tot = 0; (valores || []).forEach(function (v) { tot += Math.max(0, +v || 0); });
+    if (!(tot > 0)) return [];
+    var q = (valores || []).map(function (v, i) { var x = Math.max(0, +v || 0) / tot * n; return { i: i, f: Math.floor(x), r: x - Math.floor(x), v: +v || 0 }; });
+    var usados = 0; q.forEach(function (a) { usados += a.f; });
+    q.filter(function (a) { return a.v > 0; }).sort(function (a, b) { return b.r - a.r || b.v - a.v || a.i - b.i; })
+      .slice(0, n - usados).forEach(function (a) { a.f++; });
+    var out = [];
+    q.forEach(function (a) { for (var k = 0; k < a.f; k++) out.push(a.i); });
+    return out;
+  }
+  /* Evolução por pessoa nos setores de laje/hall (integração, acabamento, fechamento) e de inspeções (qualidade).
+     tipo "lider": eventos de /producaoLideres (campo equipe, sem setor). A contagem do gráfico é a unidade principal
+     (laje/apto); na qualidade, toda avaliação. Halls aparecem à parte. */
+  function equipesUnidades(evs, setor, tipo, cadastro, agora) {
+    var ehQ = tipo === "qualidade", ehL = tipo === "lider";
+    var arr = comInicio(lista(evs).filter(function (e) { return (ehL || !setor || e.setor === setor) && Number(e.qtd) > 0; }));
+    var map = {}, ordem = [], tot = 0, halls = 0, ultimoTs = 0, dP = [];
+    function garanta(uid, nome) {
+      var id = uid || nome || "?";
+      if (!map[id]) { map[id] = { uid: uid || "", nome: nome || "?", paginas: 0, itens: 0, halls: 0, tPagina: null, ultimoTs: 0, obra: "", pontos: [], serieHoras: [], _d: [] }; ordem.push(id); }
+      if (nome && map[id].nome === "?") map[id].nome = nome;
+      return map[id];
+    }
+    (cadastro || []).forEach(function (p) { if (p && p.uid) { var e = garanta(p.uid, p.nome); if (p.atual && p.atual.obra) e.obraCadastro = p.atual.obra; } });
+    arr.forEach(function (e) {
+      var q = Number(e.qtd) || 1, hall = e.unidade === "hall";
+      var p = garanta(e.uid || e.equipe, e.nome || e.equipe);
+      var conta = ehQ || !hall;
+      if (hall) { p.halls += q; halls += q; }
+      if (conta) { p.paginas += q; p.itens += q; tot += q; }
+      var d = dur(e.ts, +e.inicio);
+      if (d != null) { p._d.push(d); dP.push(d); }
+      if (e.ts >= p.ultimoTs) { p.ultimoTs = e.ts; p.obra = e.obra || p.obra; }
+      if (e.ts > ultimoTs) ultimoTs = e.ts;
+      if (conta) p.pontos.push({ ts: e.ts, n: p.paginas, halls: p.halls, tipo: e.tipo, obra: e.obra, unidade: e.unidade || "" });
+    });
+    var prefer = (cadastro || []).map(function (p) { return p.uid; });
+    ordem.sort(function (a, b) {
+      var ia = prefer.indexOf(a), ib = prefer.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1; if (ib >= 0) return 1;
+      return String(map[a].nome).localeCompare(String(map[b].nome), "pt");
+    });
+    var equipes = ordem.map(function (id, i) { var e = map[id]; e.tPagina = media(e._d); delete e._d; e.cor = corEquipe(e.nome, i); e.share = tot > 0 ? Math.round(e.paginas / tot * 100) : 0; return e; });
+    var pontosTodos = []; equipes.forEach(function (e) { e.pontos.forEach(function (p) { pontosTodos.push(p); }); });
+    var dia = diaSP(agora > 0 ? agora : (ultimoTs || Date.now()));
+    if (pontosTodos[0]) dia = diaSP(pontosTodos[0].ts);
+    var horas = horasEixo(pontosTodos, dia, agora);
+    equipes.forEach(function (e) { e.serieHoras = serieHoras(e.pontos, horas, dia, agora); });
+    return { setor: setor, dia: dia, total: tot, paginas: tot, halls: halls, tPagina: media(dP), ultimoTs: ultimoTs, horas: horas, equipes: equipes };
+  }
+
   var api = { SETORES: SETORES, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
-    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte };
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);

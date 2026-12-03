@@ -87,7 +87,8 @@
       '<section class="ps-sec ps-det"><h3>Lançamentos do dia <small id="ps-lan-n"></small></h3><div class="ps-filtros"><label>Setor<select id="ps-f-setor"><option value="">Todos (menos fechamento)</option></select></label></div><div id="ps-lan"></div>' +
       '<p class="ps-regra">Fechamento: os lançamentos dos líderes são corrigidos na tela Correção. Aqui a diretoria pode apagar um lançamento errado dos outros setores.</p></section>' +
       '<section class="ps-sec ps-det"><h3>Como os números são calculados</h3><p class="ps-regra">' +
-      '<b>Barra:</b> 12 segmentos = realizado no dia ÷ meta diária do setor. Sem meta cadastrada, mostra só o realizado (meta do fechamento: 50 apartamentos/dia, informada pelo Márcio; as outras a diretoria cadastra em “Metas e erros”).<br>' +
+      '<b>Barra de 12 segmentos:</b> com meta cadastrada = realizado no dia ÷ meta (fechamento: 50 apartamentos/dia, informada pelo Márcio; as outras a diretoria cadastra em “Metas e erros”). Sem meta, a barra enche conforme a parte de cada pessoa no total do setor (uma cor por pessoa); sem lançamento fica vazia.<br>' +
+      '<b>Gráfico de cada setor:</b> linha acumulada por pessoa ao longo do dia (corte: páginas; integração e acabamento: lajes; fechamento: apartamentos; qualidade: avaliações). Passe o mouse ou toque nos pontos para ver hora e obra; toque no nome na legenda para esconder ou mostrar a linha; toque no cartão do setor para abrir o detalhe do dia.<br>' +
       '<b>Corte:</b> cada “Fim de página” ou “Fim da planilha” = 1 página. Tempo por página = do fim da página anterior (ou do começo da planilha) até o toque. Tempo por planilha = do “Começar planilha” ao “Fim da planilha”.<br>' +
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
       '<b>Pausas:</b> intervalos acima de 2 h não entram na média de tempo (almoço, parada); a peça conta na produção normalmente.<br>' +
@@ -118,31 +119,25 @@
     var box = document.getElementById("ps-linhas");
     S.SETORES.forEach(function (sd, i) {
       var a = document.createElement("article");
-      a.className = "ps-linha parado" + (sd.tipo === "corte" ? " ps-corte" : "");
+      a.className = "ps-linha parado ps-eqlinha";
       a.setAttribute("data-id", sd.id);
       a.setAttribute("data-tipo", sd.tipo);
-      if (sd.tipo === "corte") {
-        a.setAttribute("tabindex", "0");
-        a.setAttribute("title", "Toque para ver o detalhe de cada planilha");
-        a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + '</h4>' +
-          '<p class="ps-real"></p><p class="ps-tempo"></p></div></div>' +
-          '<div class="ps-eqs"></div>' +
-          '<div class="ps-graf" data-setor="' + sd.id + '"><svg class="ps-svg" viewBox="0 0 640 200" preserveAspectRatio="none"></svg><div class="ps-legenda"></div><div class="ps-tip" hidden></div></div>' +
-          '<div class="ps-pct ps-sem"><span class="ps-pct-n" data-v="0">0</span><small>págs</small></div>';
-        a.addEventListener("click", function (ev) {
-          if (modoTV()) return;
-          if (ev.target.closest(".ps-legenda button, .ps-graf svg, .ps-tip")) return;
-          st.aberto = st.aberto === sd.id ? "" : sd.id;
-          pintarDetalheCorte();
-          document.querySelectorAll(".ps-linha.ps-corte").forEach(function (x) { x.classList.toggle("ps-aberto", x.getAttribute("data-id") === st.aberto); });
-        });
-      } else {
-        var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
-        a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + ' <small class="ps-quem"></small></h4>' +
-          '<p class="ps-real"></p><p class="ps-agora"></p></div></div>' +
-          '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div>' +
-          '<div class="ps-pct"><span class="ps-pct-n" data-v="0">0</span><small></small></div>';
-      }
+      a.setAttribute("tabindex", "0");
+      a.setAttribute("title", "Toque para ver o detalhe do dia de cada pessoa");
+      var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
+      a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + '</h4>' +
+        '<p class="ps-real"></p><p class="ps-tempo"></p></div>' +
+        '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div></div>' +
+        '<div class="ps-eqs"></div>' +
+        '<div class="ps-graf" data-setor="' + sd.id + '"><svg class="ps-svg" viewBox="0 0 640 200"></svg><div class="ps-legenda"></div><div class="ps-tip" hidden></div></div>' +
+        '<div class="ps-pct ps-sem"><span class="ps-pct-n" data-v="0">0</span><small>' + esc(sd.unPl) + '</small></div>';
+      a.addEventListener("click", function (ev) {
+        if (modoTV()) return;
+        if (ev.target.closest(".ps-legenda button, .ps-graf svg, .ps-tip")) return;
+        st.aberto = st.aberto === sd.id ? "" : sd.id;
+        pintarDetalheCorte();
+        document.querySelectorAll(".ps-linha").forEach(function (x) { x.classList.toggle("ps-aberto", x.getAttribute("data-id") === st.aberto); });
+      });
       box.appendChild(a);
     });
     var det = document.createElement("section");
@@ -239,7 +234,7 @@
   }
   /* repete a animação: barras esvaziam e enchem de novo, contadores sobem do zero */
   function replay() {
-    Array.prototype.forEach.call(document.querySelectorAll(".ps-linha.ps-corte .ps-svg"), function (svg) {
+    Array.prototype.forEach.call(document.querySelectorAll(".ps-linha .ps-svg"), function (svg) {
       svg.classList.remove("ps-anima"); void svg.offsetWidth; svg.classList.add("ps-anima");
     });
     Array.prototype.forEach.call(document.querySelectorAll(".ps-linha"), function (a) {
@@ -274,13 +269,13 @@
     return h + "</div>";
   }
   function temposTxt(l) {
-    var t = l.tempos.filter(function (x) { return x.ms != null; }).map(function (x) { return S.fmtDur(x.ms) + " " + x.rot; });
+    var t = l.tempos.filter(function (x) { return x.ms != null; }).map(function (x) { return S.fmtDur(x.ms) + " " + x.rot.replace("por ", "por "); });
     return t.length ? t.join(" · ") : "sem tempo medido ainda";
   }
   function realizadoTxt(l) {
     var t = l.realizado + " " + (l.realizado === 1 ? l.un : l.unPl);
     if (l.tipo === "corte") t += " · " + plural(l.planilhasFim || 0, "planilha concluída", "planilhas concluídas");
-    else if (l.tipo === "qualidade") t = plural(l.realizado, "avaliação", "avaliações") + " (" + (l.lajes || 0) + " lajes · " + (l.halls || 0) + " halls)";
+    else if (l.tipo === "qualidade") t = plural(l.realizado, "avaliação", "avaliações") + " · " + (l.lajes || 0) + " lajes · " + (l.halls || 0) + " halls";
     else if (l.halls) t += " · " + plural(l.halls, "hall", "halls");
     return t;
   }
@@ -304,8 +299,7 @@
       var ativo = ehHoje() && l.ultimoTs && agora - l.ultimoTs <= ATIVO_MS;
       ["ativo", "feito", "parado"].forEach(function (c) { a.classList.remove(c); });
       a.classList.add(ativo ? "ativo" : l.realizado > 0 ? "feito" : "parado");
-      if (l.tipo === "corte") pintarCorte(a, l, cad, agora);
-      else pintarLinha(a, l, cad, agora);
+      pintarSetor(a, l, cad, agora);
       var prev = st.prev[l.id];
       if (prev != null && l.ultimoTs > prev) { a.classList.remove("ps-pulso"); void a.offsetWidth; a.classList.add("ps-pulso"); setTimeout(function () { a.classList.remove("ps-pulso"); }, 2600); }
       st.prev[l.id] = l.ultimoTs || 0;
@@ -316,57 +310,96 @@
     pintarLancamentos();
     pintarDetalheCorte();
   }
-  function pintarLinha(a, l, cad, agora) {
-    var pessoas = cad[l.id] || [];
-    var nomes = pessoas.map(function (p) { return p.nome; });
-    Object.keys(l.pessoas).forEach(function (u) { var n = l.pessoas[u].nome; if (nomes.indexOf(n) < 0 && !pessoas.some(function (p) { return p.uid === u; }) && !ehTeste(n)) nomes.push(n); });
-    var status = pessoas.map(function (p) { var x = agoraDe(l.id, p); return x ? "<b>" + esc(p.nome) + "</b>: " + esc(x) : ""; }).filter(Boolean).join(" · ");
-    a.querySelector(".ps-quem").textContent = nomes.length ? nomes.join(" · ") : "sem responsável cadastrado";
-    a.querySelector(".ps-real").innerHTML = esc(realizadoTxt(l) + (l.ultimoTs ? " · último " + hm(l.ultimoTs) : "")) + ' · <b class="ps-tempo">⏱ ' + esc(temposTxt(l)) + "</b>";
-    var ag = a.querySelector(".ps-agora"); ag.innerHTML = status; ag.hidden = !status;
-    a.querySelector(".ps-meta").textContent = l.meta ? l.realizado + " de " + l.meta + " " + l.unPl + " (meta do dia)" : "sem meta · realizado no dia";
-    a.setAttribute("data-seg", l.seg);
-    Array.prototype.forEach.call(a.querySelectorAll(".ps-seg span"), function (sp, i) { sp.classList.toggle("on", i < l.seg); });
-    var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
-    a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
-    if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ""; }
-    else { contar(num, l.realizado, ""); sm.textContent = l.realizado === 1 ? l.un : l.unPl; }
+  /* Evolução por pessoa de qualquer setor: corte lê planilhas; os demais, lajes/halls/inspeções. */
+  function evolucao(l, cad, agora) {
+    var fim = ehHoje() ? agora : (l.ultimoTs || S.tsHoraSP(st.dia, 18));
+    var ev = l.tipo === "corte" ? S.equipesCorte(st.evs, l.id, cad[l.id] || [], fim)
+      : S.equipesUnidades(l.tipo === "lider" ? st.lid : st.evs, l.id, l.tipo, cad[l.id] || [], fim);
+    ev.equipes = ev.equipes.filter(function (e) { return !ehTeste(e.nome); });
+    ev.un = l.un; ev.unPl = l.unPl;
+    return ev;
   }
-  function pintarCorte(a, l, cad, agora) {
-    var ev = S.equipesCorte(st.evs, l.id, cad[l.id] || [], ehHoje() ? agora : (l.ultimoTs || S.tsHoraSP(st.dia, 18)));
+  function pintarSetor(a, l, cad, agora) {
+    var ev = evolucao(l, cad, agora);
+    var corte = l.tipo === "corte";
     a.classList.toggle("ps-aberto", st.aberto === l.id);
-    a.querySelector(".ps-real").textContent = plural(ev.paginas, "página", "páginas") + " · " + plural(ev.planilhasFim, "planilha concluída", "planilhas concluídas") + (ev.ultimoTs ? " · último " + hm(ev.ultimoTs) : "");
-    a.querySelector(".ps-tempo").textContent = ev.tPagina != null ? ("⏱ " + S.fmtDur(ev.tPagina) + " por página") : "⏱ sem tempo medido ainda";
+    var real, tempo;
+    if (corte) {
+      real = plural(ev.paginas, "pág", "págs") + " · " + plural(ev.planilhasFim, "planilha", "planilhas") + (ev.ultimoTs ? " · últ. " + hm(ev.ultimoTs) : "");
+      tempo = ev.tPagina != null ? ("⏱ " + S.fmtDur(ev.tPagina) + " por página") : "⏱ sem tempo medido ainda";
+    } else {
+      real = realizadoTxt(l) + (l.ultimoTs ? " · últ. " + hm(l.ultimoTs) : "");
+      tempo = "⏱ " + temposTxt(l);
+    }
+    a.querySelector(".ps-real").textContent = real;
+    a.querySelector(".ps-tempo").textContent = tempo;
+    /* equipes */
+    var porUid = {}; (cad[l.id] || []).forEach(function (p) { porUid[p.uid] = p; });
     var box = a.querySelector(".ps-eqs");
     box.innerHTML = ev.equipes.map(function (e) {
-      var pl = e.planilhaAtual, pr = e.progresso, agoraTxt;
-      if (pl && pr) agoraTxt = esc(pl.obra || "") + (pl.finais ? " · finais " + esc(pl.finais) : "") + " · pág " + pr.atual + " de " + pr.total;
-      else agoraTxt = "sem planilha aberta";
+      var pl = e.planilhaAtual, pr = e.progresso, agoraTxt, barra, linha;
+      if (corte) {
+        agoraTxt = pl && pr ? esc(pl.obra || "") + (pl.finais ? " · finais " + esc(pl.finais) : "") + " · pág " + pr.atual + " de " + pr.total : "sem planilha aberta";
+        barra = pl && pr ? pr.pct : 0;
+        linha = plural(e.paginas, "pág", "págs") + " · " + plural(e.planilhasFim, "planilha", "planilhas") + (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/pág" : "");
+      } else {
+        var p = porUid[e.uid];
+        agoraTxt = ehHoje() && p ? esc(agoraDe(l.id, p)) : (e.obra ? "obra " + esc(e.obra) : "sem lançamentos");
+        if (ehHoje() && !p && e.obra) agoraTxt = "obra " + esc(e.obra);
+        barra = e.share;
+        linha = plural(e.paginas, l.un, l.unPl) + (e.halls && l.tipo !== "qualidade" ? " · " + plural(e.halls, "hall", "halls") : "") + (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/" + l.un : "") + (ev.total ? " · " + e.share + "% do setor" : "");
+      }
       return '<div class="ps-eq" style="--eq:' + e.cor + '"><b>' + esc(e.nome) + '</b>' +
         '<span class="ps-eq-pl">' + agoraTxt + '</span>' +
-        (pl && pr ? '<div class="ps-mini" aria-hidden="true"><i style="width:' + pr.pct + '%"></i></div>' : '<div class="ps-mini ps-mini-vazia" aria-hidden="true"></div>') +
-        '<span class="ps-eq-n">' + plural(e.paginas, "pág", "págs") + " · " + plural(e.planilhasFim, "planilha", "planilhas") +
-        (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/pág" : "") + "</span></div>";
-    }).join("") || '<p class="ps-eq-vazio">sem equipe cadastrada</p>';
+        '<div class="ps-mini' + (barra ? "" : " ps-mini-vazia") + '" aria-hidden="true"><i style="width:' + barra + '%"></i></div>' +
+        '<span class="ps-eq-n">' + linha + "</span></div>";
+    }).join("") || '<p class="ps-eq-vazio">sem responsável cadastrado</p>';
+    a.classList.toggle("ps-eqs-" + 1, ev.equipes.length <= 1);
+    a.style.setProperty("--n", Math.max(1, ev.equipes.length));
+    /* barra de 12 segmentos: com meta = progresso da meta; sem meta = quanto cada pessoa fez (uma cor por pessoa) */
+    var segs = a.querySelectorAll(".ps-seg span"), cores = [], acesos;
+    if (l.meta) { acesos = l.seg; for (var i = 0; i < acesos; i++) cores.push(""); }
+    else {
+      var idx = S.segmentosPartilha(ev.equipes.map(function (e) { return e.paginas; }), S.SEGMENTOS);
+      acesos = idx.length; cores = idx.map(function (k) { return ev.equipes[k].cor; });
+    }
+    a.setAttribute("data-seg", acesos);
+    Array.prototype.forEach.call(segs, function (sp, i) {
+      sp.classList.toggle("on", i < acesos);
+      if (cores[i]) sp.style.setProperty("--c", cores[i]); else sp.style.removeProperty("--c");
+    });
+    a.querySelector(".ps-meta").textContent = l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
     var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
-    contar(num, ev.paginas, "");
-    sm.textContent = ev.paginas === 1 ? "pág" : "págs";
+    a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
+    if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ev.total + " de " + l.meta + " " + l.unPl; }
+    else { contar(num, l.realizado, ""); sm.textContent = l.realizado === 1 ? l.un : l.unPl; }
+    a.querySelector(".ps-prog").setAttribute("title", a.querySelector(".ps-meta").textContent);
     desenharGrafico(a.querySelector(".ps-graf"), ev, l.id);
   }
   function pintarDetalheCorte() {
     var el = document.getElementById("ps-corte-detalhe"); if (!el) return;
     if (modoTV() || !st.aberto) { el.hidden = true; el.innerHTML = ""; return; }
-    var ev = S.equipesCorte(st.evs, st.aberto, (cadastro()[st.aberto] || []), ehHoje() ? Date.now() : 0);
     var def = S.setorDef(st.aberto);
-    var h = "<h3>" + esc(def ? def.nome : st.aberto) + ' <small>planilhas do dia · toque de novo na linha para fechar</small></h3><div class="ps-det-eqs">';
+    var linha = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}).filter(function (x) { return x.id === st.aberto; })[0];
+    var ev = evolucao(linha, cadastro(), Date.now());
+    var h = "<h3>" + esc(def ? def.nome : st.aberto) + ' <small>detalhe do dia · toque de novo na linha para fechar</small></h3><div class="ps-det-eqs">';
     ev.equipes.forEach(function (e) {
-      h += '<div class="ps-det-eq" style="--eq:' + e.cor + '"><h4>' + esc(e.nome) + "</h4><p>" + plural(e.paginas, "página", "páginas") + " · " + plural(e.planilhasFim, "planilha concluída", "planilhas concluídas") +
-        (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + " por página" : "") + "</p><ul>";
-      if (!e.planilhas.length) h += "<li>Nenhuma planilha neste dia.</li>";
-      e.planilhas.forEach(function (pl) {
-        var pr = S.progressoPlanilha(pl);
-        h += "<li><b>" + esc(pl.obra || "") + "</b> · finais " + esc(pl.finais || "—") + " · " + (pl.fim ? "concluída, " + pl.feitas + " de " + pl.paginas + " págs · " + hm(pl.inicio) + "–" + hm(pl.fim) : "em andamento, pág " + pr.atual + " de " + pr.total + " · desde " + hm(pl.inicio)) + "</li>";
-      });
+      if (def.tipo === "corte") {
+        h += '<div class="ps-det-eq" style="--eq:' + e.cor + '"><h4>' + esc(e.nome) + "</h4><p>" + plural(e.paginas, "página", "páginas") + " · " + plural(e.planilhasFim, "planilha concluída", "planilhas concluídas") +
+          (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + " por página" : "") + "</p><ul>";
+        if (!e.planilhas.length) h += "<li>Nenhuma planilha neste dia.</li>";
+        e.planilhas.forEach(function (pl) {
+          var pr = S.progressoPlanilha(pl);
+          h += "<li><b>" + esc(pl.obra || "") + "</b> · finais " + esc(pl.finais || "—") + " · " + (pl.fim ? "concluída, " + pl.feitas + " de " + pl.paginas + " págs · " + hm(pl.inicio) + "–" + hm(pl.fim) : "em andamento, pág " + pr.atual + " de " + pr.total + " · desde " + hm(pl.inicio)) + "</li>";
+        });
+      } else {
+        h += '<div class="ps-det-eq" style="--eq:' + e.cor + '"><h4>' + esc(e.nome) + "</h4><p>" + plural(e.paginas, def.un, def.unPl) + (e.halls && def.tipo !== "qualidade" ? " · " + plural(e.halls, "hall", "halls") : "") +
+          (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + " por " + def.un : "") + "</p><ul>";
+        if (!e.pontos.length) h += "<li>Nenhum lançamento neste dia.</li>";
+        e.pontos.slice(-12).reverse().forEach(function (p) {
+          h += "<li><b>" + S.horaSP(p.ts) + "</b> · " + esc(p.obra || "sem obra") + " · " + (def.tipo === "qualidade" ? "avaliação " : "") + "nº " + p.n + (p.unidade === "hall" ? " (hall)" : "") + "</li>";
+        });
+      }
       h += "</ul></div>";
     });
     h += "</div>";
@@ -392,17 +425,28 @@
         desenharGrafico(host, host._ev, setor);
       });
     }
+    if (!host._ro && window.ResizeObserver) {
+      host._ro = new ResizeObserver(function () {
+        var rr = svg.getBoundingClientRect();
+        if (host._ev && host._tam !== Math.max(220, Math.round(rr.width)) + "x" + Math.max(56, Math.round(rr.height))) desenharGrafico(host, host._ev, setor);
+      });
+      host._ro.observe(svg);
+    }
     host._ev = ev; host._setor = setor;
     leg.innerHTML = ev.equipes.map(function (e) {
       var off = !!st.ocultas[setor + "|" + e.uid];
       return '<button type="button" data-uid="' + esc(e.uid) + '" class="' + (off ? "off" : "") + '" style="--eq:' + e.cor + '" ' + (modoTV() ? "tabindex='-1'" : "") + ">" + esc(e.nome) + " <small>" + e.paginas + "</small></button>";
     }).join("");
-    var W = 640, H = 200, pl = 30, pr = 10, pt = 14, pb = 26, iw = W - pl - pr, ih = H - pt - pb;
+    var rc = svg.getBoundingClientRect();
+    var W = Math.max(220, Math.round(rc.width || 640)), H = Math.max(56, Math.round(rc.height || 200));
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    var pl = 26, pr = 10, pt = 8, pb = 18, iw = W - pl - pr, ih = H - pt - pb;
     var horas = ev.horas || [6, 12, 18];
     var vis = ev.equipes.filter(function (e) { return !st.ocultas[setor + "|" + e.uid]; });
     var max = 1;
     vis.forEach(function (e) { e.serieHoras.forEach(function (v) { if (v > max) max = v; }); e.pontos.forEach(function (p) { if (p.n > max) max = p.n; }); });
-    var passo = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : 10;
+    var passo = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : max <= 50 ? 10 : 20;
+    while (ih / (max / passo) < 15 && passo < 100) passo *= 2;
     max = Math.max(passo, Math.ceil(max / passo) * passo);
     function Xh(h) {
       var a0 = horas[0], a1 = horas[horas.length - 1];
@@ -417,7 +461,7 @@
     }
     horas.forEach(function (h, i) {
       if (i !== 0 && i !== horas.length - 1 && h % 2) return;
-      html += '<text class="ps-g-rot" x="' + Xh(h) + '" y="' + (H - 6) + '" text-anchor="middle">' + h + "h</text>";
+      html += '<text class="ps-g-rot" x="' + Xh(h) + '" y="' + (H - 4) + '" text-anchor="middle">' + h + "h</text>";
     });
     var ptsHit = [];
     vis.forEach(function (e) {
@@ -434,14 +478,15 @@
         prev = p;
         if (!p._fim && p.n > 0) ptsHit.push({ x: x, y: y, e: e, p: p });
       });
-      html += '<path class="ps-g-linha" data-uid="' + esc(e.uid) + '" stroke="' + e.cor + '" d="' + d + '" fill="none"/>';
+      html += '<path class="ps-g-linha" data-uid="' + esc(e.uid) + '" stroke="' + e.cor + '" d="' + d + '" fill="none" pathLength="1000"/>';
       e.pontos.forEach(function (p) {
-        html += '<circle class="ps-g-pt" cx="' + Xts(p.ts).toFixed(1) + '" cy="' + Y(p.n).toFixed(1) + '" r="5" fill="' + e.cor + '"/>';
+        html += '<circle class="ps-g-pt" cx="' + Xts(p.ts).toFixed(1) + '" cy="' + Y(p.n).toFixed(1) + '" r="4.5" fill="' + e.cor + '"/>';
       });
     });
     svg.innerHTML = html;
     host._hit = ptsHit;
     host._map = { W: W, H: H, svg: svg };
+    host._tam = W + "x" + H;
     if (modoTV()) { svg.classList.remove("ps-anima"); void svg.offsetWidth; svg.classList.add("ps-anima"); }
     else svg.classList.remove("ps-anima");
   }
@@ -449,16 +494,18 @@
     var tip = host.querySelector(".ps-tip"), hits = host._hit || [];
     if (!hits.length || !tip) { if (tip) tip.hidden = true; return; }
     var r = host.querySelector(".ps-svg").getBoundingClientRect();
-    var x = (cx - r.left) / r.width * 640, y = (cy - r.top) / r.height * 200;
+    var W = host._map.W, H = host._map.H;
+    var x = (cx - r.left) / r.width * W, y = (cy - r.top) / r.height * H;
     var best = null, bd = 1e9;
     hits.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
     if (!best || bd > 55 * 55) { tip.hidden = true; return; }
     var p = best.p, e = best.e;
-    tip.innerHTML = "<b>" + esc(e.nome) + "</b> · " + S.horaSP(p.ts) + "<br>" + p.n + (p.n === 1 ? " página" : " páginas") +
+    tip.innerHTML = "<b>" + esc(e.nome) + "</b> · " + S.horaSP(p.ts) + "<br>" + p.n + " " + (p.n === 1 ? (host._ev.un === "pág" ? "página" : host._ev.un) : (host._ev.unPl === "págs" ? "páginas" : host._ev.unPl)) +
+      (p.halls ? " · " + p.halls + (p.halls === 1 ? " hall" : " halls") : "") +
       (p.obra ? " · " + esc(p.obra) : "") + (p.finais ? " · finais " + esc(p.finais) : "") +
       (p.pagina ? " · pág " + p.pagina + "/" + p.paginas : "");
     tip.hidden = false;
-    var left = (best.x / 640) * r.width, top = (best.y / 200) * r.height;
+    var left = (best.x / W) * r.width, top = (best.y / H) * r.height;
     tip.style.left = Math.max(8, Math.min(r.width - 180, left + 12)) + "px";
     tip.style.top = Math.max(4, top - 52) + "px";
   }

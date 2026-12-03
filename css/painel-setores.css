@@ -264,3 +264,75 @@ body:not(.ps-tv) .ps-dock:hover{opacity:1}
 .ps-linha.ps-corte .ps-card-txt{min-width:0}
 body.ps-cabe .ps-linha.ps-corte .ps-card h4{font-size:clamp(16px,2.1vh,24px)}
 body.ps-cabe .ps-linha.ps-corte .ps-real,body.ps-cabe .ps-linha.ps-corte .ps-tempo{font-size:clamp(11px,1.3vh,14px)}
+
+/* ===== Todos os setores no mesmo padrão: cartão (com barra de 12 segmentos), equipes, gráfico de evolução e total ===== */
+body .ps-linha.ps-eqlinha{display:grid;grid-template-columns:minmax(260px,300px) minmax(210px,.8fr) minmax(340px,1.6fr) 100px;gap:12px 16px;align-items:stretch;background:#f7f7f7;border:2px solid #111;border-radius:18px;padding:7px 10px;overflow:hidden}
+body .ps-linha.ps-eqlinha > .ps-card{grid-column:1;grid-row:1;background:#fff;border:2px solid #111;border-left:8px solid #E87731;border-radius:14px;height:100%;padding:8px 12px;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:4px 12px;overflow:hidden}
+body .ps-linha.ps-eqlinha.parado > .ps-card{border-left-color:#bdbdbd}
+body .ps-linha.ps-eqlinha.feito > .ps-card{border-left-color:#111}
+body .ps-linha.ps-eqlinha > .ps-eqs{grid-column:2;grid-row:1}
+body .ps-linha.ps-eqlinha > .ps-graf{grid-column:3;grid-row:1;height:100%}
+body .ps-linha.ps-eqlinha > .ps-pct{grid-column:4;grid-row:1;align-self:center;text-align:right;font-size:clamp(34px,5.6vh,68px);color:#000}
+body .ps-linha.ps-eqlinha .ps-card h4{white-space:normal;overflow:visible;line-height:1.1;font-size:clamp(17px,2.3vh,26px);letter-spacing:-.02em}
+body .ps-linha.ps-eqlinha .ps-card-txt{flex:1 1 0;min-width:0}
+body .ps-linha.ps-eqlinha .ps-card-txt p{white-space:normal;font-size:clamp(11px,1.3vh,14px);font-weight:700;color:#000;line-height:1.25}
+body .ps-linha.ps-eqlinha .ps-prog{flex:0 0 100%;gap:3px}
+body .ps-linha.ps-eqlinha .ps-seg{height:clamp(9px,1.5vh,16px);gap:4px}
+body .ps-linha.ps-eqlinha .ps-seg span{border-radius:5px}
+body .ps-linha.ps-eqlinha .ps-seg span.on,body .ps-linha.ps-eqlinha.feito:not(.ativo) .ps-seg span.on{background:var(--c,#E87731)}
+body .ps-linha.ps-eqlinha .ps-meta{font-size:clamp(10px,1.2vh,12px);color:#444;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body .ps-linha.ps-eqlinha .ps-eq{padding:3px 8px}
+body .ps-linha.ps-eqlinha .ps-eq-n{font-weight:600}
+body .ps-linha.ps-eqlinha.ps-aberto{box-shadow:0 0 0 3px #E87731}
+body.ps-cabe .ps-linha.ps-eqlinha{flex:1 1 calc(72px + var(--n,1) * 28px);min-height:0}
+body.ps-cabe .ps-linha.ps-eqlinha > .ps-card{padding:.5vh 12px}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-svg{min-height:0;height:100%}
+body.ps-tv .ps-linha.ps-eqlinha{padding:6px 10px}
+body.ps-cabe .ps-linhas{gap:.9vh}
+body .ps-detalhe-corte .ps-det-eq ul{max-height:220px;overflow:auto}
+@media (max-width:900px){
+  body .ps-linha.ps-eqlinha{grid-template-columns:1fr 92px;gap:8px}
+  body .ps-linha.ps-eqlinha > .ps-card{grid-column:1;grid-row:1}
+  body .ps-linha.ps-eqlinha > .ps-pct{grid-column:2;grid-row:1}
+  body .ps-linha.ps-eqlinha > .ps-eqs{grid-column:1/-1;grid-row:2}
+  body .ps-linha.ps-eqlinha > .ps-graf{grid-column:1/-1;grid-row:3}
+}
+
+/* --- ajuste fino v1140: nada cortado em 1920×1080; textos escalam com a altura de cada linha --- */
+body .ps-linha.ps-eqlinha{padding:4px 8px;gap:8px 14px;grid-template-columns:minmax(300px,340px) minmax(220px,.85fr) minmax(360px,1.6fr) 104px}
+body.ps-cabe .ps-linha.ps-eqlinha{container-type:size}
+body .ps-linha.ps-eqlinha .ps-meta{display:none}
+body .ps-linha.ps-eqlinha .ps-pct small{font-size:clamp(10px,1.3vh,14px);line-height:1.2;white-space:nowrap}
+/* gráfico: svg em pixels reais, legenda sobreposta no canto (não ocupa altura) */
+body .ps-graf{position:relative;min-height:140px;padding:0;overflow:hidden}
+body .ps-graf .ps-svg{position:absolute;left:4px;top:3px;width:calc(100% - 8px);height:calc(100% - 6px);min-height:0}
+body .ps-graf .ps-legenda{position:absolute;left:34px;top:3px;right:6px;z-index:2;display:flex;flex-wrap:wrap;gap:2px 10px;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,.88);width:fit-content;max-width:calc(100% - 40px)}
+body .ps-svg.ps-anima .ps-g-linha{stroke-dasharray:1000;stroke-dashoffset:1000}
+body .ps-g-rot{font-size:10.5px}
+body.ps-cabe .ps-graf{min-height:0}
+body.ps-cabe .ps-linha.ps-eqlinha{--ps-h:100cqh}
+@container (min-height:1px){
+  .ps-eqs{gap:1.6cqh!important}
+  .ps-eq{padding:.8cqh 8px!important;position:relative;overflow:hidden;gap:0 8px!important}
+  .ps-eq b{font-size:clamp(11px,calc(36cqh / var(--n,1)),18px)!important;line-height:1.15}
+  .ps-eq-pl,.ps-eq-n{font-size:clamp(10px,calc(28cqh / var(--n,1)),14px)!important;line-height:1.2}
+  .ps-eq .ps-mini{grid-row:3;margin:.6cqh 0 0!important;height:clamp(3px,calc(6cqh / var(--n,1)),7px)!important}
+}
+/* cartão do setor: mesma tipografia em todas as linhas */
+body.ps-cabe .ps-linha.ps-eqlinha > .ps-card{padding:3px 12px;gap:2px 10px}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-card h4{font-size:clamp(15px,2.05vh,24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-card-txt p{font-size:clamp(11px,1.2vh,14px);line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-bola{width:clamp(28px,4.2vh,48px);height:clamp(28px,4.2vh,48px);font-size:clamp(13px,1.9vh,22px)}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-seg{height:clamp(7px,.95vh,12px)}
+body .ps-linha.ps-eqlinha > .ps-pct{width:118px}
+body .ps-linha.ps-eqlinha .ps-pct-n{font-size:clamp(28px,4.9vh,62px);line-height:1}
+body .ps-linha.ps-eqlinha{grid-template-columns:minmax(310px,350px) minmax(220px,.85fr) minmax(360px,1.6fr) 118px}
+.ps-legenda button{font-size:clamp(10px,1.25vh,12px)}
+body.ps-cabe .ps-qfaixa{margin:.8vh 0 0}
+body.ps-cabe .ps-tela .ps-hero{display:flex;align-items:baseline;justify-content:center;gap:14px;margin:2px 0 0}
+body.ps-cabe .ps-tela .ps-hero h2{font-size:clamp(22px,3vh,34px)}
+body.ps-cabe .ps-tela .ps-hero p{margin:0}
+body.ps-cabe .ps-tela .ps-barra{margin:2px 0 6px;padding:4px 0}
+.ps-tvtit h2{font-size:clamp(22px,3.6vh,44px)}
+.ps-relogio{font-size:clamp(26px,4vh,48px)}
+body.ps-tv .ps-tvtopo{padding:0 0 .6vh;margin-bottom:.8vh}

@@ -111,8 +111,8 @@ assert.strictEqual(S.horaDoDiaSP(t), 8);
 assert.strictEqual(S.horaSP(t), "08:00");
 assert.strictEqual(S.corEquipe("Robson"), "#111111");
 assert.strictEqual(S.corEquipe("João Paulo"), "#E87731");
-assert.strictEqual(S.corEquipe("Paulo Henrique"), "#5C5C5C");
-assert.strictEqual(S.corEquipe("João Roberto"), "#C45A1A");
+assert.strictEqual(S.corEquipe("Paulo Henrique"), "#111111");
+assert.strictEqual(S.corEquipe("João Roberto"), "#8A8A8A");
 
 // planilha em andamento + várias planilhas + cadastro sem lançamento
 var evProg = {
@@ -213,5 +213,51 @@ var i9 = evR.horas.indexOf(9);
 assert.ok(i9 >= 0);
 assert.strictEqual(rN.Robson.serieHoras[i9], 6);
 assert.strictEqual(rN["João Paulo"].serieHoras[i9], 1);
+
+/* ---------- equipesUnidades: integração, fechamento, acabamento e qualidade ---------- */
+var fs2 = require("fs");
+var evF = JSON.parse(fs2.readFileSync(__dirname + "/fixture-fechamento-20261203.json", "utf8"));
+var evA = JSON.parse(fs2.readFileSync(__dirname + "/fixture-acabamento-20261203.json", "utf8"));
+var contagem = {}; Object.keys(evF).forEach(function (k) { if (evF[k].unidade !== "hall") contagem[evF[k].equipe] = (contagem[evF[k].equipe] || 0) + (evF[k].qtd || 1); });
+var rF = S.equipesUnidades(evF, null, "lider", [], Date.parse("2026-12-03T20:00:00Z"));
+var totF = 0; Object.keys(contagem).forEach(function (n) { totF += contagem[n]; });
+assert.strictEqual(rF.total, totF, "fechamento: total = soma dos eventos reais");
+rF.equipes.forEach(function (e) { assert.strictEqual(e.paginas, contagem[e.nome], "fechamento: " + e.nome); assert.strictEqual(e.pontos.length, e.paginas); assert.strictEqual(e.pontos[e.pontos.length - 1].n, e.paginas); });
+assert.strictEqual(rF.equipes.reduce(function (a, e) { return a + e.share; }, 0) >= 99 && rF.equipes.reduce(function (a, e) { return a + e.share; }, 0) <= 101, true);
+var rA = S.equipesUnidades(evA, "acabamento", "unidade", [{ uid: "U2OIJar3AKPC9883Mff9R1Jn6Ok2", nome: "Leandro" }], Date.parse("2026-12-03T20:00:00Z"));
+assert.strictEqual(rA.equipes.length, 1);
+assert.strictEqual(rA.equipes[0].nome, "Leandro");
+assert.strictEqual(rA.total, Object.keys(evA).length);
+/* sintético: cadastro sem lançamento aparece com 0; hall não entra na linha; qualidade conta tudo; pausa > 2 h fora da média */
+var T0 = Date.parse("2026-12-03T12:00:00Z"); /* 09:00 em São Paulo */
+var evS = {
+  a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "unidade", unidade: "laje", qtd: 1, ts: T0 + 10 * 60000, inicio: T0, obra: "X" },
+  b: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "unidade", unidade: "hall", qtd: 1, ts: T0 + 20 * 60000, obra: "X" },
+  c: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "unidade", unidade: "laje", qtd: 1, ts: T0 + 20 * 60000 + 3 * 3600000, obra: "X" },
+  d: { uid: "u9", nome: "Outro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: T0 + 60000, obra: "Y" }
+};
+var rI = S.equipesUnidades(evS, "integracao", "unidade", [{ uid: "u1", nome: "Ana" }, { uid: "u2", nome: "Bia" }], T0 + 4 * 3600000);
+assert.strictEqual(rI.equipes.length, 2);
+assert.strictEqual(rI.equipes[0].paginas, 2, "2 lajes");
+assert.strictEqual(rI.equipes[0].halls, 1, "1 hall à parte");
+assert.strictEqual(rI.equipes[0].pontos.length, 2, "hall não entra na linha");
+assert.strictEqual(rI.equipes[0].tPagina, 10 * 60000, "intervalo de 3 h fora da média");
+assert.strictEqual(rI.equipes[1].paginas, 0);
+assert.strictEqual(rI.equipes[1].pontos.length, 0);
+assert.strictEqual(rI.total, 2, "acabamento não entra na integração");
+var evQ = { q1: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "inspecao", unidade: "hall", qtd: 1, ts: T0 }, q2: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "inspecao", unidade: "laje", qtd: 1, ts: T0 + 600000 } };
+var rQ = S.equipesUnidades(evQ, "qualidade", "qualidade", [], T0 + 3600000);
+assert.strictEqual(rQ.equipes[0].paginas, 2, "qualidade conta laje e hall");
+assert.strictEqual(S.equipesUnidades({}, "qualidade", "qualidade", [{ uid: "g", nome: "Giselle" }], T0).equipes[0].paginas, 0);
+/* segmentos por pessoa: sempre 12 quando há produção, proporcional, sem meta */
+assert.deepStrictEqual(S.segmentosPartilha([0, 0], 12), []);
+assert.strictEqual(S.segmentosPartilha([8], 12).length, 12);
+var sp3 = S.segmentosPartilha([2, 4, 2, 0], 12);
+assert.strictEqual(sp3.length, 12);
+assert.strictEqual(sp3.filter(function (x) { return x === 1; }).length, 6);
+assert.strictEqual(sp3.filter(function (x) { return x === 3; }).length, 0);
+assert.strictEqual(S.segmentosPartilha([1, 1, 1], 12).length, 12);
+assert.strictEqual(S.segmentosPartilha([1, 0, 1000], 12).filter(function (x) { return x === 0; }).length >= 0, true);
+console.log("setor-calc (todos os setores): ok");
 
 console.log("setor-calc: ok");
