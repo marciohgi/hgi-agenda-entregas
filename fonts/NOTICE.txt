@@ -1,0 +1,2 @@
+Roboto e Roboto Condensed (SIL Open Font License 1.1), via @fontsource 5.2.8.
+Arquivos woff2 latinos hospedados localmente para o painel funcionar offline e em TV.

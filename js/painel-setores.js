@@ -137,7 +137,9 @@
       a.setAttribute("tabindex", "0");
       a.setAttribute("title", "Toque para ver o detalhe do dia de cada pessoa");
       var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
-      a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + '</h4>' +
+      a.setAttribute("data-etapa", String(i + 1));
+      a.innerHTML = '<div class="ps-cab-setor"><span class="ps-cab-n">' + (i + 1) + '</span><h4 class="ps-cab-nome">' + esc(sd.nome) + '</h4></div>' +
+        '<div class="ps-card"><div class="ps-card-txt">' +
         '<p class="ps-real"></p><p class="ps-tempo"></p><p class="ps-rondas" hidden></p></div>' +
         '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div></div>' +
         '<div class="ps-eqs"></div>' +

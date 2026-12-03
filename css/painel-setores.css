@@ -181,7 +181,7 @@ body.ps-tv .ps-seg{gap:clamp(10px,1.2vw,22px)}
 .ps-graf{position:relative;background:#fff;border:1px solid #111;border-radius:12px;min-height:0;display:flex;flex-direction:column;padding:4px 6px 2px;min-width:0}
 .ps-svg{flex:1;width:100%;height:100%;min-height:86px;display:block}
 .ps-g-grid{stroke:#e6e6e6;stroke-width:1}
-.ps-g-rot{fill:#444;font-size:11px;font-weight:700;font-family:system-ui,sans-serif}
+.ps-g-rot{fill:#444;font-size:11px;font-weight:500;font-family:"Roboto",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .ps-g-linha{stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}
 .ps-g-pt{stroke:#fff;stroke-width:1.5}
 .ps-svg.ps-anima .ps-g-linha{stroke-dasharray:1200;stroke-dashoffset:1200;animation:psTraça 2.4s ease-out forwards}
@@ -504,7 +504,7 @@ body.ps-cabe .ps-linha.ps-corte,
 body.ps-cabe .ps-linha:not(.ps-corte),
 body.ps-escala.ps-cabe .ps-linha.ps-eqlinha{
   flex: 1 1 0 !important;
-  min-height: max(124px, calc(var(--n, 1) * 36px + 20px)) !important;
+  min-height: max(118px, calc(var(--n, 1) * 32px + 44px)) !important;
 }
 /* cartão: resumo do dia visível, sem cobrir as linhas por pessoa */
 body.ps-escala.ps-cabe .ps-linha.ps-eqlinha > .ps-card,
@@ -596,10 +596,10 @@ body.ps .ps-dia button,body.ps .ps-iso{
 body.ps .ps-dia button:hover,body.ps .ps-iso:hover{background:rgba(232,119,49,.2);border-color:#E87731}
 body.ps .ps-relogio,body.ps .ps-pct,body.ps .ps-pct-n,body.ps .ps-qi b,body.ps .ps-kpi b,
 body.ps .ps-eq-n,body.ps .ps-tvlive,body.ps .ps-tvtopo .ps-relogio{
-  font-family:"Cascadia Mono","Segoe UI Mono",ui-monospace,"Roboto Mono","Liberation Mono",Menlo,Consolas,monospace;
+  font-family:"Roboto",system-ui,"Segoe UI",sans-serif;
   font-variant-numeric:tabular-nums;
   font-weight:700;
-  letter-spacing:-.03em;
+  letter-spacing:0;
   color:#fff
 }
 body.ps .ps-relogio{
@@ -833,3 +833,117 @@ body.ps #hgi-quem button{background:rgba(255,255,255,.06);border-color:rgba(255,
 body.ps .ps .topo,body.ps.ps .topo{background:linear-gradient(180deg,#16181F,#0C0D12);color:#F4F1EC;border-color:rgba(232,119,49,.28)}
 body.ps .ps-eq{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#F4F1EC}
 body.ps .ps-legenda button{color:#E8E4DE}
+
+
+/* === Roboto em todo o painel + caixas de setor distintas (v1440) === */
+body.ps, body.pagina.ps,
+body.ps button, body.ps input, body.ps select, body.ps textarea, body.ps .btn,
+body.ps .topo, body.ps .marca, body.ps .hgi-modnav, body.ps .rodape,
+body.ps #hgi-gate, body.ps .hgi-gate-card,
+body.ps .ps-dock, body.ps #ps-dock, body.ps .ps-tip, body.ps .ps-legenda,
+body.ps .ps-det, body.ps .ps-ajuda, body.ps dialog{
+  font-family:"Roboto",system-ui,"Segoe UI",sans-serif
+}
+body.ps .ps-g-rot, body.ps .ps-svg text, body.ps .ps-legenda button, body.ps .ps-meta,
+body.ps .ps-relogio, body.ps .ps-pct, body.ps .ps-pct-n, body.ps .ps-pct small,
+body.ps .ps-qi b, body.ps .ps-kpi b, body.ps .ps-eq-n, body.ps .ps-tvlive,
+body.ps .ps-cab-n, body.ps .ps-bola{
+  font-family:"Roboto",system-ui,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums
+}
+body.ps{font-weight:400}
+body.ps .ps-cab-nome, body.ps .ps-card h4, body.ps .ps-tvtit h2, body.ps .marca h1,
+body.ps .ps-eq b{font-weight:700}
+
+/* Cabeçalho da caixa (etapa + nome) ocupa a faixa de cima; o miolo fica na linha 2 */
+body.ps .ps-linha.ps-eqlinha > .ps-cab-setor{
+  grid-column:1/-1;grid-row:1;
+  display:flex;align-items:center;gap:8px;
+  height:26px;padding:0 10px;margin:0 -8px 0; /* encosta nas bordas, compensado no escala */
+  border-radius:10px 10px 0 0;
+  background:var(--ps-cab-bg,#E87731);
+  color:var(--ps-cab-fg,#fff);
+  box-sizing:border-box;min-width:0
+}
+body.ps .ps-cab-n{
+  flex:0 0 22px;width:22px;height:20px;border-radius:4px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;line-height:1;
+  background:var(--ps-cab-nbg,rgba(0,0,0,.28));
+  color:var(--ps-cab-nfg,inherit)
+}
+body.ps .ps-cab-nome{
+  margin:0;font-size:15px;font-weight:700;line-height:1;letter-spacing:.04em;
+  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:inherit
+}
+body.ps-escala .ps-linha.ps-eqlinha > .ps-cab-setor{margin:0 -8px 0;height:26px}
+body.ps .ps-linha.ps-eqlinha > .ps-card,
+body.ps .ps-linha.ps-eqlinha > .ps-eqs,
+body.ps .ps-linha.ps-eqlinha > .ps-graf,
+body.ps .ps-linha.ps-eqlinha > .ps-pct{grid-row:2!important}
+
+/* Espaço claro entre as caixas; cada uma com borda e fundo próprios */
+body.ps-escala.ps-cabe .ps-linhas{gap:10px!important}
+body.ps .ps-linha.ps-eqlinha{
+  border:1px solid var(--ps-setor-borda,rgba(232,119,49,.4));
+  border-left:5px solid var(--ps-setor,#E87731);
+  background:var(--ps-setor-bg,rgba(18,20,26,.72));
+  box-shadow:0 0 0 1px var(--ps-setor-glow,rgba(232,119,49,.08)),0 8px 22px rgba(0,0,0,.35);
+  padding-top:0
+}
+body.ps .ps-linha.ps-pulso .ps-cab-n{animation:psPulso 1.3s ease-out 2}
+body.ps .ps-linha.ps-foco .ps-cab-setor{box-shadow:inset 0 0 0 1px #fff}
+
+/* 1 Corte de fio — laranja da marca */
+body.ps .ps-linha[data-id="corte-fio"]{
+  --ps-setor:#E87731;--ps-setor-borda:rgba(232,119,49,.55);--ps-setor-glow:rgba(232,119,49,.18);
+  --ps-setor-bg:linear-gradient(180deg,rgba(232,119,49,.16),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#E87731;--ps-cab-fg:#fff;--ps-cab-nbg:rgba(0,0,0,.32);--ps-cab-nfg:#fff
+}
+/* 2 Corte de mangueira — laranja queimado, mais fundo */
+body.ps .ps-linha[data-id="corte-mangueira"]{
+  --ps-setor:#B34700;--ps-setor-borda:rgba(179,71,0,.6);--ps-setor-glow:rgba(179,71,0,.16);
+  --ps-setor-bg:linear-gradient(180deg,rgba(179,71,0,.18),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#B34700;--ps-cab-fg:#fff;--ps-cab-nbg:rgba(0,0,0,.32);--ps-cab-nfg:#fff
+}
+/* 3 Integração — pêssego / laranja claro, texto escuro */
+body.ps .ps-linha[data-id="integracao"]{
+  --ps-setor:#F5B27F;--ps-setor-borda:rgba(245,178,127,.55);--ps-setor-glow:rgba(245,178,127,.14);
+  --ps-setor-bg:linear-gradient(180deg,rgba(245,178,127,.16),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#F5B27F;--ps-cab-fg:#16120F;--ps-cab-nbg:rgba(22,18,15,.22);--ps-cab-nfg:#16120F
+}
+/* 4 Fechamento — âmbar claro */
+body.ps .ps-linha[data-id="fechamento"]{
+  --ps-setor:#FF9A4A;--ps-setor-borda:rgba(255,154,74,.6);--ps-setor-glow:rgba(255,154,74,.16);
+  --ps-setor-bg:linear-gradient(180deg,rgba(255,154,74,.16),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#FF9A4A;--ps-cab-fg:#16120F;--ps-cab-nbg:rgba(22,18,15,.2);--ps-cab-nfg:#16120F
+}
+/* 5 Acabamento — off-white / cinza-claro */
+body.ps .ps-linha[data-id="acabamento"]{
+  --ps-setor:#EDE8E2;--ps-setor-borda:rgba(237,232,226,.35);--ps-setor-glow:rgba(237,232,226,.08);
+  --ps-setor-bg:linear-gradient(180deg,rgba(237,232,226,.12),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#EDE8E2;--ps-cab-fg:#16120F;--ps-cab-nbg:#E87731;--ps-cab-nfg:#fff
+}
+/* 6 Qualidade — cinza médio, número laranja */
+body.ps .ps-linha[data-id="qualidade"]{
+  --ps-setor:#A8A49E;--ps-setor-borda:rgba(168,164,158,.4);--ps-setor-glow:rgba(168,164,158,.1);
+  --ps-setor-bg:linear-gradient(180deg,rgba(168,164,158,.14),rgba(12,14,18,.78) 40px);
+  --ps-cab-bg:#5C5C5C;--ps-cab-fg:#F4F1EC;--ps-cab-nbg:#E87731;--ps-cab-nfg:#fff
+}
+
+/* Fundo com gradiente via background (a variável --ps-setor-bg pode ser linear-gradient) */
+body.ps .ps-linha[data-id="corte-fio"],
+body.ps .ps-linha[data-id="corte-mangueira"],
+body.ps .ps-linha[data-id="integracao"],
+body.ps .ps-linha[data-id="fechamento"],
+body.ps .ps-linha[data-id="acabamento"],
+body.ps .ps-linha[data-id="qualidade"]{background:var(--ps-setor-bg)}
+
+@media (max-width:999px){
+  body.ps:not(.ps-cabe) .ps-linha.ps-eqlinha > .ps-cab-setor{grid-row:1;grid-column:1/-1;margin:0}
+  body.ps:not(.ps-cabe) .ps-linha.ps-eqlinha > .ps-card{grid-row:2!important;grid-column:1/-1}
+  body.ps:not(.ps-cabe) .ps-linha.ps-eqlinha > .ps-pct{grid-row:2!important}
+  body.ps:not(.ps-cabe) .ps-linha.ps-eqlinha > .ps-eqs{grid-row:3!important;grid-column:1/-1}
+  body.ps:not(.ps-cabe) .ps-linha.ps-eqlinha > .ps-graf{grid-row:4!important;grid-column:1/-1}
+}
