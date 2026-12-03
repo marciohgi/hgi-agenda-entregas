@@ -105,4 +105,113 @@ assert.strictEqual(S.progressoPlanilha({ paginas: 1, feitas: 0 }).ultimaPagina, 
 assert.deepStrictEqual(S.separarFinais("01, 02 e 05"), ["01", "02", "05"]);
 assert.deepStrictEqual(S.separarFinais("1/3;4"), ["1", "3", "4"]);
 assert.strictEqual(S.chaveErro("Identificação/etiqueta"), "identificacao-etiqueta");
+
+// ---- evolução do corte por equipe
+assert.strictEqual(S.horaDoDiaSP(t), 8);
+assert.strictEqual(S.horaSP(t), "08:00");
+assert.strictEqual(S.corEquipe("Robson"), "#111111");
+assert.strictEqual(S.corEquipe("João Paulo"), "#E87731");
+assert.strictEqual(S.corEquipe("Paulo Henrique"), "#5C5C5C");
+assert.strictEqual(S.corEquipe("João Roberto"), "#C45A1A");
+
+// planilha em andamento + várias planilhas + cadastro sem lançamento
+var evProg = {
+  i1: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "inicio", planilhaId: "p1", obra: "A", finais: "01", paginas: 3, pagina: 0, ts: t, inicioPlanilha: t },
+  a:  { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "pagina", planilhaId: "p1", obra: "A", finais: "01", paginas: 3, pagina: 1, ts: t + 10 * M, inicio: t, inicioPlanilha: t },
+  b:  { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "pagina", planilhaId: "p1", obra: "A", finais: "01", paginas: 3, pagina: 2, ts: t + 22 * M, inicio: t + 10 * M, inicioPlanilha: t },
+  c:  { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "fim", planilhaId: "p1", obra: "A", finais: "01", paginas: 3, pagina: 3, ts: t + 30 * M, inicio: t + 22 * M, inicioPlanilha: t },
+  i2: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "inicio", planilhaId: "p2", obra: "B", finais: "05", paginas: 4, pagina: 0, ts: t + 40 * M, inicioPlanilha: t + 40 * M },
+  d:  { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "pagina", planilhaId: "p2", obra: "B", finais: "05", paginas: 4, pagina: 1, ts: t + 50 * M, inicio: t + 40 * M, inicioPlanilha: t + 40 * M },
+  i3: { uid: "j", nome: "João Paulo", setor: "corte-fio", tipo: "inicio", planilhaId: "p3", obra: "C", finais: "02", paginas: 2, pagina: 0, ts: t + 5 * M, inicioPlanilha: t + 5 * M }
+};
+var cadFio = [{ uid: "r", nome: "Robson" }, { uid: "j", nome: "João Paulo" }];
+var evF = S.equipesCorte(evProg, "corte-fio", cadFio, t + 55 * M);
+assert.strictEqual(evF.paginas, 4);
+assert.strictEqual(evF.planilhasFim, 1);
+assert.strictEqual(evF.equipes.length, 2);
+assert.strictEqual(evF.equipes[0].nome, "Robson");
+assert.strictEqual(evF.equipes[0].paginas, 4);
+assert.strictEqual(evF.equipes[0].planilhasFim, 1);
+assert.strictEqual(evF.equipes[0].planilhaAtual.obra, "B");
+assert.strictEqual(evF.equipes[0].progresso.feitas, 1);
+assert.strictEqual(evF.equipes[0].progresso.total, 4);
+assert.strictEqual(evF.equipes[0].progresso.atual, 2);
+assert.strictEqual(evF.equipes[0].pontos.length, 4);
+assert.strictEqual(evF.equipes[0].pontos[3].n, 4);
+assert.strictEqual(evF.equipes[1].nome, "João Paulo");
+assert.strictEqual(evF.equipes[1].paginas, 0);
+assert.strictEqual(evF.equipes[1].planilhaAtual.obra, "C");
+assert.strictEqual(evF.equipes[1].progresso.feitas, 0);
+assert.strictEqual(evF.equipes[1].progresso.total, 2);
+// série por hora: 08h tem as 4 páginas do Robson (tudo antes de 08:55)
+var i8 = evF.horas.indexOf(8);
+assert.ok(i8 >= 0);
+assert.strictEqual(evF.equipes[0].serieHoras[i8], 4);
+assert.strictEqual(evF.equipes[1].serieHoras[i8], 0);
+// 07h ainda é zero
+var i7 = evF.horas.indexOf(7);
+if (i7 >= 0) assert.strictEqual(evF.equipes[0].serieHoras[i7], 0);
+
+// João Paulo nos dois setores: no corte de mangueira conta só o que ele lançou ali
+var evDois = {
+  a: { uid: "j", nome: "João Paulo", setor: "corte-fio", tipo: "fim", planilhaId: "f1", paginas: 1, pagina: 1, ts: t + 10 * M, inicio: t, inicioPlanilha: t, obra: "Fio", finais: "01" },
+  b: { uid: "j", nome: "João Paulo", setor: "corte-mangueira", tipo: "pagina", planilhaId: "m1", paginas: 3, pagina: 1, ts: t + 20 * M, inicio: t + 10 * M, inicioPlanilha: t + 10 * M, obra: "Mang", finais: "07" },
+  c: { uid: "j", nome: "João Paulo", setor: "corte-mangueira", tipo: "fim", planilhaId: "m1", paginas: 3, pagina: 2, ts: t + 30 * M, inicio: t + 20 * M, inicioPlanilha: t + 10 * M, obra: "Mang", finais: "07" },
+  d: { uid: "ph", nome: "Paulo Henrique", setor: "corte-mangueira", tipo: "fim", planilhaId: "m2", paginas: 1, pagina: 1, ts: t + 15 * M, inicio: t, inicioPlanilha: t, obra: "Mang", finais: "08" }
+};
+var cadMan = [{ uid: "j", nome: "João Paulo" }, { uid: "ph", nome: "Paulo Henrique" }, { uid: "jr", nome: "João Roberto" }];
+var evM = S.equipesCorte(evDois, "corte-mangueira", cadMan, t + 40 * M);
+assert.strictEqual(evM.paginas, 3);
+var porNome = {}; evM.equipes.forEach(function (e) { porNome[e.nome] = e; });
+assert.strictEqual(porNome["João Paulo"].paginas, 2);
+assert.strictEqual(porNome["João Paulo"].planilhasFim, 1);
+assert.strictEqual(porNome["Paulo Henrique"].paginas, 1);
+assert.strictEqual(porNome["João Roberto"].paginas, 0);
+assert.strictEqual(porNome["João Roberto"].planilhaAtual, null);
+assert.strictEqual(S.equipesCorte(evDois, "corte-fio", cadFio, t + 40 * M).equipes.filter(function (e) { return e.nome === "João Paulo"; })[0].paginas, 1);
+
+// pausa > 2 h: página conta, tempo médio ignora o intervalo longo
+var evPausa = {
+  a: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "pagina", planilhaId: "p", paginas: 2, pagina: 1, ts: t + 10 * M, inicio: t, inicioPlanilha: t, obra: "A", finais: "01" },
+  b: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "fim", planilhaId: "p", paginas: 2, pagina: 2, ts: t + 10 * M + 3 * 3600000, inicio: t + 10 * M, inicioPlanilha: t, obra: "A", finais: "01" }
+};
+var evP = S.equipesCorte(evPausa, "corte-fio", cadFio, t + 10 * M + 3 * 3600000);
+assert.strictEqual(evP.paginas, 2);
+assert.strictEqual(evP.equipes[0].paginas, 2);
+assert.strictEqual(evP.equipes[0].tPagina, 10 * M);
+assert.strictEqual(evP.tPagina, 10 * M);
+assert.strictEqual(evP.equipes[0].pontos.length, 2);
+assert.ok(evP.horas.indexOf(11) >= 0); // 08h + 3h = 11h em SP
+assert.strictEqual(evP.equipes[0].serieHoras[evP.horas.indexOf(11)], 2);
+
+// sem meta: barra segmentada continua vazia (não inventamos meta), mas a evolução existe
+var linSem = S.linhasPainel(evProg, {}, {});
+assert.strictEqual(linSem[0].id, "corte-fio");
+assert.strictEqual(linSem[0].pct, null);
+assert.strictEqual(linSem[0].seg, 0);
+assert.strictEqual(linSem[0].realizado, 4);
+
+// dados reais do banco em 03/12/2026 (cópia estática): 7 págs, 3 planilhas fechadas,
+// João Paulo com CITY WAY 1 de 2 aberta, Robson com City way finais 03 0 de 2 aberta
+var real = require("./fixture-corte-fio-20261203.json");
+var evR = S.equipesCorte(real, "corte-fio", cadFio, 1796302610013);
+assert.strictEqual(evR.paginas, 7);
+assert.strictEqual(evR.planilhasFim, 3);
+var rN = {}; evR.equipes.forEach(function (e) { rN[e.nome] = e; });
+assert.strictEqual(rN.Robson.paginas, 6);
+assert.strictEqual(rN.Robson.planilhasFim, 3);
+assert.strictEqual(rN.Robson.planilhaAtual.finais, "03");
+assert.strictEqual(rN.Robson.progresso.feitas, 0);
+assert.strictEqual(rN.Robson.progresso.total, 2);
+assert.strictEqual(rN["João Paulo"].paginas, 1);
+assert.strictEqual(rN["João Paulo"].planilhasFim, 0);
+assert.strictEqual(rN["João Paulo"].planilhaAtual.obra, "CITY WAY");
+assert.strictEqual(rN["João Paulo"].progresso.feitas, 1);
+assert.strictEqual(rN["João Paulo"].progresso.total, 2);
+assert.strictEqual(rN["João Paulo"].pontos[0].n, 1);
+var i9 = evR.horas.indexOf(9);
+assert.ok(i9 >= 0);
+assert.strictEqual(rN.Robson.serieHoras[i9], 6);
+assert.strictEqual(rN["João Paulo"].serieHoras[i9], 1);
+
 console.log("setor-calc: ok");

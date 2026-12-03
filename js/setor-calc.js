@@ -204,10 +204,114 @@
     return String(txt || "").split(/[,;\/\s]+|\be\b/i).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 30);
   }
 
+  /* ---------- evolução do corte por equipe (gráfico acumulado, planilha aberta pelos EVENTOS) ---------- */
+  var CORES_EQUIPE = { "Robson": "#111111", "João Paulo": "#E87731", "Paulo Henrique": "#5C5C5C", "João Roberto": "#C45A1A" };
+  var CORES_FILA = ["#E87731", "#111111", "#5C5C5C", "#C45A1A", "#8A8A8A"];
+  function corEquipe(nome, i) { return CORES_EQUIPE[nome] || CORES_FILA[(i || 0) % CORES_FILA.length]; }
+  function partesSP(ts) {
+    try {
+      var fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+      var p = {};
+      fmt.formatToParts(new Date(ts)).forEach(function (x) { p[x.type] = x.value; });
+      if (p.year) return { dia: p.year + "-" + p.month + "-" + p.day, h: +p.hour, m: +p.minute, s: +p.second };
+    } catch (e) {}
+    var u = new Date(ts - 3 * 3600000);
+    return { dia: u.getUTCFullYear() + "-" + dois(u.getUTCMonth() + 1) + "-" + dois(u.getUTCDate()), h: u.getUTCHours(), m: u.getUTCMinutes(), s: u.getUTCSeconds() };
+  }
+  function horaSP(ts) { var p = partesSP(ts); return dois(p.h) + ":" + dois(p.m); }
+  function horaDoDiaSP(ts) { return partesSP(ts).h; }
+  /* Início da hora h (0-23) no dia AAAA-MM-DD em São Paulo. Sem horário de verão. */
+  function tsHoraSP(dia, h) {
+    var p = String(dia || "").split("-");
+    if (p.length !== 3) return 0;
+    return Date.UTC(+p[0], +p[1] - 1, +p[2], (+h || 0) + 3, 0, 0);
+  }
+  /* Horas do eixo (6h–18h, alargado se houver lançamento fora). */
+  function horasEixo(pontos, dia, agora) {
+    var ini = 6, fim = 18;
+    function considera(ts) {
+      if (!(ts > 0)) return;
+      var p = partesSP(ts);
+      if (dia && p.dia !== dia) return;
+      if (p.h < ini) ini = p.h;
+      if (p.h > fim) fim = Math.min(22, p.h);
+    }
+    (pontos || []).forEach(function (x) { considera(x.ts); });
+    considera(agora);
+    var h = [];
+    for (var i = ini; i <= fim; i++) h.push(i);
+    return h;
+  }
+  /* Valor acumulado da equipe no fim de cada hora (ou agora, se for a hora corrente). */
+  function serieHoras(pontos, horas, dia, agora) {
+    return (horas || []).map(function (h) {
+      var corte = tsHoraSP(dia, h + 1) - 1;
+      if (agora > 0 && agora < corte && horaDoDiaSP(agora) === h && partesSP(agora).dia === dia) corte = agora;
+      var n = 0;
+      (pontos || []).forEach(function (p) { if (p.ts <= corte) n = p.n; });
+      return n;
+    });
+  }
+  /* Evolução de cada equipe/operador num setor de corte.
+     cadastro: [{uid, nome}] — quem está no setor mesmo sem lançamento (aparece com 0).
+     João Paulo nos dois cortes: só entram os eventos daquele setor. */
+  function equipesCorte(evs, setor, cadastro, agora) {
+    var r = resumoCorte(evs, setor);
+    var arr = comInicio(lista(evs).filter(function (e) { return !setor || e.setor === setor; }));
+    var map = {}, ordem = [];
+    function garanta(uid, nome) {
+      var id = uid || nome || "?";
+      if (!map[id]) {
+        map[id] = { uid: uid || "", nome: nome || "?", paginas: 0, planilhasFim: 0, tPagina: null, ultimoTs: 0, pontos: [], planilhaAtual: null, planilhas: [], serieHoras: [] };
+        ordem.push(id);
+      }
+      if (nome && map[id].nome === "?") map[id].nome = nome;
+      return map[id];
+    }
+    (cadastro || []).forEach(function (p) { if (p && p.uid) garanta(p.uid, p.nome); });
+    Object.keys(r.pessoas).forEach(function (uid) {
+      var p = r.pessoas[uid], e = garanta(uid, p.nome);
+      e.paginas = p.itens; e.planilhasFim = p.planilhasFim; e.tPagina = p.tItem; e.ultimoTs = p.ultimoTs;
+    });
+    Object.keys(r.planilhas).forEach(function (id) {
+      var pl = r.planilhas[id], e = garanta(pl.uid, pl.nome);
+      e.planilhas.push(pl);
+      if (!pl.fim && (!e.planilhaAtual || pl.inicio >= e.planilhaAtual.inicio)) e.planilhaAtual = pl;
+    });
+    var acc = {};
+    arr.forEach(function (e) {
+      if (e.tipo !== "pagina" && e.tipo !== "fim") return;
+      var p = garanta(e.uid, e.nome);
+      acc[e.uid] = (acc[e.uid] || 0) + 1;
+      p.pontos.push({ ts: e.ts, n: acc[e.uid], tipo: e.tipo, obra: e.obra, finais: e.finais, pagina: e.pagina, paginas: e.paginas, planilhaId: e.planilhaId });
+    });
+    var prefer = (cadastro || []).map(function (p) { return p.uid; });
+    ordem.sort(function (a, b) {
+      var ia = prefer.indexOf(a), ib = prefer.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1; if (ib >= 0) return 1;
+      return String(map[a].nome).localeCompare(String(map[b].nome), "pt");
+    });
+    var equipes = ordem.map(function (id, i) {
+      var e = map[id];
+      e.cor = corEquipe(e.nome, i);
+      e.progresso = progressoPlanilha(e.planilhaAtual);
+      return e;
+    });
+    var pontosTodos = [];
+    equipes.forEach(function (e) { e.pontos.forEach(function (p) { pontosTodos.push(p); }); });
+    var dia = diaSP((agora > 0 ? agora : (r.ultimoTs || Date.now())));
+    if (pontosTodos[0]) dia = diaSP(pontosTodos[0].ts);
+    var horas = horasEixo(pontosTodos, dia, agora);
+    equipes.forEach(function (e) { e.serieHoras = serieHoras(e.pontos, horas, dia, agora); });
+    return { setor: setor, dia: dia, paginas: r.paginas, planilhasFim: r.planilhasFim, tPagina: r.tPagina, tPlanilha: r.tPlanilha, ultimoTs: r.ultimoTs, horas: horas, equipes: equipes };
+  }
+
   var api = { SETORES: SETORES, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
-    fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais };
+    fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);

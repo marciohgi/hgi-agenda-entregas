@@ -159,3 +159,85 @@ body.ps-tv .ps-linha.ps-foco{transform:translateX(12px)}
 body.ps-cabe .ps-seg{gap:10px}
 .ps .miolo{max-width:1680px}
 body.ps-tv .ps-seg{gap:clamp(10px,1.2vw,22px)}
+
+/* ===== Corte de fio e de mangueira: maior, mais contraste, evolução por equipe ===== */
+.ps-linha.ps-corte{grid-template-columns:minmax(200px,.7fr) minmax(220px,.85fr) minmax(280px,1.35fr) 110px;gap:14px 16px;align-items:stretch;background:#f7f7f7;border:2px solid #111;border-radius:18px;padding:8px 10px}
+.ps-linha.ps-corte .ps-card{background:#fff;border:2px solid #111;border-left:8px solid #E87731;height:100%;align-items:center}
+.ps-linha.ps-corte .ps-card h4{font-size:clamp(18px,2.4vh,28px);font-weight:900;color:#000;letter-spacing:-.02em}
+.ps-linha.ps-corte .ps-real,.ps-linha.ps-corte .ps-tempo{font-size:clamp(12px,1.5vh,16px);font-weight:700;color:#000;white-space:normal}
+.ps-linha.ps-corte .ps-pct{font-size:clamp(36px,5.6vh,68px);color:#000;text-align:right}
+.ps-eqs{display:flex;flex-direction:column;gap:6px;min-width:0;justify-content:center}
+.ps-eq{display:grid;grid-template-columns:1fr;gap:1px 8px;padding:6px 10px;border-radius:12px;background:#fff;border-left:5px solid var(--eq,#E87731);border:1px solid #ddd;border-left-width:5px}
+.ps-eq b{font-size:clamp(14px,1.8vh,18px);color:#000}
+.ps-eq-pl,.ps-eq-n{font-size:clamp(11px,1.35vh,14px);color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-mini{height:8px;border-radius:999px;background:#e5e5e5;overflow:hidden}
+.ps-mini i{display:block;height:100%;width:0;background:var(--eq,#E87731);border-radius:999px}
+.ps-mini-vazia{background:#eee}
+.ps-eq-vazio{margin:0;color:#666;font-size:13px}
+.ps-graf{position:relative;background:#fff;border:1px solid #111;border-radius:12px;min-height:0;display:flex;flex-direction:column;padding:4px 6px 2px;min-width:0}
+.ps-svg{flex:1;width:100%;height:100%;min-height:86px;display:block}
+.ps-g-grid{stroke:#e6e6e6;stroke-width:1}
+.ps-g-rot{fill:#444;font-size:11px;font-weight:700;font-family:system-ui,sans-serif}
+.ps-g-linha{stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}
+.ps-g-pt{stroke:#fff;stroke-width:1.5}
+.ps-svg.ps-anima .ps-g-linha{stroke-dasharray:1200;stroke-dashoffset:1200;animation:psTraça 2.4s ease-out forwards}
+.ps-svg.ps-anima .ps-g-pt{opacity:0;animation:psPt 0.3s ease-out 2.2s forwards}
+@keyframes psTraça{to{stroke-dashoffset:0}}
+@keyframes psPt{to{opacity:1}}
+.ps-legenda{display:flex;flex-wrap:wrap;gap:4px 8px;padding:2px 2px 0}
+.ps-legenda button{font:inherit;font-size:11px;font-weight:800;border:0;background:none;color:#111;cursor:pointer;padding:0;display:flex;align-items:center;gap:5px}
+.ps-legenda button::before{content:"";width:12px;height:4px;border-radius:2px;background:var(--eq);display:inline-block}
+.ps-legenda button.off{opacity:.35}
+.ps-legenda button.off::before{background:#bbb}
+.ps-legenda small{font-weight:700;color:#555}
+.ps-tip{position:absolute;z-index:3;background:#111;color:#fff;font-size:12px;font-weight:600;line-height:1.35;padding:6px 8px;border-radius:8px;border:2px solid #E87731;pointer-events:none;min-width:140px;max-width:230px}
+.ps-tip b{color:#E87731}
+.ps-linha.ps-corte.ps-aberto{box-shadow:0 0 0 3px #E87731}
+.ps-detalhe-corte{margin:0 0 18px;padding:14px 16px;border:2px solid #111;border-radius:14px;background:#fff}
+.ps-detalhe-corte h3{margin:0 0 10px;font-size:18px;border-bottom:3px solid #E87731;padding-bottom:6px}
+.ps-det-eqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.ps-det-eq{background:#f7f7f7;border-radius:12px;padding:10px 12px;border-left:5px solid var(--eq)}
+.ps-det-eq h4{margin:0 0 4px;font-size:16px}
+.ps-det-eq p{margin:0 0 6px;font-size:13px;color:#333}
+.ps-det-eq ul{margin:0;padding-left:18px;font-size:13px}
+body.ps-cabe .ps-linha.ps-corte{flex:1.85;min-height:0}
+body.ps-cabe .ps-linha:not(.ps-corte){flex:.72}
+body.ps-cabe .ps-linha.ps-corte .ps-card{padding:.6vh 12px}
+body.ps-tv .ps-linha.ps-corte{padding:6px 10px}
+body.ps-tv .ps-legenda button{cursor:none;pointer-events:none}
+body.ps-tv .ps-g-linha{stroke-width:4.5}
+body.ps-tv .ps-corte-detalhe,body.ps-tv #ps-corte-detalhe{display:none!important}
+@media (max-width:900px){
+  .ps-linha.ps-corte{grid-template-columns:1fr 92px;gap:8px}
+  .ps-linha.ps-corte .ps-card,.ps-linha.ps-corte .ps-eqs,.ps-linha.ps-corte .ps-graf{grid-column:1 / -1}
+  .ps-linha.ps-corte .ps-pct{grid-row:1;grid-column:2;align-self:center}
+  .ps-svg{min-height:140px}
+}
+.ps-g-pt,.ps-g-linha,.ps-g-grid,.ps-g-rot{pointer-events:none}
+/* vence body.ps-cabe .ps-linha (3 colunas): o corte tem 4 áreas — cartão, equipes, gráfico, total */
+body.ps-cabe .ps-linha.ps-corte,
+body.ps-tv .ps-linha.ps-corte,
+.ps-linha.ps-corte{
+  display:grid;
+  grid-template-columns: minmax(200px,240px) minmax(210px,.8fr) minmax(360px,1.7fr) 96px;
+  overflow:hidden;
+  align-items:center;
+}
+.ps-linha.ps-corte > .ps-card{grid-column:1;grid-row:1}
+.ps-linha.ps-corte > .ps-eqs{grid-column:2;grid-row:1}
+.ps-linha.ps-corte > .ps-graf{grid-column:3;grid-row:1;height:100%}
+.ps-linha.ps-corte > .ps-pct{grid-column:4;grid-row:1;align-self:center}
+body.ps-cabe .ps-linha.ps-corte .ps-svg{min-height:0;height:100%}
+@media (max-width:900px){
+  body.ps-cabe .ps-linha.ps-corte,
+  .ps-linha.ps-corte{grid-template-columns:1fr 92px}
+  .ps-linha.ps-corte > .ps-card{grid-column:1;grid-row:1}
+  .ps-linha.ps-corte > .ps-pct{grid-column:2;grid-row:1}
+  .ps-linha.ps-corte > .ps-eqs{grid-column:1/-1;grid-row:2}
+  .ps-linha.ps-corte > .ps-graf{grid-column:1/-1;grid-row:3}
+}
+body.ps-cabe .ps-linha.ps-corte,
+body.ps-tv .ps-linha.ps-corte,
+.ps-linha.ps-corte{grid-template-columns:minmax(248px,280px) minmax(200px,.75fr) minmax(340px,1.65fr) 96px}
+.ps-linha.ps-corte .ps-card h4{white-space:normal;overflow:visible;text-overflow:unset;line-height:1.15}
+.ps-linha.ps-corte .ps-card-txt p{white-space:normal}

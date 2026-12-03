@@ -6,7 +6,7 @@
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0 };
+  var st = { dia: "", evs: {}, lid: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "" };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -120,14 +120,37 @@
     var box = document.getElementById("ps-linhas");
     S.SETORES.forEach(function (sd, i) {
       var a = document.createElement("article");
-      a.className = "ps-linha parado"; a.setAttribute("data-id", sd.id);
-      var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
-      a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + ' <small class="ps-quem"></small></h4>' +
-        '<p class="ps-real"></p><p class="ps-agora"></p></div></div>' +
-        '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div>' +
-        '<div class="ps-pct"><span class="ps-pct-n" data-v="0">0</span><small></small></div>';
+      a.className = "ps-linha parado" + (sd.tipo === "corte" ? " ps-corte" : "");
+      a.setAttribute("data-id", sd.id);
+      a.setAttribute("data-tipo", sd.tipo);
+      if (sd.tipo === "corte") {
+        a.setAttribute("tabindex", "0");
+        a.setAttribute("title", "Toque para ver o detalhe de cada planilha");
+        a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + '</h4>' +
+          '<p class="ps-real"></p><p class="ps-tempo"></p></div></div>' +
+          '<div class="ps-eqs"></div>' +
+          '<div class="ps-graf" data-setor="' + sd.id + '"><svg class="ps-svg" viewBox="0 0 640 200" preserveAspectRatio="none"></svg><div class="ps-legenda"></div><div class="ps-tip" hidden></div></div>' +
+          '<div class="ps-pct ps-sem"><span class="ps-pct-n" data-v="0">0</span><small>págs</small></div>';
+        a.addEventListener("click", function (ev) {
+          if (modoTV()) return;
+          if (ev.target.closest(".ps-legenda button, .ps-graf svg, .ps-tip")) return;
+          st.aberto = st.aberto === sd.id ? "" : sd.id;
+          pintarDetalheCorte();
+          document.querySelectorAll(".ps-linha.ps-corte").forEach(function (x) { x.classList.toggle("ps-aberto", x.getAttribute("data-id") === st.aberto); });
+        });
+      } else {
+        var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
+        a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + ' <small class="ps-quem"></small></h4>' +
+          '<p class="ps-real"></p><p class="ps-agora"></p></div></div>' +
+          '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div>' +
+          '<div class="ps-pct"><span class="ps-pct-n" data-v="0">0</span><small></small></div>';
+      }
       box.appendChild(a);
     });
+    var det = document.createElement("section");
+    det.id = "ps-corte-detalhe"; det.className = "ps-sec ps-detalhe-corte"; det.hidden = true;
+    var tela = document.getElementById("ps-tela");
+    tela.parentNode.insertBefore(det, tela.nextSibling);
     ajustarAltura();
   }
 
@@ -174,6 +197,9 @@
   }
   /* repete a animação: barras esvaziam e enchem de novo, contadores sobem do zero */
   function replay() {
+    Array.prototype.forEach.call(document.querySelectorAll(".ps-linha.ps-corte .ps-svg"), function (svg) {
+      svg.classList.remove("ps-anima"); void svg.offsetWidth; svg.classList.add("ps-anima");
+    });
     Array.prototype.forEach.call(document.querySelectorAll(".ps-linha"), function (a) {
       var segs = a.querySelectorAll(".ps-seg span");
       Array.prototype.forEach.call(segs, function (sp) { sp.classList.remove("on"); });
@@ -233,25 +259,11 @@
     document.getElementById("ps-tvlive").innerHTML = live;
     linhas.forEach(function (l) {
       var a = document.querySelector('.ps-linha[data-id="' + l.id + '"]'); if (!a) return;
-      var pessoas = cad[l.id] || [];
       var ativo = ehHoje() && l.ultimoTs && agora - l.ultimoTs <= ATIVO_MS;
       ["ativo", "feito", "parado"].forEach(function (c) { a.classList.remove(c); });
       a.classList.add(ativo ? "ativo" : l.realizado > 0 ? "feito" : "parado");
-      var nomes = pessoas.map(function (p) { return p.nome; });
-      Object.keys(l.pessoas).forEach(function (u) { var n = l.pessoas[u].nome; if (nomes.indexOf(n) < 0 && !pessoas.some(function (p) { return p.uid === u; }) && !ehTeste(n)) nomes.push(n); });
-      var status = pessoas.map(function (p) { var x = agoraDe(l.id, p); return x ? "<b>" + esc(p.nome) + "</b>: " + esc(x) : ""; }).filter(Boolean).join(" · ");
-      a.querySelector(".ps-quem").textContent = nomes.length ? nomes.join(" · ") : "sem responsável cadastrado";
-      a.querySelector(".ps-real").innerHTML = esc(realizadoTxt(l) + (l.ultimoTs ? " · último " + hm(l.ultimoTs) : "")) + ' · <b class="ps-tempo">⏱ ' + esc(temposTxt(l)) + "</b>";
-      var ag = a.querySelector(".ps-agora"); ag.innerHTML = status; ag.hidden = !status;
-      a.querySelector(".ps-meta").textContent = l.meta ? l.realizado + " de " + l.meta + " " + l.unPl + " (meta do dia)" : "sem meta · realizado no dia";
-      /* barra: acende segmento a segmento (transição com atraso por segmento) */
-      a.setAttribute("data-seg", l.seg);
-      Array.prototype.forEach.call(a.querySelectorAll(".ps-seg span"), function (sp, i) { sp.classList.toggle("on", i < l.seg); });
-      var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
-      a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
-      if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ""; }
-      else { contar(num, l.realizado, ""); sm.textContent = l.realizado === 1 ? l.un : l.unPl; }
-      /* pulso discreto quando chega lançamento novo */
+      if (l.tipo === "corte") pintarCorte(a, l, cad, agora);
+      else pintarLinha(a, l, cad, agora);
       var prev = st.prev[l.id];
       if (prev != null && l.ultimoTs > prev) { a.classList.remove("ps-pulso"); void a.offsetWidth; a.classList.add("ps-pulso"); setTimeout(function () { a.classList.remove("ps-pulso"); }, 2600); }
       st.prev[l.id] = l.ultimoTs || 0;
@@ -260,6 +272,153 @@
     pintarQualidade();
     pintarPessoas(linhas, cad);
     pintarLancamentos();
+    pintarDetalheCorte();
+  }
+  function pintarLinha(a, l, cad, agora) {
+    var pessoas = cad[l.id] || [];
+    var nomes = pessoas.map(function (p) { return p.nome; });
+    Object.keys(l.pessoas).forEach(function (u) { var n = l.pessoas[u].nome; if (nomes.indexOf(n) < 0 && !pessoas.some(function (p) { return p.uid === u; }) && !ehTeste(n)) nomes.push(n); });
+    var status = pessoas.map(function (p) { var x = agoraDe(l.id, p); return x ? "<b>" + esc(p.nome) + "</b>: " + esc(x) : ""; }).filter(Boolean).join(" · ");
+    a.querySelector(".ps-quem").textContent = nomes.length ? nomes.join(" · ") : "sem responsável cadastrado";
+    a.querySelector(".ps-real").innerHTML = esc(realizadoTxt(l) + (l.ultimoTs ? " · último " + hm(l.ultimoTs) : "")) + ' · <b class="ps-tempo">⏱ ' + esc(temposTxt(l)) + "</b>";
+    var ag = a.querySelector(".ps-agora"); ag.innerHTML = status; ag.hidden = !status;
+    a.querySelector(".ps-meta").textContent = l.meta ? l.realizado + " de " + l.meta + " " + l.unPl + " (meta do dia)" : "sem meta · realizado no dia";
+    a.setAttribute("data-seg", l.seg);
+    Array.prototype.forEach.call(a.querySelectorAll(".ps-seg span"), function (sp, i) { sp.classList.toggle("on", i < l.seg); });
+    var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
+    a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
+    if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ""; }
+    else { contar(num, l.realizado, ""); sm.textContent = l.realizado === 1 ? l.un : l.unPl; }
+  }
+  function pintarCorte(a, l, cad, agora) {
+    var ev = S.equipesCorte(st.evs, l.id, cad[l.id] || [], ehHoje() ? agora : (l.ultimoTs || S.tsHoraSP(st.dia, 18)));
+    a.classList.toggle("ps-aberto", st.aberto === l.id);
+    a.querySelector(".ps-real").textContent = plural(ev.paginas, "página", "páginas") + " · " + plural(ev.planilhasFim, "planilha concluída", "planilhas concluídas") + (ev.ultimoTs ? " · último " + hm(ev.ultimoTs) : "");
+    a.querySelector(".ps-tempo").textContent = ev.tPagina != null ? ("⏱ " + S.fmtDur(ev.tPagina) + " por página") : "⏱ sem tempo medido ainda";
+    var box = a.querySelector(".ps-eqs");
+    box.innerHTML = ev.equipes.map(function (e) {
+      var pl = e.planilhaAtual, pr = e.progresso, agoraTxt;
+      if (pl && pr) agoraTxt = esc(pl.obra || "") + (pl.finais ? " · finais " + esc(pl.finais) : "") + " · pág " + pr.atual + " de " + pr.total;
+      else agoraTxt = "sem planilha aberta";
+      return '<div class="ps-eq" style="--eq:' + e.cor + '"><b>' + esc(e.nome) + '</b>' +
+        '<span class="ps-eq-pl">' + agoraTxt + '</span>' +
+        (pl && pr ? '<div class="ps-mini" aria-hidden="true"><i style="width:' + pr.pct + '%"></i></div>' : '<div class="ps-mini ps-mini-vazia" aria-hidden="true"></div>') +
+        '<span class="ps-eq-n">' + plural(e.paginas, "pág", "págs") + " · " + plural(e.planilhasFim, "planilha", "planilhas") +
+        (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/pág" : "") + "</span></div>";
+    }).join("") || '<p class="ps-eq-vazio">sem equipe cadastrada</p>';
+    var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
+    contar(num, ev.paginas, "");
+    sm.textContent = ev.paginas === 1 ? "pág" : "págs";
+    desenharGrafico(a.querySelector(".ps-graf"), ev, l.id);
+  }
+  function pintarDetalheCorte() {
+    var el = document.getElementById("ps-corte-detalhe"); if (!el) return;
+    if (modoTV() || !st.aberto) { el.hidden = true; el.innerHTML = ""; return; }
+    var ev = S.equipesCorte(st.evs, st.aberto, (cadastro()[st.aberto] || []), ehHoje() ? Date.now() : 0);
+    var def = S.setorDef(st.aberto);
+    var h = "<h3>" + esc(def ? def.nome : st.aberto) + ' <small>planilhas do dia · toque de novo na linha para fechar</small></h3><div class="ps-det-eqs">';
+    ev.equipes.forEach(function (e) {
+      h += '<div class="ps-det-eq" style="--eq:' + e.cor + '"><h4>' + esc(e.nome) + "</h4><p>" + plural(e.paginas, "página", "páginas") + " · " + plural(e.planilhasFim, "planilha concluída", "planilhas concluídas") +
+        (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + " por página" : "") + "</p><ul>";
+      if (!e.planilhas.length) h += "<li>Nenhuma planilha neste dia.</li>";
+      e.planilhas.forEach(function (pl) {
+        var pr = S.progressoPlanilha(pl);
+        h += "<li><b>" + esc(pl.obra || "") + "</b> · finais " + esc(pl.finais || "—") + " · " + (pl.fim ? "concluída, " + pl.feitas + " de " + pl.paginas + " págs · " + hm(pl.inicio) + "–" + hm(pl.fim) : "em andamento, pág " + pr.atual + " de " + pr.total + " · desde " + hm(pl.inicio)) + "</li>";
+      });
+      h += "</ul></div>";
+    });
+    h += "</div>";
+    el.innerHTML = h; el.hidden = false;
+  }
+
+  /* Gráfico de linhas acumuladas (páginas × hora), uma cor por equipe. Interativo só fora do modo TV. */
+  function desenharGrafico(host, ev, setor) {
+    if (!host) return;
+    var svg = host.querySelector(".ps-svg"), leg = host.querySelector(".ps-legenda"), tip = host.querySelector(".ps-tip");
+    if (!host._ligado) {
+      host._ligado = true;
+      host.addEventListener("mousemove", function (e) { if (!modoTV()) tipGraf(host, e.clientX, e.clientY); });
+      host.addEventListener("touchstart", function (e) { if (modoTV()) return; var t = e.changedTouches[0]; if (t) tipGraf(host, t.clientX, t.clientY); }, { passive: true });
+      host.addEventListener("touchmove", function (e) { if (modoTV()) return; var t = e.changedTouches[0]; if (t) tipGraf(host, t.clientX, t.clientY); }, { passive: true });
+      host.addEventListener("mouseleave", function () { if (tip) tip.hidden = true; });
+      leg.addEventListener("click", function (e) {
+        if (modoTV()) return;
+        var b = e.target.closest("button[data-uid]"); if (!b) return;
+        e.stopPropagation();
+        var k = setor + "|" + b.getAttribute("data-uid");
+        st.ocultas[k] = !st.ocultas[k];
+        desenharGrafico(host, host._ev, setor);
+      });
+    }
+    host._ev = ev; host._setor = setor;
+    leg.innerHTML = ev.equipes.map(function (e) {
+      var off = !!st.ocultas[setor + "|" + e.uid];
+      return '<button type="button" data-uid="' + esc(e.uid) + '" class="' + (off ? "off" : "") + '" style="--eq:' + e.cor + '" ' + (modoTV() ? "tabindex='-1'" : "") + ">" + esc(e.nome) + " <small>" + e.paginas + "</small></button>";
+    }).join("");
+    var W = 640, H = 200, pl = 30, pr = 10, pt = 14, pb = 26, iw = W - pl - pr, ih = H - pt - pb;
+    var horas = ev.horas || [6, 12, 18];
+    var vis = ev.equipes.filter(function (e) { return !st.ocultas[setor + "|" + e.uid]; });
+    var max = 1;
+    vis.forEach(function (e) { e.serieHoras.forEach(function (v) { if (v > max) max = v; }); e.pontos.forEach(function (p) { if (p.n > max) max = p.n; }); });
+    var passo = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : 10;
+    max = Math.max(passo, Math.ceil(max / passo) * passo);
+    function Xh(h) {
+      var a0 = horas[0], a1 = horas[horas.length - 1];
+      return pl + (a1 === a0 ? iw / 2 : (h - a0) / (a1 - a0) * iw);
+    }
+    function Xts(ts) { var p = S.partesSP(ts); return Xh(p.h + p.m / 60 + p.s / 3600); }
+    function Y(v) { return pt + ih - v / max * ih; }
+    var html = "";
+    for (var v = 0; v <= max; v += passo) {
+      html += '<line class="ps-g-grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>';
+      html += '<text class="ps-g-rot" x="' + (pl - 4) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + v + "</text>";
+    }
+    horas.forEach(function (h, i) {
+      if (i !== 0 && i !== horas.length - 1 && h % 2) return;
+      html += '<text class="ps-g-rot" x="' + Xh(h) + '" y="' + (H - 6) + '" text-anchor="middle">' + h + "h</text>";
+    });
+    var ptsHit = [];
+    vis.forEach(function (e) {
+      var d = "", prev = null;
+      /* começa em 0 na primeira hora, depois cada página, e segura até a hora atual */
+      var pts = [{ ts: S.tsHoraSP(ev.dia, horas[0]), n: 0 }].concat(e.pontos);
+      var ultimo = e.pontos.length ? e.pontos[e.pontos.length - 1].n : 0;
+      var fimX = ehHoje() && ev.dia === hoje() ? Math.min(Date.now(), S.tsHoraSP(ev.dia, horas[horas.length - 1] + 1) - 1) : S.tsHoraSP(ev.dia, horas[horas.length - 1] + 1) - 1;
+      pts.push({ ts: fimX, n: ultimo, _fim: true });
+      pts.forEach(function (p) {
+        var x = Xts(p.ts), y = Y(p.n);
+        d += (prev == null ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1) + " ";
+        /* degrau: horizontal até o novo ponto, depois sobe — já é linear no tempo, ok */
+        prev = p;
+        if (!p._fim && p.n > 0) ptsHit.push({ x: x, y: y, e: e, p: p });
+      });
+      html += '<path class="ps-g-linha" data-uid="' + esc(e.uid) + '" stroke="' + e.cor + '" d="' + d + '" fill="none"/>';
+      e.pontos.forEach(function (p) {
+        html += '<circle class="ps-g-pt" cx="' + Xts(p.ts).toFixed(1) + '" cy="' + Y(p.n).toFixed(1) + '" r="5" fill="' + e.cor + '"/>';
+      });
+    });
+    svg.innerHTML = html;
+    host._hit = ptsHit;
+    host._map = { W: W, H: H, svg: svg };
+    if (modoTV()) { svg.classList.remove("ps-anima"); void svg.offsetWidth; svg.classList.add("ps-anima"); }
+    else svg.classList.remove("ps-anima");
+  }
+  function tipGraf(host, cx, cy) {
+    var tip = host.querySelector(".ps-tip"), hits = host._hit || [];
+    if (!hits.length || !tip) { if (tip) tip.hidden = true; return; }
+    var r = host.querySelector(".ps-svg").getBoundingClientRect();
+    var x = (cx - r.left) / r.width * 640, y = (cy - r.top) / r.height * 200;
+    var best = null, bd = 1e9;
+    hits.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
+    if (!best || bd > 55 * 55) { tip.hidden = true; return; }
+    var p = best.p, e = best.e;
+    tip.innerHTML = "<b>" + esc(e.nome) + "</b> · " + S.horaSP(p.ts) + "<br>" + p.n + (p.n === 1 ? " página" : " páginas") +
+      (p.obra ? " · " + esc(p.obra) : "") + (p.finais ? " · finais " + esc(p.finais) : "") +
+      (p.pagina ? " · pág " + p.pagina + "/" + p.paginas : "");
+    tip.hidden = false;
+    var left = (best.x / 640) * r.width, top = (best.y / 200) * r.height;
+    tip.style.left = Math.max(8, Math.min(r.width - 180, left + 12)) + "px";
+    tip.style.top = Math.max(4, top - 52) + "px";
   }
   function pintarFaixa() {
     var q = S.resumoQualidade(st.evs), n = nomesErros();
