@@ -1,12 +1,12 @@
 /* Acompanhamento geral da fábrica (painel-setores.html) · só diretoria (papel total).
    Lê ao vivo: /producaoSetores/eventos/{dia} (corte, integração, acabamento, qualidade), /producaoLideres/eventos/{dia} (fechamento),
-   /producaoSetores/turnos/{dia}, /producaoSetores/rondas/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoSetores/config (metas e tipos de erro).
+   /producaoSetores/turnos/{dia}, /producaoSetores/rondas/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoLideres/obras (nome e quantidade cadastrada, só leitura), /producaoSetores/config (metas e tipos de erro).
    Grava só: /producaoSetores/config (metas e tipos de erro) e, se a diretoria pedir, apaga um lançamento de /producaoSetores/eventos.
    Não toca em /entregas nem em /producao. Regras dos números em HGISetorCalc (js/setor-calc.js). */
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false };
+  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, obrasLid: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -39,7 +39,7 @@
     st.off.push(function () { r4.off("value", f4); });
   }
   function ouvirFixos() {
-    var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoSetores/config", "cfg"]];
+    var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoLideres/obras", "obrasLid"], ["producaoSetores/config", "cfg"]];
     var offs = refs.map(function (r) {
       var ref = db(r[0]);
       var fn = ref.on("value", function (s) { st[r[1]] = s.val() || {}; pintar(); }, function () {});
@@ -100,7 +100,7 @@
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
       '<b>Pausas e intervalos curtos:</b> intervalos acima de 2 h (almoço, parada) ou abaixo de 1 min (toques em sequência ou correção) não entram na média de tempo; a peça conta na produção normalmente. Sem intervalo confiável, o tempo médio não é exibido.<br>' +
       '<b>Qualidade:</b> retrabalho % = avaliações marcadas com retrabalho ÷ avaliações. Peso médio só das avaliações com peso informado.<br>' +
-      '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia e, logo abaixo, o resumo separado por pessoa ou líder (produção, tempo médio, horas de turno, primeiro e último lançamento). Na qualidade, as rondas e os erros da pessoa também entram nesse resumo quando houver.<br>' +
+      '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia. No fechamento, na integração e no acabamento a produção também aparece agrupada por obra (nome e quantidade só como estão no cadastro ou no lançamento), com o que cada pessoa fez naquela obra, finais quando houver, tempo médio e o status do turno na coluna da equipe. Obra que não foi lançada nem marcada no cadastro não é inventada.<br>' +
       '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
@@ -472,6 +472,50 @@
     });
     porBox.innerHTML = pesRes.map(function (p) { return "<p>" + esc(p.texto) + "</p>"; }).join("");
     porBox.hidden = !pesRes.length;
+    var usaObra = l.tipo === "lider" || l.tipo === "unidade";
+    var porObraBox = a.querySelector(".ps-por-obra");
+    if (!porObraBox) {
+      porObraBox = document.createElement("div");
+      porObraBox.className = "ps-por-obra";
+      if (porBox && porBox.parentNode) porBox.parentNode.insertBefore(porObraBox, porBox.nextSibling);
+    }
+    var poRes = usaObra ? S.resumoPorObra({
+      evs: l.tipo === "lider" ? st.lid : st.evs,
+      turnos: st.turnos,
+      setor: l.id,
+      tipo: l.tipo === "lider" ? "lider" : l.tipo,
+      pessoas: ev.equipes.map(function (e) { return { uid: e.uid, nome: e.nome }; }),
+      atuais: cad[l.id] || [],
+      cadObras: st.obrasLid || {},
+      agora: agora
+    }) : { obras: [], pessoas: [] };
+    var poPorUid = {};
+    (poRes.pessoas || []).forEach(function (p) { if (p.uid) poPorUid[p.uid] = p; });
+    if (usaObra) {
+      porObraBox.innerHTML = poRes.obras.map(function (o) {
+        var pes = (o.pessoasLista || []).map(function (pe) {
+          var bits = [pe.nome];
+          if (pe.marcado && !(pe.principal || pe.halls)) bits.push("sem lançamento hoje");
+          else {
+            bits.push(plural(pe.principal, l.un, l.unPl));
+            if (pe.halls) bits.push(plural(pe.halls, "hall", "halls"));
+            if (pe.finais && pe.finais.length) bits.push("finais " + pe.finais.join("; "));
+            if (pe.tMedio != null) bits.push(S.fmtDur(pe.tMedio) + "/" + l.un);
+          }
+          return "<p>" + esc(bits.join(" · ")) + "</p>";
+        }).join("");
+        var tit = o.obra + " · " + plural(o.principal, l.un, l.unPl) + " hoje";
+        if (o.halls) tit += " · " + plural(o.halls, "hall", "halls");
+        if (o.qtd != null) tit += " · " + o.principal + " de " + o.qtd + " no cadastro";
+        if (o.finais && o.finais.length) tit += " · finais " + o.finais.join("; ");
+        return '<div class="ps-obra-bloco"><p class="ps-obra-tit">' + esc(tit) + "</p>" + pes + "</div>";
+      }).join("");
+      porObraBox.hidden = !poRes.obras.length;
+      porBox.hidden = true;
+    } else {
+      porObraBox.innerHTML = "";
+      porObraBox.hidden = true;
+    }
     /* equipes */
     var porUid = {}; (cad[l.id] || []).forEach(function (p) { porUid[p.uid] = p; });
     var box = a.querySelector(".ps-eqs");
@@ -491,6 +535,28 @@
         linha = plural(e.paginas, l.un, l.unPl) + (e.halls && l.tipo !== "qualidade" ? " · " + plural(e.halls, "hall", "halls") : "") + (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/" + l.un : "") + (ev.total ? " · " + e.share + "% do setor" : "");
         var tuU = S.resumoTurno(st.turnos, e.uid, agora), prU = S.prodPorHora(e.paginas, tuU.ms);
         if (prU != null) linha += " · " + String(prU).replace(".", ",") + " " + l.un + "/h";
+        var poP = poPorUid[e.uid];
+        if (poP && (l.tipo === "lider" || l.tipo === "unidade")) {
+          if (poP.obras && poP.obras.length) {
+            linha = (poP.obras.length === 1
+              ? (plural(poP.principal, l.un, l.unPl) + (poP.halls ? " · " + plural(poP.halls, "hall", "halls") : "") + " em " + poP.obras[0].obra)
+              : (plural(poP.principal, l.un, l.unPl) + " · " + poP.obras.map(function (o) { return o.obra + " " + o.principal; }).join(", ")))
+              + (poP.obras.length === 1 && poP.obras[0].tMedio != null ? " · " + S.fmtDur(poP.obras[0].tMedio) + "/" + l.un : "")
+              + (ev.total && poP.principal ? " · " + Math.round(poP.principal * 100 / (poRes.totalPrincipal || ev.total)) + "% do setor" : "");
+            agoraTxt = poP.obras.map(function (o) {
+              var s = o.obra + " · " + plural(o.principal, l.un, l.unPl) + " hoje";
+              if (o.halls) s += " · " + plural(o.halls, "hall", "halls");
+              if (o.finais && o.finais.length) s += " · finais " + o.finais.join("; ");
+              if (o.qtd != null) s += " · " + o.principal + " de " + o.qtd + " no cadastro";
+              return s;
+            }).join(" · ");
+            if (poP.obraAtual && !poP.obras.some(function (o) { return o.obra === poP.obraAtual && (o.principal || o.halls); }) ) {
+              agoraTxt = (agoraTxt ? agoraTxt + " · " : "") + poP.obraAtual + " (sem lançamento hoje)";
+            }
+          } else if (poP.obraAtual) {
+            agoraTxt = poP.obraAtual + " (sem lançamento hoje)";
+          }
+        }
       }
       var tu = S.resumoTurno(st.turnos, e.uid, agora);
       return '<div class="ps-eq" style="--eq:' + e.cor + '">' +

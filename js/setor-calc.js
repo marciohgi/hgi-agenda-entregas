@@ -694,11 +694,232 @@
     return (p.nome || "?") + ": " + corpo;
   }
 
+
+  /* Produção do dia agrupada por obra (nome como lançado/cadastrado; não inventa obra).
+     cadObras: mapa { obraId: { nome, qtd } } com o total cadastrado, se houver.
+     atuais: [{ uid, nome, atual: { obra, obraId } }] — obra marcada no cadastro entra mesmo sem lançamento no dia. */
+  function chaveObraEvento(e) {
+    var id = String((e && e.obraId) || "").trim();
+    var nome = String((e && e.obra) || "").trim();
+    if (id) return "id:" + id;
+    if (nome) return "n:" + nome.toLowerCase();
+    return "";
+  }
+  function cadastroObra(cadObras, obraId, nome) {
+    var map = cadObras || {}, c = null;
+    if (obraId && map[obraId]) c = map[obraId];
+    if (!c && nome) {
+      var alvo = String(nome).trim().toLowerCase();
+      Object.keys(map).forEach(function (id) {
+        if (c) return;
+        var n = String((map[id] && map[id].nome) || "").trim().toLowerCase();
+        if (n && n === alvo) c = map[id];
+      });
+    }
+    if (!c) return { nome: nome || "", qtd: null, obraId: obraId || "" };
+    var q = c.qtd != null ? Number(c.qtd) : (c.total != null ? Number(c.total) : null);
+    if (!(q > 0)) q = null;
+    return { nome: c.nome || nome || "", qtd: q, obraId: obraId || c.obraId || "" };
+  }
+  function slotObra(obras, ordem, chave, nome, obraId, cadObras) {
+    if (!chave) return null;
+    if (!obras[chave]) {
+      var cad = cadastroObra(cadObras, obraId, nome);
+      obras[chave] = { chave: chave, obra: cad.nome || nome || "sem obra", obraId: obraId || cad.obraId || "", qtd: cad.qtd, principal: 0, halls: 0, finais: [], pessoas: {}, _ordemP: [], primeiro: 0, ultimo: 0 };
+      ordem.push(chave);
+    } else if (nome && (!obras[chave].obra || obras[chave].obra === "sem obra")) obras[chave].obra = nome;
+    if (obraId && !obras[chave].obraId) obras[chave].obraId = obraId;
+    if (obras[chave].qtd == null) {
+      var cad2 = cadastroObra(cadObras, obraId || obras[chave].obraId, nome || obras[chave].obra);
+      if (cad2.qtd != null) obras[chave].qtd = cad2.qtd;
+      if (cad2.nome) obras[chave].obra = cad2.nome;
+    }
+    return obras[chave];
+  }
+  function pessoaNaObra(o, uid, nome) {
+    var k = uid || ("n:" + String(nome || ""));
+    if (!o.pessoas[k]) {
+      o.pessoas[k] = { uid: uid || "", nome: nome || "?", principal: 0, halls: 0, paginas: 0, inspecoes: 0, finais: [], tMedio: null, _d: [], primeiro: 0, ultimo: 0 };
+      o._ordemP.push(k);
+    }
+    if (nome && (o.pessoas[k].nome === "?" || !o.pessoas[k].nome)) o.pessoas[k].nome = nome;
+    return o.pessoas[k];
+  }
+  function resumoPorObra(opts) {
+    opts = opts || {};
+    var setor = opts.setor, tipo = opts.tipo || (setorDef(setor) || {}).tipo;
+    var evs = opts.evs || {}, turnos = opts.turnos || {}, cadObras = opts.cadObras || {};
+    var listaP = opts.pessoas || [], atuais = opts.atuais || listaP, agora = opts.agora || 0;
+    var def = setorDef(setor) || { id: setor, un: "laje", unPl: "lajes", tipo: tipo };
+    var arr = lista(evs);
+    if (tipo !== "lider" && setor) arr = arr.filter(function (e) { return e.setor === setor; });
+    arr = comInicio(arr);
+    var obras = {}, ordem = [];
+    var porPessoa = {}, ordemP = [];
+    function slotP(uid, nome) {
+      var k = uid || ("n:" + String(nome || ""));
+      if (!porPessoa[k]) {
+        porPessoa[k] = { uid: uid || "", nome: nome || "?", principal: 0, halls: 0, paginas: 0, inspecoes: 0, tMedio: null, horasMs: 0, obraAtual: "", obraAtualId: "", obras: [], primeiro: 0, ultimo: 0 };
+        ordemP.push(k);
+      }
+      if (nome && (porPessoa[k].nome === "?" || !porPessoa[k].nome)) porPessoa[k].nome = nome;
+      return porPessoa[k];
+    }
+    listaP.forEach(function (p) { if (p && (p.uid || p.nome)) slotP(p.uid, p.nome); });
+    var prevItem = {};
+    arr.forEach(function (e) {
+      if (!ehItem(e)) return;
+      var chave = chaveObraEvento(e);
+      if (!chave) return;
+      var o = slotObra(obras, ordem, chave, e.obra, e.obraId, cadObras);
+      var pe = pessoaNaObra(o, e.uid, e.nome || e.equipe);
+      var pp = slotP(e.uid, e.nome || e.equipe);
+      var qtd = Math.max(0, Math.round(Number(e.qtd) || 0));
+      if (!qtd && tipo !== "corte") return;
+      if (tipo === "corte") {
+        o.principal++; pe.paginas++; pp.paginas++;
+      } else if (tipo === "qualidade") {
+        o.principal++; pe.inspecoes++; pp.inspecoes++;
+      } else if (e.unidade === "hall") {
+        o.halls += qtd; pe.halls += qtd; pp.halls += qtd;
+      } else {
+        o.principal += qtd; pe.principal += qtd; pp.principal += qtd;
+      }
+      var fin = String(e.finais || "").trim();
+      if (fin && pe.finais.indexOf(fin) < 0) pe.finais.push(fin);
+      if (fin && o.finais.indexOf(fin) < 0) o.finais.push(fin);
+      if (!o.primeiro || e.ts < o.primeiro) o.primeiro = e.ts;
+      if (e.ts > o.ultimo) o.ultimo = e.ts;
+      if (!pe.primeiro || e.ts < pe.primeiro) pe.primeiro = e.ts;
+      if (e.ts > pe.ultimo) pe.ultimo = e.ts;
+      if (!pp.primeiro || e.ts < pp.primeiro) pp.primeiro = e.ts;
+      if (e.ts > pp.ultimo) pp.ultimo = e.ts;
+      var pk = e.uid || e.equipe || "?";
+      var ant = prevItem[pk];
+      if (ant && chaveObraEvento(ant) === chave) {
+        var d = dur(e.ts, ant.ts); if (d == null && e.inicio) d = dur(e.ts, e.inicio);
+        if (d != null) pe._d.push(d);
+      }
+      prevItem[pk] = e;
+    });
+    /* obra marcada no cadastro, sem lançamento no dia, entra com zero (nome do cadastro, sem inventar) */
+    (atuais || []).forEach(function (p) {
+      var a = (p && p.atual) || {};
+      var nome = String(a.obra || "").trim();
+      var id = String(a.obraId || "").trim();
+      if (!nome && !id) return;
+      var chave = id ? "id:" + id : "n:" + nome.toLowerCase();
+      slotP(p.uid, p.nome);
+      var o = slotObra(obras, ordem, chave, nome, id, cadObras);
+      var peM = pessoaNaObra(o, p.uid, p.nome);
+      if (!(peM.principal || peM.halls || peM.paginas || peM.inspecoes)) peM.marcado = true;
+      if (!porPessoa[p.uid || ("n:" + p.nome)].obraAtual) {
+        porPessoa[p.uid || ("n:" + p.nome)].obraAtual = o.obra;
+        porPessoa[p.uid || ("n:" + p.nome)].obraAtualId = o.obraId;
+      }
+    });
+    var totalPrinc = 0;
+    ordem.forEach(function (k) { totalPrinc += obras[k].principal; });
+    var listaObras = ordem.map(function (k) {
+      var o = obras[k];
+      o.pessoasLista = o._ordemP.map(function (pk) {
+        var pe = o.pessoas[pk];
+        pe.tMedio = media(pe._d); delete pe._d;
+        return pe;
+      });
+      delete o.pessoas; delete o._ordemP;
+      o.texto = textoGrupoObra(o, def, totalPrinc);
+      return o;
+    });
+    listaObras.sort(function (a, b) { return (b.principal + b.halls) - (a.principal + a.halls) || String(a.obra).localeCompare(String(b.obra), "pt"); });
+    var listaPessoas = ordemP.map(function (k) {
+      var p = porPessoa[k];
+      p.obras = listaObras.map(function (o) {
+        var pe = null;
+        o.pessoasLista.forEach(function (x) { if ((p.uid && x.uid === p.uid) || (!p.uid && x.nome === p.nome)) pe = x; });
+        return pe ? { obra: o.obra, obraId: o.obraId, qtd: o.qtd, principal: pe.principal, halls: pe.halls, paginas: pe.paginas, inspecoes: pe.inspecoes, finais: pe.finais.slice(), tMedio: pe.tMedio, primeiro: pe.primeiro, ultimo: pe.ultimo } : null;
+      }).filter(Boolean);
+      if (!p.obraAtual && p.obras.length) {
+        var ult = p.obras[0];
+        p.obras.forEach(function (x) { if (x.ultimo > (ult.ultimo || 0)) ult = x; });
+        p.obraAtual = ult.obra; p.obraAtualId = ult.obraId;
+      }
+      var tu = resumoTurno(turnos, p.uid, agora);
+      p.horasMs = tu.ms || 0;
+      p.turno = tu;
+      p.texto = textoPessoaObras(p, def, totalPrinc);
+      return p;
+    });
+    return { obras: listaObras, pessoas: listaPessoas, totalPrincipal: totalPrinc, def: def };
+  }
+  function rotUn(n, def, campo) {
+    if (campo === "paginas") return n + (n === 1 ? " pág" : " págs");
+    if (campo === "inspecoes") return n + (n === 1 ? " avaliação" : " avaliações");
+    var un = def.un || (def.tipo === "lider" ? "apto" : "laje");
+    var unPl = def.unPl || (def.tipo === "lider" ? "aptos" : "lajes");
+    return n + " " + (n === 1 ? un : unPl);
+  }
+  function textoGrupoObra(o, def, totalPrinc) {
+    var bits = [o.obra];
+    var campo = def.tipo === "corte" ? "paginas" : (def.tipo === "qualidade" ? "inspecoes" : "principal");
+    var n = o.principal;
+    bits.push(rotUn(n, def, campo) + " hoje");
+    if (o.halls) bits.push(o.halls + (o.halls === 1 ? " hall" : " halls"));
+    if (o.qtd != null) bits.push(n + " de " + o.qtd + " no cadastro");
+    if (o.finais && o.finais.length) bits.push("finais " + o.finais.join("; "));
+    var pes = (o.pessoasLista || []).filter(function (p) { return p.principal || p.halls || p.paginas || p.inspecoes || p.marcado; }).map(function (p) {
+      var x = [p.nome];
+      if (def.tipo === "corte") x.push(rotUn(p.paginas, def, "paginas"));
+      else if (def.tipo === "qualidade") x.push(rotUn(p.inspecoes, def, "inspecoes"));
+      else if (p.principal || p.halls) {
+        x.push(rotUn(p.principal, def, "principal"));
+        if (p.halls) x.push(p.halls + (p.halls === 1 ? " hall" : " halls"));
+      } else if (p.marcado) x.push("sem lançamento hoje");
+      return x.join(" ");
+    });
+    if (pes.length) bits.push(pes.join(", "));
+    return bits.join(" · ");
+  }
+  function textoPessoaObras(p, def, totalPrinc) {
+    var bits = [p.nome + ":"];
+    var corpo = [];
+    if (def.tipo === "corte") {
+      if (p.paginas) corpo.push(rotUn(p.paginas, def, "paginas"));
+    } else if (def.tipo === "qualidade") {
+      if (p.inspecoes) corpo.push(rotUn(p.inspecoes, def, "inspecoes"));
+    } else if (p.principal || p.halls) {
+      corpo.push(rotUn(p.principal, def, "principal"));
+      if (p.halls) corpo.push(p.halls + (p.halls === 1 ? " hall" : " halls"));
+    }
+    if (p.obras && p.obras.length) {
+      corpo.push(p.obras.map(function (o) {
+        var n = def.tipo === "corte" ? o.paginas : (def.tipo === "qualidade" ? o.inspecoes : o.principal);
+        var t = o.obra + " " + rotUn(n, def, def.tipo === "corte" ? "paginas" : (def.tipo === "qualidade" ? "inspecoes" : "principal"));
+        if (o.halls) t += " · " + o.halls + (o.halls === 1 ? " hall" : " halls");
+        if (o.finais && o.finais.length) t += " · finais " + o.finais.join("; ");
+        return t;
+      }).join("; "));
+    } else if (p.obraAtual) {
+      corpo.push("em " + p.obraAtual + " (sem lançamento hoje)");
+    }
+    if (p.tMedio != null) { /* reserved */ }
+    var tObra = p.obras && p.obras.length === 1 ? p.obras[0].tMedio : null;
+    if (tObra != null) {
+      var rot = def.tipo === "corte" ? "por página" : (def.tipo === "qualidade" ? "por inspeção" : (def.tipo === "lider" ? "por apto" : "por laje"));
+      corpo.push(fmtDur(tObra) + " " + rot);
+    }
+    if (totalPrinc > 0 && p.principal > 0 && def.tipo !== "corte" && def.tipo !== "qualidade") {
+      corpo.push(Math.round(p.principal * 100 / totalPrinc) + "% do setor");
+    }
+    if (p.horasMs > 0) corpo.push("turno " + fmtHoras(p.horasMs));
+    return bits[0] + " " + (corpo.length ? corpo.join(" · ") : "sem lançamentos ainda");
+  }
+
   var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, dur: dur, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
-    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor, resumoPessoasCartao: resumoPessoasCartao, textoResumoPessoa: textoResumoPessoa };
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor, resumoPessoasCartao: resumoPessoasCartao, textoResumoPessoa: textoResumoPessoa, resumoPorObra: resumoPorObra, textoGrupoObra: textoGrupoObra, textoPessoaObras: textoPessoaObras };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);

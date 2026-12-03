@@ -192,7 +192,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 
 - Relatório por líder (só diretoria, só leitura): `relatorio-lideres.html` (botão **Relatório** nos Velocímetros e na Correção). Ao vivo de `/producaoLideres/eventos`: cartões por líder (hoje, 1º/último lançamento, intervalo médio e unidades/hora, semana e média diária), gráficos de linha (acumulado por hora e total por dia da semana), tabela filtrável com correções marcadas, resumo por obra, CSV e impressão/PDF. Regra de produtividade: intervalo médio = (último − primeiro) ÷ (n − 1); unidades/hora = 60 ÷ intervalo médio; exige 2+ lançamentos e 10+ min. Regras do banco inalteradas (a leitura de todos os eventos já era só do papel `total`).
 
-## Setores da fábrica (03/12/2026, v20261203-1440)
+## Setores da fábrica (03/12/2026, v20261203-1450)
 - `setor.html` (celular): corte de fio, corte de mangueira, integração, acabamento e qualidade. Papel `setor` em `/usuarios/{uid}`; perfil em `/setores/{uid}` (`nome`, `setores`, `ativo`, `atual`). Eventos em `/producaoSetores/eventos/{AAAA-MM-DD}`.
   - Turno: botões **Iniciar turno** e **Encerrar turno** (só o que faz sentido no momento). Encerrar pede confirmação e mostra o resumo do dia. Lançar sem ter iniciado o turno continua liberado. Turnos em `/producaoSetores/turnos/{AAAA-MM-DD}`. O fechamento ganhou os mesmos botões em `lider.html`, sem mudar o resto.
   - O acompanhamento (painel-setores) é um palco 1920×1080 que escala inteiro — textos, barras, gráficos e o dock — com o tamanho da janela, a tela cheia, o Modo TV e o zoom do navegador.
@@ -200,6 +200,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
   - Tema escuro futurista no acompanhamento (normal, tela cheia e Modo TV): fundo preto/grafite, cartões em vidro escuro, destaques e barras no laranja HGI #E87731, números grandes com algarismos tabulares, gráficos com linhas luminosas. A paleta permanece preto, branco e laranja.
   - Fonte Roboto (pesos 300/400/500/700) em todo o acompanhamento, inclusive números e eixos dos gráficos; arquivos woff2 em `fonts/` para uso offline/TV, com fallback para Google Fonts e system-ui.
   - Cada setor tem caixa própria, com faixa de cabeçalho (número da etapa + nome) e uma variação de tom laranja/branco/cinza, para um setor não se confundir com o outro.
+  - No fechamento, na integração e no acabamento o cartão agrupa a produção do dia por obra (nome e total só como cadastrados ou lançados) e mostra o que cada pessoa fez naquela obra, com finais, tempo médio e o status do turno na coluna da equipe.
   - Na coluna de equipes a barra de produção fica na linha dela (não cobre o status do turno); o status vai num selo compacto ao lado do nome e da produção. Intervalos de menos de 1 minuto (ou de mais de 2 horas) não entram no tempo médio; o lançamento continua contando na produção.
   - Qualidade: botão Ronda (setores em botões grandes, pessoa ou equipe opcional, chips de erro, Sem erros ou Salvar ronda). Aparece no cartão de cada setor e na faixa da qualidade.
   - Acabamento: o Leandro informa o final ou os finais (fica com a obra até trocar); +1 laje/+1 hall grava os finais no evento. O painel mostra no status e no resumo do dia.

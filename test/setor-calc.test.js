@@ -514,4 +514,61 @@ assert.strictEqual(S.dur(T8 + 1000, T8), null);
 assert.strictEqual(S.dur(T8 + 60000, T8), 60000);
 console.log("setor-calc (intervalos curtos fora da média): ok");
 
+
+
+/* resumo por obra: nomes só dos dados; total cadastrado; obra marcada sem lançamento; intervalos curtos fora da média */
+var evObra = {
+  fa1: { uid: "fa", equipe: "Fabielly", unidade: "apartamento", qtd: 1, ts: T8, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  fa2: { uid: "fa", equipe: "Fabielly", unidade: "apartamento", qtd: 1, ts: T8 + 20 * M, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  ab1: { uid: "ab", equipe: "Abimael", unidade: "apartamento", qtd: 1, ts: T8 + 5 * M, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  an1: { uid: "an", equipe: "Abiner", unidade: "apartamento", qtd: 1, ts: T8 + 10 * M, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  an2: { uid: "an", equipe: "Abiner", unidade: "hall", qtd: 1, ts: T8 + 11 * M, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  jh1: { uid: "jh", equipe: "Jhonas", unidade: "apartamento", qtd: 1, ts: T8 + 2 * M, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" },
+  jh2: { uid: "jh", equipe: "Jhonas", unidade: "apartamento", qtd: 1, ts: T8 + 2 * M + 2000, obra: "AORB", obraId: "aorb-bossa-home-i4ojae" }
+};
+var cadObras = {
+  "aorb-bossa-home-i4ojae": { nome: "AORB", qtd: 24 },
+  "ebm-smart-36-torre-c-ovx22o": { nome: "EBM SMART 36 TORRE C", qtd: 24 }
+};
+var pessoasF = [
+  { uid: "ab", nome: "Abimael", atual: { obra: "AORB", obraId: "aorb-bossa-home-i4ojae" } },
+  { uid: "an", nome: "Abiner", atual: { obra: "AORB", obraId: "aorb-bossa-home-i4ojae" } },
+  { uid: "fa", nome: "Fabielly", atual: { obra: "AORB", obraId: "aorb-bossa-home-i4ojae" } },
+  { uid: "jh", nome: "Jhonas", atual: { obra: "AORB", obraId: "aorb-bossa-home-i4ojae" } }
+];
+var rObra = S.resumoPorObra({ evs: evObra, setor: "fechamento", tipo: "lider", pessoas: pessoasF, atuais: pessoasF, cadObras: cadObras, agora: T8 + 40 * M, turnos: {} });
+assert.strictEqual(rObra.obras.length, 1, "só entra obra com lançamento ou marcada; Smart 36 não entra");
+assert.strictEqual(rObra.obras[0].obra, "AORB");
+assert.strictEqual(rObra.obras[0].principal, 6);
+assert.strictEqual(rObra.obras[0].halls, 1);
+assert.strictEqual(rObra.obras[0].qtd, 24);
+assert.ok(rObra.obras[0].texto.indexOf("6 de 24 no cadastro") >= 0, rObra.obras[0].texto);
+assert.ok(rObra.obras[0].texto.indexOf("EBM SMART") < 0, "não inventa Smart 36");
+assert.ok(rObra.obras[0].texto.indexOf("Fabielly") >= 0 && rObra.obras[0].texto.indexOf("Jhonas") >= 0, rObra.obras[0].texto);
+var jh = rObra.pessoas.filter(function (p) { return p.nome === "Jhonas"; })[0];
+assert.strictEqual(jh.principal, 2);
+assert.strictEqual(jh.obras.length, 1);
+assert.strictEqual(jh.obras[0].obra, "AORB");
+assert.strictEqual(jh.obras[0].tMedio, null, "intervalo de 2 s não entra na média");
+assert.ok(jh.texto.indexOf("AORB") >= 0, jh.texto);
+var fa = rObra.pessoas.filter(function (p) { return p.nome === "Fabielly"; })[0];
+assert.strictEqual(fa.obras[0].tMedio, 20 * M);
+assert.ok(fa.texto.indexOf("20 min") >= 0, fa.texto);
+/* Jhonas marcado em outra obra, sem lançamento nela */
+var pessoasJ = pessoasF.map(function (p) { return { uid: p.uid, nome: p.nome, atual: p.atual }; });
+pessoasJ[3] = { uid: "jh", nome: "Jhonas", atual: { obra: "EBM SMART 36 TORRE C", obraId: "ebm-smart-36-torre-c-ovx22o" } };
+/* evObra still has Jhonas launches on AORB — he appears in both obras */
+var rObra2 = S.resumoPorObra({ evs: evObra, setor: "fechamento", tipo: "lider", pessoas: pessoasJ, atuais: pessoasJ, cadObras: cadObras, agora: T8 + 40 * M, turnos: {} });
+var nomesO = rObra2.obras.map(function (o) { return o.obra; }).sort();
+assert.deepStrictEqual(nomesO, ["AORB", "EBM SMART 36 TORRE C"]);
+var sm = rObra2.obras.filter(function (o) { return o.obra.indexOf("SMART") >= 0; })[0];
+assert.strictEqual(sm.principal, 0);
+assert.strictEqual(sm.qtd, 24);
+assert.ok(sm.texto.indexOf("Jhonas") >= 0 && sm.texto.indexOf("sem lançamento hoje") >= 0, sm.texto);
+var jh2 = rObra2.pessoas.filter(function (p) { return p.nome === "Jhonas"; })[0];
+assert.strictEqual(jh2.obraAtual, "EBM SMART 36 TORRE C");
+assert.ok(jh2.obras.some(function (o) { return o.obra === "AORB" && o.principal === 2; }));
+console.log("setor-calc (resumo por obra): ok");
+
+
 console.log("setor-calc: ok");
