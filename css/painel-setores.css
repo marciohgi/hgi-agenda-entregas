@@ -389,3 +389,67 @@ body .ps-linha.ps-eqlinha .ps-rondas{
 }
 body .ps-linha.ps-eqlinha .ps-rondas[hidden]{display:none!important}
 body.ps-cabe .ps-linha.ps-eqlinha .ps-rondas{color:#333}
+
+/* ===== Palco 1920×1080: o acompanhamento escala inteiro com a janela / tela / zoom ===== */
+:root{--ps-escala:1}
+#ps-palco-wrap{position:relative;margin:0 auto}
+#ps-palco{position:relative}
+body.ps-escala .ps .miolo,body.ps-escala.ps .miolo{max-width:none}
+body.ps-escala #ps-palco-wrap{overflow:hidden}
+body.ps-escala #ps-palco{overflow:hidden}
+body.ps-escala #ps-palco{
+  width:1920px;height:1080px;position:absolute;left:0;top:0;
+  transform:scale(var(--ps-escala,1));transform-origin:top left;
+}
+body.ps-escala #ps-palco .ps-tela{width:1920px;height:1080px;box-sizing:border-box;padding:8px 16px 10px}
+body.ps-tv.ps-escala .ps .miolo,body.ps-tv.ps-escala.ps .miolo{padding:0;max-width:none}
+body.ps-tv.ps-escala{overflow:hidden}
+body.ps-escala .ps-det,body.ps-escala #ps-corte-detalhe{max-width:1680px;margin-left:auto;margin-right:auto}
+
+/* no palco, tipografia em px do desenho 1080p (vh seguiria a janela e quebraria a proporção) */
+body.ps-escala.ps-cabe .ps-tela .ps-hero h2{font-size:32px}
+body.ps-escala.ps-cabe .ps-tela .ps-hero p{font-size:15px}
+body.ps-escala.ps-cabe .ps-tvtit h2{font-size:40px}
+body.ps-escala.ps-cabe .ps-tvtit p{font-size:18px}
+body.ps-escala.ps-cabe .ps-tvlive{font-size:16px}
+body.ps-escala.ps-cabe .ps-relogio{font-size:44px}
+body.ps-escala.ps-cabe .ps-tvtopo img{height:44px}
+body.ps-escala.ps-cabe .ps-qrot{font-size:15px;padding:0 12px}
+body.ps-escala.ps-cabe .ps-qi b{font-size:18px}
+body.ps-escala.ps-cabe .ps-qi span,body.ps-escala.ps-cabe .ps-qi small{font-size:12px}
+body.ps-escala.ps-cabe .ps-qfaixa{margin:8px 0 0;gap:8px}
+body.ps-escala.ps-cabe .ps-linhas{gap:10px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-card h4{font-size:22px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-card-txt p{font-size:13px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-bola{width:44px;height:44px;font-size:20px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-seg{height:10px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-pct-n{font-size:54px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha > .ps-pct{font-size:54px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-pct small{font-size:13px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-card-txt p.ps-resumo,
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-real.ps-resumo{
+  -webkit-line-clamp:2;font-size:12px!important
+}
+body.ps-escala.ps-cabe .ps-legenda button{font-size:12px}
+body.ps-escala .ps-g-rot{font-size:11px}
+body.ps-escala.ps-cabe .ps-tvtopo{padding:0 0 8px;margin-bottom:8px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha > .ps-card{padding:6px 12px}
+
+/* dock e indicador acompanham o palco (position:fixed fica relativo ao palco com transform) */
+body.ps-escala .ps-dock{right:18px;bottom:16px}
+body.ps-escala .ps-dock button{font-size:16px;padding:10px 18px;min-height:44px}
+body.ps-tv.ps-escala.ps-ativo .ps-dock button{font-size:18px;padding:12px 22px}
+body.ps-escala .ps-wake,
+body.ps-tv.ps-escala .ps-wake,
+body.ps-escala:not(.ps-tv):fullscreen .ps-wake,
+body.ps-escala:not(.ps-tv):-webkit-full-screen .ps-wake{font-size:12px;left:16px;bottom:14px}
+
+/* resumo separado por pessoa/líder na caixa do setor */
+.ps-por-pessoa{flex:0 0 100%;display:flex;flex-direction:column;gap:1px;min-width:0;margin-top:3px}
+.ps-por-pessoa[hidden]{display:none!important}
+.ps-por-pessoa p{
+  margin:0;font-size:11px;font-weight:700;line-height:1.25;color:#222;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+body.ps-escala.ps-cabe .ps-por-pessoa p{font-size:11px}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-rondas{font-size:11px!important;-webkit-line-clamp:1}

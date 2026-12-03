@@ -588,11 +588,115 @@
     return p.join(" · ");
   }
 
+
+  /* Resumo do dia por pessoa/líder, para a caixa do setor no painel. */
+  function resumoPessoasCartao(opts) {
+    opts = opts || {};
+    var setor = opts.setor, tipo = opts.tipo || (setorDef(setor) || {}).tipo;
+    var evs = opts.evs || {}, turnos = opts.turnos || {}, rondas = opts.rondas || {};
+    var listaP = opts.pessoas || [], agora = opts.agora || 0;
+    var def = setorDef(setor) || { id: setor, un: "", unPl: "", tipo: tipo };
+    var arr = lista(evs);
+    if (tipo !== "lider" && setor) arr = arr.filter(function (e) { return e.setor === setor; });
+    arr = comInicio(arr);
+    var por = {}, ordem = [];
+    function slot(uid, nome) {
+      var k = uid || ("n:" + String(nome || ""));
+      if (!por[k]) {
+        por[k] = { uid: uid || "", nome: nome || "?", paginas: 0, planilhasFim: 0, principal: 0, halls: 0, inspecoes: 0, erros: 0, primeiro: 0, ultimo: 0, tMedio: null, _d: [], horasMs: 0, rondasN: 0, rondasErros: 0 };
+        ordem.push(k);
+      }
+      if (nome && (por[k].nome === "?" || !por[k].nome)) por[k].nome = nome;
+      return por[k];
+    }
+    listaP.forEach(function (p) { if (p && (p.uid || p.nome)) slot(p.uid, p.nome); });
+    arr.forEach(function (e) {
+      if (!(+e.ts > 0)) return;
+      var p = slot(e.uid, e.nome || e.equipe);
+      if (ehItem(e) || e.tipo === "inicio") {
+        if (!p.primeiro || e.ts < p.primeiro) p.primeiro = e.ts;
+        if (e.ts > p.ultimo) p.ultimo = e.ts;
+      }
+      if (tipo === "corte") {
+        if (e.tipo === "pagina" || e.tipo === "fim") {
+          p.paginas++;
+          var d = dur(e.ts, e.inicio); if (d != null) p._d.push(d);
+        }
+        if (e.tipo === "fim") p.planilhasFim++;
+      } else if (tipo === "qualidade") {
+        if (e.tipo === "inspecao" && Number(e.qtd) > 0) {
+          p.inspecoes++;
+          p.erros += Math.max(0, Math.round(Number(e.erros) || 0));
+          var d2 = dur(e.ts, e.inicio); if (d2 != null) p._d.push(d2);
+        }
+      } else if (ehItem(e) && Number(e.qtd) > 0) {
+        if (e.unidade === "hall") p.halls += Math.round(Number(e.qtd) || 0);
+        else p.principal += Math.round(Number(e.qtd) || 0);
+        var d3 = dur(e.ts, e.inicio); if (d3 != null) p._d.push(d3);
+      }
+    });
+    lista(rondas).forEach(function (r) {
+      var n = Math.max(0, Math.round(Number(r.erros) || 0));
+      if (!n) Object.keys(r.tiposErro || {}).forEach(function (k) { n += Math.max(0, Math.round(Number(r.tiposErro[k]) || 0)); });
+      if (tipo === "qualidade" && r.uid && SETORES_RONDA.indexOf(r.setorAlvo) >= 0) {
+        var p = por[r.uid] || slot(r.uid, r.nome);
+        p.rondasN++; p.rondasErros += n;
+      } else if (tipo !== "qualidade" && r.setorAlvo === setor && r.pessoaUid && por[r.pessoaUid]) {
+        por[r.pessoaUid].rondasN++; por[r.pessoaUid].rondasErros += n;
+      }
+    });
+    var out = [];
+    (ordem.length ? ordem : Object.keys(por)).forEach(function (k) {
+      var p = por[k];
+      p.tMedio = media(p._d); delete p._d;
+      var tu = resumoTurno(turnos, p.uid, agora);
+      p.horasMs = tu.ms || 0;
+      p.texto = textoResumoPessoa(p, def);
+      out.push(p);
+    });
+    return out;
+  }
+  function textoResumoPessoa(p, def) {
+    def = def || { un: "laje", unPl: "lajes", tipo: "" };
+    var bits = [];
+    if (def.tipo === "corte") {
+      if (p.paginas || p.planilhasFim) {
+        bits.push((p.planilhasFim || 0) + ((p.planilhasFim === 1) ? " planilha" : " planilhas"));
+        bits.push((p.paginas || 0) + ((p.paginas === 1) ? " pág" : " págs"));
+      }
+    } else if (def.tipo === "qualidade") {
+      if (p.inspecoes) {
+        bits.push(p.inspecoes + ((p.inspecoes === 1) ? " avaliação" : " avaliações"));
+        bits.push((p.erros || 0) + ((p.erros === 1) ? " erro" : " erros"));
+      }
+      if (p.rondasN) bits.push(p.rondasN + ((p.rondasN === 1) ? " ronda" : " rondas") + (p.rondasErros ? " · " + p.rondasErros + (p.rondasErros === 1 ? " erro" : " erros") : " · sem erros"));
+    } else {
+      if (p.principal || p.halls) {
+        var un = def.un || (def.tipo === "lider" ? "apto" : "laje");
+        var unPl = def.unPl || (def.tipo === "lider" ? "aptos" : "lajes");
+        bits.push((p.principal || 0) + " " + ((p.principal === 1) ? un : unPl));
+        bits.push((p.halls || 0) + ((p.halls === 1) ? " hall" : " halls"));
+      }
+    }
+    if (def.tipo !== "qualidade" && p.rondasN) {
+      bits.push(p.rondasN + ((p.rondasN === 1) ? " ronda" : " rondas") + (p.rondasErros ? " · " + p.rondasErros + (p.rondasErros === 1 ? " erro" : " erros") : ""));
+    }
+    if (p.tMedio != null) {
+      var rot = def.tipo === "corte" ? "por página" : (def.tipo === "qualidade" ? "por inspeção" : (def.tipo === "lider" ? "por apto" : "por laje"));
+      bits.push(fmtDur(p.tMedio) + " " + rot);
+    }
+    if (p.horasMs > 0) bits.push("turno " + fmtHoras(p.horasMs));
+    if (p.primeiro && p.ultimo) bits.push(horaSP(p.primeiro) + "–" + horaSP(p.ultimo));
+    else if (p.ultimo) bits.push("últ. " + horaSP(p.ultimo));
+    var corpo = bits.length ? bits.join(" · ") : "sem lançamentos ainda";
+    return (p.nome || "?") + ": " + corpo;
+  }
+
   var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
-    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor };
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor, resumoPessoasCartao: resumoPessoasCartao, textoResumoPessoa: textoResumoPessoa };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);

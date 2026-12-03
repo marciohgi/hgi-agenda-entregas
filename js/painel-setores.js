@@ -80,6 +80,7 @@
 
   function montar() {
     app.innerHTML =
+      '<div class="ps-palco-wrap" id="ps-palco-wrap"><div class="ps-palco" id="ps-palco">' +
       '<div class="ps-tela" id="ps-tela">' +
       '<header class="ps-tvtopo"><img src="img/hgi-wordmark-light.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p><p class="ps-wake" id="ps-wake" hidden>Tela sempre acesa</p></div></header>' +
       '<section class="ps-hero"><h2>Acompanhamento da produção</h2><p id="ps-sub"></p></section>' +
@@ -87,7 +88,7 @@
       '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
       '<div id="ps-linhas" class="ps-linhas"></div>' +
       '<div id="ps-qfaixa" class="ps-qfaixa"></div>' +
-      '</div>' +
+      '</div></div></div>' +
       '<section class="ps-sec ps-det"><h3>Qualidade <small>peso, retrabalho e erros do dia</small></h3><div id="ps-qual"></div></section>' +
       '<section class="ps-sec ps-det"><h3>Por pessoa <small>o que está fazendo agora, produção e tempo médio</small></h3><div id="ps-pessoas"></div></section>' +
       '<section class="ps-sec ps-det"><h3>Lançamentos do dia <small id="ps-lan-n"></small></h3><div class="ps-filtros"><label>Setor<select id="ps-f-setor"><option value="">Todos (menos fechamento)</option></select></label></div><div id="ps-lan"></div>' +
@@ -99,7 +100,8 @@
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
       '<b>Pausas:</b> intervalos acima de 2 h não entram na média de tempo (almoço, parada); a peça conta na produção normalmente.<br>' +
       '<b>Qualidade:</b> retrabalho % = avaliações marcadas com retrabalho ÷ avaliações. Peso médio só das avaliações com peso informado.<br>' +
-      '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia (produção, clientes ou obras, tempo médio, horas de turno quando houver, primeiro e último lançamento).<br>' +
+      '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia e, logo abaixo, o resumo separado por pessoa ou líder (produção, tempo médio, horas de turno, primeiro e último lançamento). Na qualidade, as rondas e os erros da pessoa também entram nesse resumo quando houver.<br>' +
+      '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
@@ -152,21 +154,52 @@
     });
     var det = document.createElement("section");
     det.id = "ps-corte-detalhe"; det.className = "ps-sec ps-detalhe-corte"; det.hidden = true;
-    var tela = document.getElementById("ps-tela");
-    tela.parentNode.insertBefore(det, tela.nextSibling);
-    ajustarAltura();
+    var wrap = document.getElementById("ps-palco-wrap") || document.getElementById("ps-tela");
+    wrap.parentNode.insertBefore(det, wrap.nextSibling);
+    ajustarEscala();
   }
 
-  /* ---------- tela única (1920×1080 sem rolagem), tela cheia e modo TV ---------- */
-  function ajustarAltura() {
-    var t = document.getElementById("ps-tela"); if (!t) return;
+  /* ---------- palco 1920×1080: o acompanhamento inteiro (textos, barras, gráficos, dock) escala com a janela ---------- */
+  var PALCO_W = 1920, PALCO_H = 1080;
+  function ajustarEscala() {
+    var wrap = document.getElementById("ps-palco-wrap");
+    var palco = document.getElementById("ps-palco");
+    var t = document.getElementById("ps-tela");
+    if (!wrap || !palco || !t) return;
     var cabe = window.innerWidth >= 1000 && window.innerHeight >= 620;
     document.body.classList.toggle("ps-cabe", cabe);
-    if (!cabe) { t.style.height = ""; return; }
-    var topo = t.getBoundingClientRect().top + window.scrollY;
-    t.style.height = Math.max(520, window.innerHeight - topo - (document.body.classList.contains("ps-tv") ? 14 : 6)) + "px";
+    document.body.classList.toggle("ps-escala", cabe);
+    if (!cabe) {
+      document.documentElement.style.setProperty("--ps-escala", "1");
+      wrap.style.width = ""; wrap.style.height = ""; wrap.style.marginTop = "";
+      t.style.height = "";
+      window.__psEscala = 1;
+      return;
+    }
+    var tv = document.body.classList.contains("ps-tv");
+    wrap.style.marginTop = "0px";
+    wrap.style.width = "100%";
+    wrap.style.height = "0px";
+    var top = wrap.getBoundingClientRect().top;
+    var pai = wrap.parentElement;
+    var avW = tv ? window.innerWidth : Math.max(320, (pai && pai.clientWidth) || window.innerWidth);
+    var avH = Math.max(240, window.innerHeight - Math.max(0, top));
+    var s = Math.min(avW / PALCO_W, avH / PALCO_H);
+    if (!(s > 0.05)) s = 1;
+    s = Math.floor(s * 10000) / 10000;
+    document.documentElement.style.setProperty("--ps-escala", String(s));
+    wrap.style.width = (PALCO_W * s) + "px";
+    wrap.style.height = (PALCO_H * s) + "px";
+    var sobra = avH - PALCO_H * s;
+    wrap.style.marginTop = (sobra > 1 ? Math.floor(sobra / 2) : 0) + "px";
+    t.style.height = PALCO_H + "px";
+    window.__psEscala = s;
+    Array.prototype.forEach.call(document.querySelectorAll("#ps-palco canvas"), function (c) {
+      if (c.__hgiFit) try { c.__hgiFit(); } catch (e) {}
+    });
   }
-  window.addEventListener("resize", ajustarAltura);
+  window.addEventListener("resize", ajustarEscala);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", ajustarEscala);
   function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
   function telaCheia() {
     var el = document.documentElement;
@@ -184,8 +217,8 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-acao=fs]"), function (b) { b.textContent = fsEl() ? "Sair da tela cheia" : "⛶ Tela cheia"; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-acao=tv]"), function (b) { b.textContent = document.body.classList.contains("ps-tv") ? "Sair do Modo TV" : "Modo TV"; });
   }
-  document.addEventListener("fullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); atualizarWakeLock(); });
-  document.addEventListener("webkitfullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); atualizarWakeLock(); });
+  document.addEventListener("fullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarEscala, 60); atualizarWakeLock(); });
+  document.addEventListener("webkitfullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarEscala, 60); atualizarWakeLock(); });
   /* botões (barra e dock flutuante) funcionam sempre, quantas vezes for preciso, sem recarregar nem mudar a URL */
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-acao]");
@@ -202,7 +235,7 @@
     var d = document.createElement("div");
     d.id = "ps-dock"; d.className = "ps-dock"; d.setAttribute("role", "toolbar"); d.setAttribute("aria-label", "Modo de exibição");
     d.innerHTML = '<button type="button" data-acao="fs">⛶ Tela cheia</button><button type="button" data-acao="tv">Modo TV</button>';
-    document.body.appendChild(d);
+    (document.getElementById("ps-palco") || document.body).appendChild(d);
     if (!document.getElementById("ps-nosleep")) {
       var v = document.createElement("video");
       v.id = "ps-nosleep"; v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", "");
@@ -240,7 +273,7 @@
       st.fsPorTV = false;
       pintar();
     }
-    setTimeout(ajustarAltura, 60);
+    setTimeout(ajustarEscala, 60);
     atualizarWakeLock();
   }
 
@@ -406,6 +439,24 @@
       ronEl.textContent = txtR;
       ronEl.hidden = !txtR;
     }
+    var porBox = a.querySelector(".ps-por-pessoa");
+    if (!porBox) {
+      porBox = document.createElement("div");
+      porBox.className = "ps-por-pessoa";
+      var hook = ronEl || resEl;
+      if (hook && hook.parentNode) hook.parentNode.insertBefore(porBox, hook.nextSibling);
+    }
+    var pesRes = S.resumoPessoasCartao({
+      evs: l.tipo === "lider" ? st.lid : st.evs,
+      turnos: st.turnos,
+      rondas: st.rondas,
+      setor: l.id,
+      tipo: l.tipo === "lider" ? "lider" : l.tipo,
+      pessoas: ev.equipes.map(function (e) { return { uid: e.uid, nome: e.nome }; }),
+      agora: agora
+    });
+    porBox.innerHTML = pesRes.map(function (p) { return "<p>" + esc(p.texto) + "</p>"; }).join("");
+    porBox.hidden = !pesRes.length;
     /* equipes */
     var porUid = {}; (cad[l.id] || []).forEach(function (p) { porUid[p.uid] = p; });
     var box = a.querySelector(".ps-eqs");

@@ -428,4 +428,68 @@ var emp = {
 assert.strictEqual(S.resumoRondas(emp).maisErros.setor, "integracao");
 console.log("setor-calc (rondas da qualidade): ok");
 
+
+/* resumo por pessoa/líder na caixa do setor */
+var pesC = S.resumoPessoasCartao({ evs: evC, turnos: turnC, setor: "corte-fio", tipo: "corte", pessoas: [{ uid: "r", nome: "Robson" }, { uid: "j", nome: "João Paulo" }], agora: T8 + 40 * M });
+assert.strictEqual(pesC.length, 2);
+assert.strictEqual(pesC[0].nome, "Robson");
+assert.strictEqual(pesC[0].paginas, 2);
+assert.strictEqual(pesC[0].planilhasFim, 1);
+assert.strictEqual(pesC[0].primeiro, T8);
+assert.strictEqual(pesC[0].ultimo, T8 + 40 * M);
+assert.ok(pesC[0].horasMs > 0);
+assert.ok(pesC[0].texto.indexOf("Robson:") === 0, pesC[0].texto);
+assert.ok(pesC[0].texto.indexOf("2 págs") >= 0, pesC[0].texto);
+assert.ok(pesC[0].texto.indexOf("turno") >= 0, pesC[0].texto);
+assert.ok(pesC[0].texto.indexOf("08:00–08:40") >= 0, pesC[0].texto);
+assert.strictEqual(pesC[1].paginas, 1);
+assert.ok(pesC[1].texto.indexOf("João Paulo:") === 0);
+
+var pesF = S.resumoPessoasCartao({
+  evs: {
+    a: { uid: "f", nome: "Fabielly", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 20 * M, inicio: T8, obra: "AORB" },
+    b: { uid: "f", nome: "Fabielly", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 40 * M, inicio: T8 + 20 * M, obra: "AORB" },
+    c: { uid: "j", nome: "Jhonas", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 30 * M, inicio: T8 + 10 * M, obra: "AORB" }
+  },
+  turnos: { t: { uid: "f", nome: "Fabielly", setor: "fechamento", tipo: "inicio", ts: T8 } },
+  setor: "fechamento", tipo: "lider",
+  pessoas: [{ uid: "f", nome: "Fabielly" }, { uid: "j", nome: "Jhonas" }, { uid: "a", nome: "Abner" }, { uid: "b", nome: "Abimael" }],
+  agora: T8 + 40 * M
+});
+assert.strictEqual(pesF.length, 4);
+assert.strictEqual(pesF[0].principal, 2);
+assert.strictEqual(pesF[1].principal, 1);
+assert.strictEqual(pesF[2].texto, "Abner: sem lançamentos ainda");
+assert.strictEqual(pesF[3].texto, "Abimael: sem lançamentos ainda");
+assert.ok(pesF[0].texto.indexOf("2 aptos") >= 0, pesF[0].texto);
+assert.ok(pesF[0].texto.indexOf("turno") >= 0, pesF[0].texto);
+
+var pesQ = S.resumoPessoasCartao({
+  evs: evQ,
+  rondas: evR,
+  setor: "qualidade", tipo: "qualidade",
+  pessoas: [{ uid: "g", nome: "Giselle" }],
+  agora: T8 + 5 * M, turnos: {}
+});
+assert.strictEqual(pesQ[0].inspecoes, 2);
+assert.strictEqual(pesQ[0].erros, 2);
+assert.strictEqual(pesQ[0].rondasN, 4);
+assert.strictEqual(pesQ[0].rondasErros, 4);
+assert.ok(pesQ[0].texto.indexOf("2 avaliações") >= 0, pesQ[0].texto);
+assert.ok(pesQ[0].texto.indexOf("4 rondas") >= 0, pesQ[0].texto);
+
+var pesAlvo = S.resumoPessoasCartao({
+  evs: evC, rondas: evR, setor: "corte-fio", tipo: "corte",
+  pessoas: [{ uid: "r", nome: "Robson" }, { uid: "j", nome: "João Paulo" }],
+  agora: T8 + 40 * M, turnos: {}
+});
+/* evR não marca pessoaUid no corte-fio — sem ronda na linha da pessoa */
+assert.strictEqual(pesAlvo[0].rondasN, 0);
+var evR2 = { z: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "erros", setorAlvo: "corte-fio", pessoaUid: "r", pessoaNome: "Robson", erros: 2, tiposErro: { conexao: 2 }, ts: T8 + M } };
+var pesAlvo2 = S.resumoPessoasCartao({ evs: evC, rondas: evR2, setor: "corte-fio", tipo: "corte", pessoas: [{ uid: "r", nome: "Robson" }], agora: T8 + 40 * M, turnos: {} });
+assert.strictEqual(pesAlvo2[0].rondasN, 1);
+assert.strictEqual(pesAlvo2[0].rondasErros, 2);
+assert.ok(pesAlvo2[0].texto.indexOf("1 ronda") >= 0, pesAlvo2[0].texto);
+console.log("setor-calc (resumo por pessoa): ok");
+
 console.log("setor-calc: ok");
