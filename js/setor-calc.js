@@ -6,9 +6,11 @@
      integração/acabamento: { ..., tipo: "unidade", unidade: "laje"|"hall", qtd: 1, inicio? }
      qualidade:  { ..., tipo: "inspecao", unidade: "laje"|"hall", qtd: 1, inicio?, peso?, retrabalho, erros, tiposErro: { chave: n }, obs? }
    Tempo de cada item = ts − inicio (ou, sem inicio, o intervalo desde o lançamento anterior da mesma pessoa no mesmo dia).
-   Intervalos acima de PAUSA_MAX (2 h) não entram na média (almoço/pausa); o item conta na produção normalmente. */
+   Intervalos acima de PAUSA_MAX (2 h) ou abaixo de DUR_MIN (1 min) não entram na média
+     (almoço/pausa, ou toques em sequência/correção); o item conta na produção normalmente. */
 (function (raiz) {
   var PAUSA_MAX = 2 * 3600000;
+  var DUR_MIN = 60000;
   var SEGMENTOS = 12;
   var SETORES = [
     { id: "corte-fio", nome: "Corte de fio", tipo: "corte", un: "pág", unPl: "págs", metaRot: "páginas/dia" },
@@ -54,7 +56,7 @@
   function dur(ts, ini) {
     if (!(ini > 0)) return null;
     var d = ts - ini;
-    return d > 0 && d <= PAUSA_MAX ? d : null;
+    return d >= DUR_MIN && d <= PAUSA_MAX ? d : null;
   }
   /* Item de produção conta? (corte: pagina/fim; demais: qtd 1) */
   function ehItem(e) {
@@ -692,8 +694,8 @@
     return (p.nome || "?") + ": " + corpo;
   }
 
-  var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
-    setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
+  var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
+    setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, dur: dur, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
     corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor, resumoPessoasCartao: resumoPessoasCartao, textoResumoPessoa: textoResumoPessoa };

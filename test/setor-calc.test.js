@@ -492,4 +492,26 @@ assert.strictEqual(pesAlvo2[0].rondasErros, 2);
 assert.ok(pesAlvo2[0].texto.indexOf("1 ronda") >= 0, pesAlvo2[0].texto);
 console.log("setor-calc (resumo por pessoa): ok");
 
+
+/* intervalos muito curtos (correção / toques em sequência) não entram na média */
+var evCurto = {
+  a: { uid: "f", nome: "Fabielly", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 1000, inicio: T8, obra: "AORB" },
+  b: { uid: "f", nome: "Fabielly", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 2000, inicio: T8 + 1000, obra: "AORB" },
+  c: { uid: "j", nome: "Jhonas", setor: "fechamento", tipo: "unidade", unidade: "apartamento", qtd: 1, ts: T8 + 20 * M, inicio: T8, obra: "AORB" }
+};
+var rCurto = S.resumoUnidades(evCurto, null, "apartamento");
+assert.strictEqual(rCurto.principal, 3, "os itens curtos continuam contando na produção");
+assert.strictEqual(rCurto.tPrincipal, 20 * M, "só o intervalo de 20 min entra na média");
+assert.strictEqual(rCurto.pessoas.f.tItem, null, "Fabielly só tem intervalos < 1 min: sem média");
+assert.strictEqual(rCurto.pessoas.j.tItem, 20 * M);
+var pesCurto = S.resumoPessoasCartao({ evs: evCurto, setor: "fechamento", tipo: "lider", pessoas: [{ uid: "f", nome: "Fabielly" }, { uid: "j", nome: "Jhonas" }], agora: T8 + 20 * M, turnos: {} });
+assert.strictEqual(pesCurto[0].tMedio, null);
+assert.ok(pesCurto[0].texto.indexOf(" s ") < 0 && pesCurto[0].texto.indexOf("s por") < 0, pesCurto[0].texto);
+assert.ok(pesCurto[0].texto.indexOf("2 aptos") >= 0, pesCurto[0].texto);
+assert.strictEqual(pesCurto[1].tMedio, 20 * M);
+assert.ok(pesCurto[1].texto.indexOf("20 min") >= 0, pesCurto[1].texto);
+assert.strictEqual(S.dur(T8 + 1000, T8), null);
+assert.strictEqual(S.dur(T8 + 60000, T8), 60000);
+console.log("setor-calc (intervalos curtos fora da média): ok");
+
 console.log("setor-calc: ok");

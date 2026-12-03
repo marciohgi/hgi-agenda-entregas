@@ -82,7 +82,7 @@
     app.innerHTML =
       '<div class="ps-palco-wrap" id="ps-palco-wrap"><div class="ps-palco" id="ps-palco">' +
       '<div class="ps-tela" id="ps-tela">' +
-      '<header class="ps-tvtopo"><img src="img/hgi-wordmark-light.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p><p class="ps-wake" id="ps-wake" hidden>Tela sempre acesa</p></div></header>' +
+      '<header class="ps-tvtopo"><img src="img/hgi-wordmark-on-dark.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p><p class="ps-wake" id="ps-wake" hidden>Tela sempre acesa</p></div></header>' +
       '<section class="ps-hero"><h2>Acompanhamento da produção</h2><p id="ps-sub"></p></section>' +
       '<div class="ps-barra"><label>Dia<input type="date" id="ps-dia"></label><p class="ps-live" id="ps-live"></p>' +
       '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
@@ -98,7 +98,7 @@
       '<b>Gráfico de cada setor:</b> linha acumulada por pessoa ao longo do dia (corte: páginas; integração e acabamento: lajes; fechamento: apartamentos; qualidade: avaliações). Passe o mouse ou toque nos pontos para ver hora e obra; toque no nome na legenda para esconder ou mostrar a linha; toque no cartão do setor para abrir o detalhe do dia.<br>' +
       '<b>Corte:</b> cada “Fim de página” ou “Fim da planilha” = 1 página. Tempo por página = do fim da página anterior (ou do começo da planilha) até o toque. Tempo por planilha = do “Começar planilha” ao “Fim da planilha”.<br>' +
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
-      '<b>Pausas:</b> intervalos acima de 2 h não entram na média de tempo (almoço, parada); a peça conta na produção normalmente.<br>' +
+      '<b>Pausas e intervalos curtos:</b> intervalos acima de 2 h (almoço, parada) ou abaixo de 1 min (toques em sequência ou correção) não entram na média de tempo; a peça conta na produção normalmente. Sem intervalo confiável, o tempo médio não é exibido.<br>' +
       '<b>Qualidade:</b> retrabalho % = avaliações marcadas com retrabalho ÷ avaliações. Peso médio só das avaliações com peso informado.<br>' +
       '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia e, logo abaixo, o resumo separado por pessoa ou líder (produção, tempo médio, horas de turno, primeiro e último lançamento). Na qualidade, as rondas e os erros da pessoa também entram nesse resumo quando houver.<br>' +
       '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
@@ -414,13 +414,26 @@
     pintarDetalheCorte();
   }
   /* Evolução por pessoa de qualquer setor: corte lê planilhas; os demais, lajes/halls/inspeções. */
+  /* No tema escuro, preto/cinza-escuro da paleta original some no fundo; troca por branco, cinza-claro e laranja. */
+  function corPainel(c) {
+    var k = String(c || "").toLowerCase();
+    var mapa = { "#111111": "#F3F3F3", "#111": "#F3F3F3", "#000000": "#F3F3F3", "#000": "#F3F3F3",
+      "#5c5c5c": "#C8C8C8", "#8a8a8a": "#C0C0C0", "#b34700": "#FF9A4A" };
+    return mapa[k] || c || "#E87731";
+  }
   function evolucao(l, cad, agora) {
     var fim = ehHoje() ? agora : (l.ultimoTs || S.tsHoraSP(st.dia, 18));
     var ev = l.tipo === "corte" ? S.equipesCorte(st.evs, l.id, cad[l.id] || [], fim)
       : S.equipesUnidades(l.tipo === "lider" ? st.lid : st.evs, l.id, l.tipo, cad[l.id] || [], fim);
     ev.equipes = ev.equipes.filter(function (e) { return !ehTeste(e.nome); });
+    ev.equipes.forEach(function (e) { e.cor = corPainel(e.cor); });
     ev.un = l.un; ev.unPl = l.unPl;
     return ev;
+  }
+  function seloTurno(tu) {
+    if (!tu || tu.estado === "nao-iniciou") return "não iniciou";
+    if (tu.estado === "em-turno") return "em turno " + S.horaSP(tu.desde);
+    return "encerrado " + S.horaSP(tu.encerradoEm);
   }
   function pintarSetor(a, l, cad, agora) {
     var ev = evolucao(l, cad, agora);
@@ -478,11 +491,15 @@
         if (prU != null) linha += " · " + String(prU).replace(".", ",") + " " + l.un + "/h";
       }
       var tu = S.resumoTurno(st.turnos, e.uid, agora);
-      return '<div class="ps-eq" style="--eq:' + e.cor + '"><b>' + esc(e.nome) + '</b>' +
-        '<span class="ps-eq-pl">' + agoraTxt + '</span>' +
-        '<span class="ps-eq-turno ' + tu.estado + '">' + esc(S.textoTurno(tu)) + (tu.ms > 0 ? " · " + S.fmtHoras(tu.ms) : "") + "</span>" +
+      return '<div class="ps-eq" style="--eq:' + e.cor + '">' +
+        '<div class="ps-eq-topo">' +
+          '<b>' + esc(e.nome) + '</b>' +
+          '<span class="ps-eq-n">' + linha + '</span>' +
+          '<span class="ps-eq-turno ' + tu.estado + '">' + esc(seloTurno(tu)) + '</span>' +
+        '</div>' +
         '<div class="ps-mini' + (barra ? "" : " ps-mini-vazia") + '" aria-hidden="true"><i style="width:' + barra + '%"></i></div>' +
-        '<span class="ps-eq-n">' + linha + "</span></div>";
+        (agoraTxt ? '<span class="ps-eq-pl">' + agoraTxt + '</span>' : '') +
+        '</div>';
     }).join("") || '<p class="ps-eq-vazio">sem responsável cadastrado</p>';
     a.classList.toggle("ps-eqs-" + 1, ev.equipes.length <= 1);
     a.style.setProperty("--n", Math.max(1, ev.equipes.length));

@@ -453,3 +453,383 @@ body.ps-escala:not(.ps-tv):-webkit-full-screen .ps-wake{font-size:12px;left:16px
 }
 body.ps-escala.ps-cabe .ps-por-pessoa p{font-size:11px}
 body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-rondas{font-size:11px!important;-webkit-line-clamp:1}
+
+/* ===== v1410: equipe — barra na linha dela, sem cobrir texto; bloco compacto que cabe no palco ===== */
+body .ps-linha.ps-eqlinha > .ps-eqs{
+  display:flex;flex-direction:column;justify-content:center;
+  gap:5px;min-width:0;min-height:0;overflow:visible
+}
+body .ps-linha.ps-eqlinha .ps-eq{
+  display:flex!important;flex-direction:column;flex:1 1 0;
+  gap:2px!important;padding:3px 8px!important;
+  min-height:0;overflow:visible!important;
+  position:relative;align-items:stretch;
+  grid-template-columns:none;grid-template-rows:none
+}
+body .ps-linha.ps-eqlinha .ps-eq-topo{
+  display:flex;align-items:baseline;gap:6px;min-width:0
+}
+body .ps-linha.ps-eqlinha .ps-eq b{
+  flex:0 1 auto;max-width:38%;grid-column:auto;grid-row:auto;
+  font-size:13px!important;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+body .ps-linha.ps-eqlinha .ps-eq-n{
+  flex:1 1 auto;min-width:0;grid-column:auto;grid-row:auto;
+  font-size:11px!important;font-weight:600;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left
+}
+body .ps-linha.ps-eqlinha .ps-eq-turno{
+  flex:0 0 auto;grid-column:auto!important;grid-row:auto;
+  font-size:10px!important;font-weight:700;line-height:1.2;
+  padding:1px 7px;border-radius:999px;background:#ececec;color:#555;
+  max-width:36%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+body .ps-linha.ps-eqlinha .ps-eq-turno.em-turno{background:#F5B27F;color:#111}
+body .ps-linha.ps-eqlinha .ps-eq-turno.encerrado{background:#e8e8e8;color:#222}
+body .ps-linha.ps-eqlinha .ps-eq-turno.nao-iniciou{background:#f3f3f3;color:#666}
+body .ps-linha.ps-eqlinha .ps-eq .ps-mini{
+  display:block;grid-column:auto!important;grid-row:auto!important;
+  flex:0 0 5px;width:100%;height:5px!important;margin:1px 0 0!important;
+  border-radius:999px;background:#e5e5e5;overflow:hidden;position:relative;z-index:0
+}
+body .ps-linha.ps-eqlinha .ps-eq-pl{
+  grid-column:auto!important;grid-row:auto;text-align:left;
+  font-size:10px!important;line-height:1.2;color:#555;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+/* a linha do setor cresce com o número de pessoas, para ninguém ser cortado */
+body.ps-cabe .ps-linha.ps-eqlinha,
+body.ps-cabe .ps-linha.ps-corte,
+body.ps-cabe .ps-linha:not(.ps-corte),
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha{
+  flex: 1 1 0 !important;
+  min-height: max(124px, calc(var(--n, 1) * 36px + 20px)) !important;
+}
+/* cartão: resumo do dia visível, sem cobrir as linhas por pessoa */
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha > .ps-card,
+body.ps-cabe .ps-linha.ps-eqlinha > .ps-card{
+  overflow:hidden;align-content:flex-start
+}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-card-txt p.ps-resumo,
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha .ps-real.ps-resumo{
+  -webkit-line-clamp:2;font-size:12px!important
+}
+body.ps-escala.ps-cabe .ps-por-pessoa,
+body .ps-linha.ps-eqlinha .ps-por-pessoa{
+  overflow:visible;gap:1px;margin-top:2px
+}
+body.ps-escala.ps-cabe .ps-por-pessoa p,
+body .ps-linha.ps-eqlinha .ps-por-pessoa p{
+  font-size:10.5px;line-height:1.2;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis
+}
+body.ps-escala.ps-cabe .ps-linha.ps-eqlinha > .ps-card{padding:4px 10px}
+@container (min-height:1px){
+  .ps-eqs{gap:5px!important;overflow:visible!important}
+  .ps-eq{padding:3px 8px!important;overflow:visible!important;gap:2px!important;position:relative}
+  .ps-eq b{font-size:13px!important;line-height:1.2}
+  .ps-eq-pl,.ps-eq-n{font-size:11px!important;line-height:1.2}
+  .ps-eq .ps-mini{grid-row:auto!important;grid-column:auto!important;margin:1px 0 0!important;height:5px!important}
+  .ps-eq-turno{font-size:10px!important;grid-column:auto!important}
+}
+
+
+/* === Tema escuro futurista HGI (v1410) ===
+   Preto, branco e laranja #E87731. Sem neon azul/roxo.
+   Fundo grafite profundo, cartões em vidro escuro, números técnicos. */
+html:has(body.ps){background:#07080A}
+body.ps, body.pagina.ps{
+  --fundo:#07080A;
+  background-color:#07080A;
+  --texto:#F4F1EC;
+  --mudo:#A8A49E;
+  --linha:rgba(255,255,255,.12);
+  --ps-lar:#E87731;
+  --ps-bg:#07080A;
+  --ps-card:rgba(18,20,26,.72);
+  --ps-stroke:rgba(255,255,255,.12);
+  --ps-glow:rgba(232,119,49,.38);
+  background-color:#07080A;
+  background-image:
+    radial-gradient(1100px 640px at 82% -8%, rgba(232,119,49,.13), transparent 52%),
+    radial-gradient(900px 520px at -6% 108%, rgba(232,119,49,.07), transparent 48%),
+    linear-gradient(180deg,#0C0D11 0%,#07080A 55%,#050506 100%);
+  color:#F4F1EC;
+  scrollbar-color:#E87731 #12141A;
+}
+body.ps #ps{background:transparent;color:#F4F1EC}
+body.ps .topo{
+  background:linear-gradient(180deg,#16181F,#0C0D12);
+  border:1px solid rgba(232,119,49,.28);
+  box-shadow:0 0 0 1px rgba(232,119,49,.08),0 10px 28px rgba(0,0,0,.45);
+  color:#F4F1EC;
+}
+body.ps .marca img{background:transparent;filter:drop-shadow(0 0 10px rgba(232,119,49,.28))}
+body.ps .marca p{color:#C5C1BB}
+body.ps .hgi-modnav a{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+body.ps .hgi-modnav a:hover{background:rgba(232,119,49,.22);border-color:#E87731}
+body.ps .hgi-modnav a[aria-current="page"]{background:#E87731;border-color:#E87731;color:#fff;box-shadow:0 0 16px rgba(232,119,49,.4)}
+body.ps .btn.sec{background:rgba(255,255,255,.08);color:#F4F1EC;border:1px solid rgba(255,255,255,.14)}
+body.ps .btn.sec:hover{background:rgba(255,255,255,.14)}
+body.ps .btn.lar{background:#E87731;color:#fff;box-shadow:0 0 16px rgba(232,119,49,.35)}
+body.ps .btn.lar:hover{background:#f08642;filter:none}
+body.ps .rodape,body.ps footer.rodape{
+  background:transparent;color:#8E8A85;border-top:1px solid rgba(255,255,255,.08)
+}
+body.ps #hgi-gate{background:rgba(5,6,8,.86)}
+body.ps .hgi-gate-card{
+  background:#12141A;color:#F4F1EC;border:1px solid rgba(232,119,49,.4);
+  box-shadow:0 0 0 1px rgba(232,119,49,.12),0 20px 48px rgba(0,0,0,.55)
+}
+body.ps .hgi-gate-card h2{color:#F4F1EC}
+body.ps .hgi-gate-card p,body.ps .hgi-gate-card label{color:#C5C1BB}
+body.ps .hgi-gate-card input,body.ps .hgi-gate-card select{
+  background:#0B0C10;color:#F4F1EC;border:1px solid rgba(255,255,255,.16)
+}
+
+/* Palco / faixa do dia */
+body.ps .ps-faixa,body.ps .ps-dia{color:#F4F1EC}
+body.ps .ps-dia button,body.ps .ps-iso{
+  background:rgba(255,255,255,.06);color:#F4F1EC;border-color:rgba(255,255,255,.14)
+}
+body.ps .ps-dia button:hover,body.ps .ps-iso:hover{background:rgba(232,119,49,.2);border-color:#E87731}
+body.ps .ps-relogio,body.ps .ps-pct,body.ps .ps-pct-n,body.ps .ps-qi b,body.ps .ps-kpi b,
+body.ps .ps-eq-n,body.ps .ps-tvlive,body.ps .ps-tvtopo .ps-relogio{
+  font-family:"Cascadia Mono","Segoe UI Mono",ui-monospace,"Roboto Mono","Liberation Mono",Menlo,Consolas,monospace;
+  font-variant-numeric:tabular-nums;
+  font-weight:700;
+  letter-spacing:-.03em;
+  color:#fff
+}
+body.ps .ps-relogio{
+  text-shadow:0 0 18px rgba(232,119,49,.35);
+  color:#fff
+}
+
+/* Cartões em vidro escuro */
+body.ps .ps-linha.ps-eqlinha{
+  background:linear-gradient(180deg,rgba(28,30,38,.78),rgba(12,14,18,.7));
+  border:1px solid rgba(255,255,255,.10);
+  box-shadow:0 0 0 1px rgba(232,119,49,.07),0 10px 28px rgba(0,0,0,.4);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px)
+}
+body.ps .ps-linha.ps-eqlinha > .ps-card{
+  background:rgba(10,12,16,.62);
+  color:#F4F1EC;
+  border:1px solid rgba(255,255,255,.10);
+  border-left:8px solid #E87731;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 18px rgba(232,119,49,.08)
+}
+body.ps .ps-card h3,body.ps .ps-card b,body.ps .ps-eq b{color:#fff}
+body.ps .ps-card p,body.ps .ps-card small,body.ps .ps-mudo,body.ps .ps-dia-resumo,
+body.ps .ps-por-pessoa,body.ps .ps-por-pessoa li,body.ps .ps-eq-pl,body.ps .ps-regra{color:#C5C1BB}
+body.ps .ps-card .ps-setor-turno{color:#E8E4DE}
+body.ps .ps-por-pessoa li{border-top-color:rgba(255,255,255,.08)}
+
+/* Equipes: vidro + barra laranja com glow, selo compacto */
+body.ps .ps-eq{
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  color:#F4F1EC
+}
+body.ps .ps-eq-turno{
+  background:rgba(0,0,0,.35);
+  color:#D5D1CB;
+  border:1px solid rgba(255,255,255,.12)
+}
+body.ps .ps-eq-turno.em-turno{
+  background:rgba(232,119,49,.16);
+  color:#FFD2B0;
+  border-color:rgba(232,119,49,.55);
+  box-shadow:0 0 10px rgba(232,119,49,.25)
+}
+body.ps .ps-eq-turno.encerrado{
+  background:rgba(255,255,255,.06);
+  color:#E8E4DE;
+  border-color:rgba(255,255,255,.16)
+}
+body.ps .ps-mini{
+  background:rgba(255,255,255,.10)
+}
+body.ps .ps-mini i{
+  background:var(--eq,#E87731);
+  box-shadow:0 0 8px rgba(232,119,49,.45)
+}
+body.ps .ps-eqs{
+  background:transparent
+}
+
+/* Barras de segmento / donut / KPIs */
+body.ps .ps-seg{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+body.ps .ps-seg span{background:transparent}
+body.ps .ps-seg span.on{
+  background:var(--c,#E87731);
+  box-shadow:0 0 8px rgba(232,119,49,.45)
+}
+body.ps .ps-linha.feito:not(.ativo) .ps-seg span.on{
+  background:#E87731;
+  box-shadow:0 0 6px rgba(232,119,49,.3)
+}
+body.ps .ps-linha.vazio .ps-seg{background:rgba(255,255,255,.06)}
+body.ps .ps-bola,body.ps .ps-pct{
+  background:rgba(10,12,16,.7);
+  color:#fff;
+  border:1px solid rgba(232,119,49,.35);
+  box-shadow:0 0 16px rgba(232,119,49,.15)
+}
+body.ps .ps-pct-n{color:#fff;text-shadow:0 0 12px rgba(232,119,49,.35)}
+body.ps .ps-qi,body.ps .ps-kpis,body.ps .ps-kpi,body.ps .ps-ql-resumo,body.ps .ps-ql-tipo{
+  background:rgba(255,255,255,.04);
+  color:#F4F1EC;
+  border:1px solid rgba(255,255,255,.08)
+}
+body.ps .ps-qi b,body.ps .ps-kpi b{color:#fff}
+body.ps .ps-ql-resumo b,body.ps .ps-ql-erro,body.ps .ps-ql-mais{color:#FFD2B0}
+body.ps .ps-ponto{background:#E87731;box-shadow:0 0 8px rgba(232,119,49,.7)}
+
+/* Gráfico: grade discreta, linhas luminosas */
+body.ps .ps-graf,body.ps .ps-g-wrap{
+  background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 0 40px rgba(0,0,0,.25)
+}
+body.ps .ps-g-grid{stroke:rgba(255,255,255,.10)}
+body.ps .ps-g-rot{fill:#9A9690}
+body.ps .ps-g-linha{
+  stroke-width:2.4;
+  filter:drop-shadow(0 0 2.6px #E87731)
+}
+body.ps .ps-g-pt{
+  stroke:#0B0C10;
+  stroke-width:1.4;
+  filter:drop-shadow(0 0 2.2px #E87731)
+}
+body.ps .ps-legenda button{
+  background:rgba(255,255,255,.05);
+  color:#E8E4DE;
+  border:1px solid rgba(255,255,255,.1)
+}
+body.ps .ps-legenda button.off{opacity:.4}
+body.ps .ps-tip{
+  background:rgba(12,14,18,.92);
+  color:#F4F1EC;
+  border:1px solid rgba(232,119,49,.45);
+  box-shadow:0 8px 24px rgba(0,0,0,.45)
+}
+
+/* Foco, TV, dock, wake */
+body.ps .ps-linha.ps-foco{
+  outline:none;
+  box-shadow:0 0 0 2px #E87731,0 0 22px rgba(232,119,49,.35);
+  animation:psGlowSoft 2.8s ease-in-out infinite
+}
+body.ps-tv,body.ps.ps-tv{
+  background:#050506
+}
+body.ps .ps-tvtopo{
+  background:linear-gradient(180deg,rgba(16,18,24,.92),rgba(8,9,12,.88));
+  border-bottom:1px solid rgba(232,119,49,.32);
+  box-shadow:0 8px 24px rgba(0,0,0,.35)
+}
+body.ps .ps-tvtopo h2,body.ps .ps-tvtit h2{color:#fff}
+body.ps .ps-tvtopo p,body.ps #ps-tvsub{color:#C5C1BB}
+body.ps .ps-tvlive{color:#FFD2B0}
+body.ps .ps-wake{
+  background:rgba(232,119,49,.16);
+  color:#FFD2B0;
+  border:1px solid rgba(232,119,49,.45);
+  box-shadow:0 0 12px rgba(232,119,49,.2)
+}
+body.ps .ps-dock,body.ps #ps-dock{
+  background:rgba(10,12,16,.82);
+  border:1px solid rgba(232,119,49,.35);
+  box-shadow:0 0 0 1px rgba(232,119,49,.1),0 12px 32px rgba(0,0,0,.5);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px)
+}
+body.ps .ps-dock button,body.ps #ps-dock button{
+  background:rgba(255,255,255,.06);
+  color:#F4F1EC;
+  border:1px solid rgba(255,255,255,.12)
+}
+body.ps .ps-dock button:hover,body.ps .ps-dock button[aria-pressed="true"]{
+  background:#E87731;color:#fff;border-color:#E87731;box-shadow:0 0 14px rgba(232,119,49,.4)
+}
+
+/* Detalhe, ajuda, tabela, diálogo */
+body.ps .ps-det,body.ps #ps-corte-detalhe,body.ps .ps-ajuda,body.ps .ps-det-eq{
+  background:rgba(16,18,24,.8);
+  color:#F4F1EC;
+  border:1px solid rgba(255,255,255,.1)
+}
+body.ps .ps-det h3,body.ps .ps-det-eq h4,body.ps .ps-ajuda b{color:#fff}
+body.ps .ps-det-eq{border-left:4px solid var(--eq,#E87731)}
+body.ps table,body.ps .ps-tab,body.ps th,body.ps td{
+  color:#F4F1EC;border-color:rgba(255,255,255,.1)
+}
+body.ps th{background:rgba(255,255,255,.05);color:#fff}
+body.ps tr:nth-child(even) td{background:rgba(255,255,255,.03)}
+body.ps dialog,body.ps .ps-dlg,body.ps #ps-dlg{
+  background:#12141A;color:#F4F1EC;border:1px solid rgba(232,119,49,.4)
+}
+body.ps dialog::backdrop{background:rgba(5,6,8,.72)}
+
+@keyframes psGlowSoft{
+  0%,100%{box-shadow:0 0 0 2px rgba(232,119,49,.7),0 0 18px rgba(232,119,49,.22)}
+  50%{box-shadow:0 0 0 2px #E87731,0 0 28px rgba(232,119,49,.4)}
+}
+
+/* Contraste extra no palco de TV */
+body.ps-tv .ps-card h3,body.ps-tv .ps-eq b,body.ps-tv .ps-pct-n,body.ps-tv .ps-relogio{color:#fff}
+body.ps-tv .ps-card p,body.ps-tv .ps-dia-resumo,body.ps-tv .ps-por-pessoa,body.ps-tv .ps-eq-pl{color:#D8D4CE}
+
+/* === Contraste do tema escuro (especificidade) === */
+body.ps .ps-linha.ps-eqlinha > .ps-card,
+body.ps .ps-linha.ps-corte .ps-card{
+  background:rgba(10,12,16,.7);
+  color:#F4F1EC;
+  border:1px solid rgba(255,255,255,.12);
+  border-left:8px solid #E87731;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 18px rgba(232,119,49,.08)
+}
+body.ps .ps-linha.ps-eqlinha.feito > .ps-card{border-left-color:#E87731}
+body.ps .ps-linha.ps-eqlinha > .ps-pct,
+body.ps .ps-linha.ps-corte .ps-pct,
+body.ps .ps-pct{color:#fff}
+body.ps .ps-linha.ps-eqlinha .ps-card-txt p,
+body.ps .ps-linha.ps-eqlinha .ps-card-txt h4,
+body.ps .ps-linha.ps-corte .ps-card h4,
+body.ps .ps-linha.ps-corte .ps-real,
+body.ps .ps-linha.ps-corte .ps-tempo,
+body.ps .ps-card h3,body.ps .ps-card h4,
+body.ps .ps-hero h2,body.ps .ps-sec h3,
+body.ps .ps-agora b,body.ps .ps-qi b,body.ps .ps-kpi b,
+body.ps .ps-eq b,body.ps .ps-tvtit h2,
+body.ps .ps-tempo{color:#fff!important}
+body.ps .ps-linha.ps-eqlinha .ps-card-txt p,
+body.ps .ps-dia-resumo,body.ps .ps-por-pessoa,body.ps .ps-eq-pl{color:#D8D4CE}
+body.ps .ps-tempo,body.ps .ps-real .ps-tempo{color:#FFD2B0!important}
+body.ps .ps-linha.ps-eqlinha .ps-eq-turno.em-turno{
+  background:rgba(232,119,49,.16);
+  color:#FFD2B0;
+  border-color:rgba(232,119,49,.55)
+}
+body.ps .ps-graf,body.ps .ps-g-wrap{
+  background:rgba(0,0,0,.35);
+  border:1px solid rgba(255,255,255,.10)
+}
+body.ps .ps-detalhe-corte,body.ps .ps-sec{
+  background:rgba(16,18,24,.86);
+  border:1px solid rgba(255,255,255,.12);
+  color:#F4F1EC
+}
+body.ps .ps-btn{background:rgba(255,255,255,.06);color:#F4F1EC;border-color:rgba(255,255,255,.16)}
+body.ps .ps-btn.pri{background:#E87731;border-color:#E87731;color:#fff}
+body.ps #hgi-quem,body.ps #hgi-quem span,body.ps #hgi-quem button{color:#F4F1EC}
+body.ps #hgi-quem button{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+body.ps .ps .topo,body.ps.ps .topo{background:linear-gradient(180deg,#16181F,#0C0D12);color:#F4F1EC;border-color:rgba(232,119,49,.28)}
+body.ps .ps-eq{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#F4F1EC}
+body.ps .ps-legenda button{color:#E8E4DE}
