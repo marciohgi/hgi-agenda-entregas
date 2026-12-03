@@ -7,12 +7,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Produção · Setor · Grupo HGI</title>
-<link rel="stylesheet" href="css/lider.css?v=20261203-1215">
-<link rel="stylesheet" href="css/setor.css?v=20261203-1215">
+<link rel="stylesheet" href="css/lider.css?v=20261203-1310">
+<link rel="stylesheet" href="css/setor.css?v=20261203-1310">
 </head>
 <body>
 <!-- Página de lançamento dos SETORES (corte de fio, corte de mangueira, integração, acabamento, qualidade).
-     Independente do resto do sistema. Só grava em /producaoSetores/eventos e em /setores/{uid}/atual. O fechamento continua em lider.html. -->
+     Independente do resto do sistema. Grava em /producaoSetores (eventos, turnos, rondas) e em /setores/{uid}/atual. O fechamento continua em lider.html. -->
 <header class="ld-topo">
   <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
   <div class="ld-quem" id="sx-quem"></div>
@@ -61,6 +61,11 @@
   <h2>Em qual obra você está?</h2>
   <p class="ld-sub">Toque na obra. Ela fica marcada até você finalizar ou trocar.</p>
   <div id="sx-obras" class="ld-obras"></div>
+  <div id="sx-finais-obra-box" class="sx-finais-obra" hidden>
+    <label>Final ou finais<input type="text" id="sx-finais-obra" maxlength="120" placeholder="Ex.: 01, 02, 05" autocomplete="off"></label>
+    <p class="sx-dica">Fica marcado com a obra até você trocar.</p>
+    <p class="ld-erro" id="sx-erro-finais" role="alert"></p>
+  </div>
   <details class="ld-outra">
     <summary>Obra não está na lista</summary>
     <form id="sx-form-outra">
@@ -69,6 +74,10 @@
     </form>
   </details>
   <button type="button" class="ld-link" id="sx-cancelar-troca" hidden>Voltar sem trocar</button>
+  <button type="button" class="ld-btn-sec sx-ronda-abrir" id="sx-ronda-obras" hidden>Ronda por setor</button>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="sx-desfazer-escolher" hidden>↶ Desfazer último</button>
+  </div>
 </main>
 
 <!-- corte: nova planilha -->
@@ -130,6 +139,14 @@
     <span class="ld-obra-info" id="sx-obra-info"></span>
     <span class="ld-obra-trocar">Trocar ›</span>
   </button>
+  <div id="sx-finais-atual" class="sx-finais-atual" hidden>
+    <p>Finais <b id="sx-finais-txt"></b></p>
+    <form id="sx-form-finais" class="sx-form-finais" hidden>
+      <label>Final ou finais<input type="text" id="sx-finais-edit" maxlength="120" placeholder="Ex.: 01, 02, 05" autocomplete="off"></label>
+      <button type="submit" class="ld-btn-sec">Guardar finais</button>
+    </form>
+    <button type="button" class="ld-link" id="sx-trocar-finais">Trocar finais</button>
+  </div>
   <div class="ld-mais-grupo">
     <button type="button" class="ld-mais ld-mais-hall" id="sx-mais-hall" data-unidade="hall">
       <span class="ld-mais-mais" id="sx-mais-hall-mais">+1</span>
@@ -138,6 +155,9 @@
     <button type="button" class="ld-mais ld-mais-apto" id="sx-mais-laje" data-unidade="laje">
       <span class="ld-mais-mais" id="sx-mais-laje-mais">+1</span>
       <span class="ld-mais-txt" id="sx-mais-laje-txt">Mais uma laje</span>
+    </button>
+    <button type="button" class="ld-mais sx-btn-ronda" id="sx-ronda-un" hidden>
+      <span class="ld-mais-txt">Ronda</span>
     </button>
   </div>
   <p class="ld-hoje" id="sx-hoje-un"></p>
@@ -171,6 +191,42 @@
   </form>
 </main>
 
+
+<!-- qualidade: ronda por setor -->
+<main id="sx-ronda" class="ld-tela" hidden>
+  <h2>Ronda por setor</h2>
+  <p class="ld-sub">Toque no setor que você está vistoriando.</p>
+  <div id="sx-ronda-setores" class="sx-setores"></div>
+  <button type="button" class="ld-link" id="sx-ronda-voltar">Voltar</button>
+</main>
+
+<main id="sx-ronda-form" class="ld-tela" hidden>
+  <h2 id="sx-ronda-titulo">Ronda</h2>
+  <p class="ld-sub">Marque a pessoa ou a equipe se quiser. Toque no tipo de erro para somar 1.</p>
+  <div class="sx-campo" id="sx-ronda-pessoas-box">
+    <span class="sx-rot">Pessoa ou equipe (opcional)</span>
+    <div id="sx-ronda-pessoas" class="sx-pessoas"></div>
+  </div>
+  <div class="sx-campo">
+    <span class="sx-rot">Erros encontrados <b id="sx-ronda-total">0</b></span>
+    <p class="sx-dica">Toque no tipo para somar 1. Use − para tirar.</p>
+    <div id="sx-ronda-chips" class="sx-chips"></div>
+  </div>
+  <form id="sx-form-ronda" class="sx-form">
+    <label>Obra (opcional)<input type="text" id="sx-ronda-obra" maxlength="120" autocomplete="off"></label>
+    <label>Final (opcional)<input type="text" id="sx-ronda-finais" maxlength="120" placeholder="Ex.: 01, 02" autocomplete="off"></label>
+    <label>Observação (opcional)<input type="text" id="sx-ronda-obs" maxlength="200" autocomplete="off"></label>
+    <div class="sx-ronda-acoes">
+      <button type="button" class="ld-btn-sec" id="sx-ronda-ok">Sem erros</button>
+      <button type="submit" class="ld-btn-entrar" id="sx-ronda-salvar">Salvar ronda</button>
+    </div>
+    <button type="button" class="ld-link" id="sx-ronda-cancelar">Voltar aos setores</button>
+  </form>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="sx-desfazer-ronda" hidden>↶ Desfazer último</button>
+  </div>
+</main>
+
 <main id="sx-sem-acesso" class="ld-tela ld-centro" hidden>
   <h2>Página dos setores</h2>
   <p class="ld-sub" id="sx-sem-acesso-txt">Este usuário não é de um setor da produção.</p>
@@ -181,11 +237,11 @@
 <footer class="ld-pe">
   <button type="button" class="ld-link" id="sx-trocar-setor" hidden>Trocar setor</button>
   <button type="button" class="ld-link" id="sx-sair" hidden>Sair</button>
-  <p class="sx-versao">v20261203-1215</p>
+  <p class="sx-versao">v20261203-1310</p>
 </footer>
 
-<script src="js/firebase-config.js?v=20261203-1215"></script>
-<script src="js/setor-calc.js?v=20261203-1215"></script>
-<script src="js/setor.js?v=20261203-1215"></script>
+<script src="js/firebase-config.js?v=20261203-1310"></script>
+<script src="js/setor-calc.js?v=20261203-1310"></script>
+<script src="js/setor.js?v=20261203-1310"></script>
 </body>
 </html>

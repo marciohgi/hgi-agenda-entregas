@@ -451,6 +451,19 @@
     });
     return out;
   }
+  /* Obras do dia com os finais lançados (acabamento). Se não houver finais, só o nome da obra. */
+  function obrasFinaisDoDia(evs, setor) {
+    var map = {}, ordem = [];
+    lista(evs).forEach(function (e) {
+      if (setor && e.setor && e.setor !== setor) return;
+      var o = String(e.obra || "").trim();
+      if (!o) return;
+      if (!map[o]) { map[o] = []; ordem.push(o); }
+      var fin = String(e.finais || "").trim();
+      if (fin && map[o].indexOf(fin) < 0) map[o].push(fin);
+    });
+    return ordem.map(function (o) { return { obra: o, finais: map[o] }; });
+  }
   /* Resumo curto do dia para o cartão do setor no painel (testável, sem tela). */
   function resumoCartao(opts) {
     opts = opts || {};
@@ -481,6 +494,7 @@
       r.principal = u2.principal; r.halls = u2.halls; r.tMedio = u2.tPrincipal; r.tHall = u2.tHall;
       r.tRot = tipo === "lider" ? "por apto" : "por laje";
       r.obras = obrasDoDia(arr, tipo === "lider" ? null : setor);
+      r.obrasFinais = obrasFinaisDoDia(arr, tipo === "lider" ? null : setor);
     }
     r.texto = textoResumoCartao(r, def);
     return r;
@@ -516,7 +530,9 @@
       var unPl = def.unPl || (r.tipo === "lider" ? "aptos" : "lajes");
       p.push((r.principal || 0) + " " + ((r.principal === 1) ? un : unPl));
       p.push((r.halls || 0) + ((r.halls === 1) ? " hall" : " halls"));
-      if (r.obras && r.obras.length) p.push(r.obras.join(", "));
+      if (r.obrasFinais && r.obrasFinais.some(function (o) { return o.finais && o.finais.length; })) {
+        r.obrasFinais.forEach(function (o) { p.push(o.obra + (o.finais.length ? " finais " + o.finais.join("; ") : "")); });
+      } else if (r.obras && r.obras.length) p.push(r.obras.join(", "));
       if (r.tMedio != null) p.push(fmtDur(r.tMedio) + " " + (r.tRot || "por item"));
     }
     if (r.horasMs > 0) p.push("turno" + (r.horasN > 1 ? "s " : " ") + fmtHoras(r.horasMs));
@@ -526,11 +542,57 @@
   }
 
 
-  var api = { SETORES: SETORES, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
+
+  /* Rondas da qualidade nos outros setores (nó /producaoSetores/rondas). Qualidade não é alvo. */
+  var SETORES_RONDA = ["corte-fio", "corte-mangueira", "integracao", "fechamento", "acabamento"];
+  function resumoRondas(rondas) {
+    var arr = lista(rondas);
+    var r = { n: 0, erros: 0, oks: 0, porSetor: {}, maisErros: null };
+    SETORES_RONDA.forEach(function (id) { r.porSetor[id] = { n: 0, erros: 0, oks: 0, porTipo: {} }; });
+    arr.forEach(function (e) {
+      var sid = e.setorAlvo;
+      if (!r.porSetor[sid]) return;
+      r.n++;
+      var n = Math.max(0, Math.round(Number(e.erros) || 0));
+      if (!n) Object.keys(e.tiposErro || {}).forEach(function (k) { n += Math.max(0, Math.round(Number(e.tiposErro[k]) || 0)); });
+      r.erros += n;
+      if (!n) r.oks++;
+      var s = r.porSetor[sid];
+      s.n++; s.erros += n; if (!n) s.oks++;
+      Object.keys(e.tiposErro || {}).forEach(function (k) {
+        var v = Math.max(0, Math.round(Number(e.tiposErro[k]) || 0));
+        if (v) s.porTipo[k] = (s.porTipo[k] || 0) + v;
+      });
+    });
+    var max = 0, mid = null;
+    SETORES_RONDA.forEach(function (id) {
+      if (r.porSetor[id].erros > max) { max = r.porSetor[id].erros; mid = id; }
+    });
+    if (max > 0) {
+      var def = setorDef(mid);
+      r.maisErros = { setor: mid, nome: def ? def.nome : mid, erros: max };
+    }
+    return r;
+  }
+  function textoRondaSetor(s, nomes) {
+    if (!s || !s.n) return "";
+    var p = [s.n + (s.n === 1 ? " ronda" : " rondas")];
+    if (!s.erros) p.push("sem erros");
+    else {
+      p.push(s.erros + (s.erros === 1 ? " erro" : " erros"));
+      Object.keys(s.porTipo).sort(function (a, b) { return s.porTipo[b] - s.porTipo[a]; }).forEach(function (k) {
+        var rot = (nomes && nomes[k]) || ERROS_PADRAO[k] || k;
+        p.push(rot + " " + s.porTipo[k]);
+      });
+    }
+    return p.join(" · ");
+  }
+
+  var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
-    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao };
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, obrasFinaisDoDia: obrasFinaisDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao, resumoRondas: resumoRondas, textoRondaSetor: textoRondaSetor };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);

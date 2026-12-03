@@ -381,4 +381,51 @@ assert.strictEqual(S.resumoCartao({ evs: {}, setor: "qualidade", tipo: "qualidad
 
 console.log("setor-calc (turnos e resumo do cartão): ok");
 
+/* acabamento: finais no resumo do cartão */
+var evAf = {
+  a: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: T8 + M, obra: "AORB", finais: "01, 02", inicio: T8 },
+  b: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: T8 + 2 * M, obra: "AORB", finais: "05", inicio: T8 + M },
+  c: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "hall", qtd: 1, ts: T8 + 3 * M, obra: "AORB", finais: "01, 02", inicio: T8 + 2 * M }
+};
+var ra = S.resumoCartao({ evs: evAf, setor: "acabamento", tipo: "unidade", uids: ["l"], agora: T8 + 4 * M, turnos: {} });
+assert.strictEqual(ra.principal, 2);
+assert.strictEqual(ra.halls, 1);
+assert.ok(ra.texto.indexOf("AORB finais 01, 02") >= 0, ra.texto);
+assert.ok(ra.texto.indexOf("05") >= 0, ra.texto);
+assert.strictEqual(S.obrasFinaisDoDia(evAf, "acabamento")[0].obra, "AORB");
+assert.deepStrictEqual(S.obrasFinaisDoDia(evAf, "acabamento")[0].finais, ["01, 02", "05"]);
+console.log("setor-calc (finais do acabamento): ok");
+
+
+/* rondas da qualidade por setor */
+var evR = {
+  a: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "ok", setorAlvo: "corte-fio", erros: 0, ts: T8 },
+  b: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "erros", setorAlvo: "corte-fio", erros: 3, tiposErro: { conexao: 2, medida: 1 }, ts: T8 + M },
+  c: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "erros", setorAlvo: "integracao", erros: 1, tiposErro: { etiqueta: 1 }, ts: T8 + 2 * M },
+  d: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "ok", setorAlvo: "acabamento", erros: 0, ts: T8 + 3 * M },
+  x: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "ok", setorAlvo: "qualidade", erros: 0, ts: T8 + 4 * M }
+};
+var rr = S.resumoRondas(evR);
+assert.strictEqual(rr.n, 4, "ronda com alvo qualidade é ignorada");
+assert.strictEqual(rr.erros, 4);
+assert.strictEqual(rr.oks, 2);
+assert.strictEqual(rr.porSetor["corte-fio"].n, 2);
+assert.strictEqual(rr.porSetor["corte-fio"].erros, 3);
+assert.strictEqual(rr.porSetor["corte-fio"].porTipo.conexao, 2);
+assert.strictEqual(rr.maisErros.setor, "corte-fio");
+assert.strictEqual(rr.maisErros.erros, 3);
+assert.strictEqual(rr.maisErros.nome, "Corte de fio");
+assert.strictEqual(S.textoRondaSetor(rr.porSetor["corte-fio"]), "2 rondas · 3 erros · Conexão 2 · Medida 1");
+assert.strictEqual(S.textoRondaSetor(rr.porSetor["acabamento"]), "1 ronda · sem erros");
+assert.strictEqual(S.textoRondaSetor(rr.porSetor["fechamento"]), "");
+assert.strictEqual(S.resumoRondas({}).n, 0);
+assert.strictEqual(S.resumoRondas({}).maisErros, null);
+/* empate: o primeiro da ordem dos setores */
+var emp = {
+  a: { uid: "g", setor: "qualidade", tipo: "erros", setorAlvo: "integracao", erros: 2, tiposErro: { medida: 2 }, ts: T8 },
+  b: { uid: "g", setor: "qualidade", tipo: "erros", setorAlvo: "acabamento", erros: 2, tiposErro: { medida: 2 }, ts: T8 + M }
+};
+assert.strictEqual(S.resumoRondas(emp).maisErros.setor, "integracao");
+console.log("setor-calc (rondas da qualidade): ok");
+
 console.log("setor-calc: ok");

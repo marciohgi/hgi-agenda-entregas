@@ -133,7 +133,11 @@ body.ps-cabe .ps-bola{width:clamp(30px,4.4vh,52px);height:clamp(30px,4.4vh,52px)
 body.ps-cabe .ps-seg{height:clamp(26px,6.5vh,84px)}
 body.ps-cabe .ps-pct{font-size:clamp(28px,6vh,72px)}
 body.ps-cabe .ps-pct.ps-sem{font-size:clamp(26px,5.4vh,64px)}
-body.ps-cabe .ps-qfaixa{margin:1vh 0 0;flex-wrap:nowrap}
+body.ps-cabe .ps-qfaixa{margin:1vh 0 0;flex-wrap:nowrap;gap:6px}
+body.ps-cabe .ps-qi{flex:1 1 0;padding:6px 8px}
+body.ps-cabe .ps-qi b{font-size:clamp(13px,2vh,18px)}
+body.ps-cabe .ps-qi span,body.ps-cabe .ps-qi small{font-size:clamp(9px,1.1vh,12px)}
+body.ps-cabe .ps-qrot{padding:0 10px;font-size:clamp(11px,1.5vh,15px)}
 body.ps-cabe .ps-tela{margin-bottom:18px}
 /* ===== Modo TV: sem topo, sem botões, sem cursor; relógio e status ao vivo ===== */
 body.ps-tv .topo,body.ps-tv .ps-barra,body.ps-tv .ps-hero,body.ps-tv .ps-det,body.ps-tv footer.rodape{display:none!important}
@@ -359,3 +363,29 @@ body .ps-linha.ps-eqlinha .ps-tempo[hidden]{display:none!important}
 @container (min-height:1px){
   .ps-eq-turno{font-size:clamp(9px,calc(24cqh / var(--n,1)),12px)!important}
 }
+
+/* Tela sempre acesa (Wake Lock / reserva de vídeo) */
+#ps-nosleep{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;bottom:0;z-index:-1}
+.ps-wake{margin:4px 0 0;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#555}
+.ps-wake[hidden]{display:none!important}
+body.ps-tv .ps-wake{position:fixed;left:14px;bottom:12px;z-index:55;margin:0;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.88);border:1px solid #ddd;color:#333}
+body:not(.ps-tv) .ps-wake{/* no cabeçalho TV some; em tela cheia normal o indicador vai para o canto */
+}
+body:not(.ps-tv):fullscreen .ps-wake,
+body:not(.ps-tv):-webkit-full-screen .ps-wake{display:block;position:fixed;left:14px;bottom:12px;z-index:55;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.88);border:1px solid #ddd}
+
+/* rondas da qualidade no cartão do setor */
+body .ps-linha.ps-eqlinha .ps-rondas{
+  white-space:normal!important;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  font-size:clamp(10px,1.1vh,12px)!important;
+  line-height:1.25!important;
+  font-weight:700;
+  color:#444;
+  margin-top:2px!important;
+}
+body .ps-linha.ps-eqlinha .ps-rondas[hidden]{display:none!important}
+body.ps-cabe .ps-linha.ps-eqlinha .ps-rondas{color:#333}

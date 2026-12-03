@@ -1,12 +1,12 @@
 /* Acompanhamento geral da fábrica (painel-setores.html) · só diretoria (papel total).
    Lê ao vivo: /producaoSetores/eventos/{dia} (corte, integração, acabamento, qualidade), /producaoLideres/eventos/{dia} (fechamento),
-   /producaoSetores/turnos/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoSetores/config (metas e tipos de erro).
+   /producaoSetores/turnos/{dia}, /producaoSetores/rondas/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoSetores/config (metas e tipos de erro).
    Grava só: /producaoSetores/config (metas e tipos de erro) e, se a diretoria pedir, apaga um lançamento de /producaoSetores/eventos.
    Não toca em /entregas nem em /producao. Regras dos números em HGISetorCalc (js/setor-calc.js). */
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, turnos: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "" };
+  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -24,7 +24,7 @@
 
   function ouvirDia() {
     st.off.splice(0).forEach(function (f) { try { f(); } catch (e) {} });
-    st.evs = {}; st.lid = {}; st.turnos = {}; st.pronto = { s: false, l: false };
+    st.evs = {}; st.lid = {}; st.turnos = {}; st.rondas = {}; st.pronto = { s: false, l: false };
     var r1 = db("producaoSetores/eventos/" + st.dia);
     var f1 = r1.on("value", function (s) { st.evs = s.val() || {}; st.erro = false; st.upd = Date.now(); st.pronto.s = true; pintar(); }, function () { st.erro = true; st.pronto.s = true; pintar(); });
     st.off.push(function () { r1.off("value", f1); });
@@ -34,6 +34,9 @@
     var r3 = db("producaoSetores/turnos/" + st.dia);
     var f3 = r3.on("value", function (s) { st.turnos = s.val() || {}; pintar(); }, function () { st.turnos = {}; pintar(); });
     st.off.push(function () { r3.off("value", f3); });
+    var r4 = db("producaoSetores/rondas/" + st.dia);
+    var f4 = r4.on("value", function (s) { st.rondas = s.val() || {}; pintar(); }, function () { st.rondas = {}; pintar(); });
+    st.off.push(function () { r4.off("value", f4); });
   }
   function ouvirFixos() {
     var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoSetores/config", "cfg"]];
@@ -72,13 +75,13 @@
       return "sem planilha aberta";
     }
     if (d.tipo !== "lider" && a.setor && a.setor !== sid) return "em outro setor";
-    return a.obra ? "na obra " + a.obra : "sem obra marcada";
+    return a.obra ? "na obra " + a.obra + (a.finais && d.id === "acabamento" ? " · finais " + a.finais : "") : "sem obra marcada";
   }
 
   function montar() {
     app.innerHTML =
       '<div class="ps-tela" id="ps-tela">' +
-      '<header class="ps-tvtopo"><img src="img/hgi-wordmark-light.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p></div></header>' +
+      '<header class="ps-tvtopo"><img src="img/hgi-wordmark-light.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p><p class="ps-wake" id="ps-wake" hidden>Tela sempre acesa</p></div></header>' +
       '<section class="ps-hero"><h2>Acompanhamento da produção</h2><p id="ps-sub"></p></section>' +
       '<div class="ps-barra"><label>Dia<input type="date" id="ps-dia"></label><p class="ps-live" id="ps-live"></p>' +
       '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
@@ -99,6 +102,8 @@
       '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia (produção, clientes ou obras, tempo médio, horas de turno quando houver, primeiro e último lançamento).<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
+      '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
+      '<b>Tela sempre acesa:</b> no Modo TV e na tela cheia o painel pede ao navegador para não apagar a tela (aparece “Tela sempre acesa”). Se o navegador não aceitar, usa um vídeo mudo e minúsculo em loop. A política do Windows (domínio/TI) e as opções de energia podem prevalecer; nesse caso, em Configurações > Sistema > Energia > Tela e suspensão, escolha Nunca.<br>' +
       '<b>Modo TV:</b> abra painel-setores.html?tv=1 (ou o botão Modo TV). Sem botões e sem cursor; sai com Esc ou dois cliques. Reconecta sozinho se a internet cair.</p></section>' +
       '<dialog id="ps-cfg" class="ps-dialog"><form method="dialog" id="ps-cfg-form"><h3>Metas diárias e tipos de erro</h3><div id="ps-cfg-metas" class="ps-cfg-metas"></div>' +
       '<label class="ps-cfg-erros">Tipos de erro da qualidade (um por linha)<textarea id="ps-cfg-erros" rows="6"></textarea></label>' +
@@ -131,7 +136,7 @@
       a.setAttribute("title", "Toque para ver o detalhe do dia de cada pessoa");
       var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
       a.innerHTML = '<div class="ps-card"><span class="ps-bola">' + (i + 1) + '</span><div class="ps-card-txt"><h4>' + esc(sd.nome) + '</h4>' +
-        '<p class="ps-real"></p><p class="ps-tempo"></p></div>' +
+        '<p class="ps-real"></p><p class="ps-tempo"></p><p class="ps-rondas" hidden></p></div>' +
         '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div></div>' +
         '<div class="ps-eqs"></div>' +
         '<div class="ps-graf" data-setor="' + sd.id + '"><svg class="ps-svg" viewBox="0 0 640 200"></svg><div class="ps-legenda"></div><div class="ps-tip" hidden></div></div>' +
@@ -179,8 +184,8 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-acao=fs]"), function (b) { b.textContent = fsEl() ? "Sair da tela cheia" : "⛶ Tela cheia"; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-acao=tv]"), function (b) { b.textContent = document.body.classList.contains("ps-tv") ? "Sair do Modo TV" : "Modo TV"; });
   }
-  document.addEventListener("fullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); });
-  document.addEventListener("webkitfullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); });
+  document.addEventListener("fullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); atualizarWakeLock(); });
+  document.addEventListener("webkitfullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); atualizarWakeLock(); });
   /* botões (barra e dock flutuante) funcionam sempre, quantas vezes for preciso, sem recarregar nem mudar a URL */
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-acao]");
@@ -198,6 +203,13 @@
     d.id = "ps-dock"; d.className = "ps-dock"; d.setAttribute("role", "toolbar"); d.setAttribute("aria-label", "Modo de exibição");
     d.innerHTML = '<button type="button" data-acao="fs">⛶ Tela cheia</button><button type="button" data-acao="tv">Modo TV</button>';
     document.body.appendChild(d);
+    if (!document.getElementById("ps-nosleep")) {
+      var v = document.createElement("video");
+      v.id = "ps-nosleep"; v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", "");
+      v.muted = true; v.playsInline = true; v.loop = true; v.preload = "auto";
+      v.setAttribute("aria-hidden", "true"); v.tabIndex = -1;
+      document.body.appendChild(v);
+    }
     rotulosBotoes();
   }
   function mostrarDock() {
@@ -229,7 +241,60 @@
       pintar();
     }
     setTimeout(ajustarAltura, 60);
+    atualizarWakeLock();
   }
+
+  /* Mantém a tela acesa no modo TV e na tela cheia (Screen Wake Lock; reserva: vídeo mudo em loop). */
+  function querTelaAcesa() { return modoTV() || !!fsEl(); }
+  function pintarWake() {
+    var el = document.getElementById("ps-wake");
+    if (el) el.hidden = !st.wakeOk;
+  }
+  function pararVideoAceso() {
+    var v = document.getElementById("ps-nosleep");
+    if (!v) return;
+    try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+  }
+  function iniciarVideoAceso() {
+    var v = document.getElementById("ps-nosleep");
+    if (!v) { st.wakeOk = false; pintarWake(); return; }
+    if (!v.getAttribute("src")) v.src = "media/tela-acesa.mp4";
+    v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true;
+    v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    var p = v.play();
+    var ok = function () { if (querTelaAcesa()) { st.wakeOk = true; pintarWake(); } };
+    if (p && p.then) p.then(ok).catch(function () { st.wakeOk = false; pintarWake(); });
+    else ok();
+  }
+  function soltarWakeLock() {
+    if (st.wake) { try { st.wake.release(); } catch (e) {} st.wake = null; }
+    pararVideoAceso();
+    st.wakeOk = false;
+    pintarWake();
+  }
+  function pedirWakeLock() {
+    if (!querTelaAcesa() || document.visibilityState === "hidden") { soltarWakeLock(); return; }
+    if (st.wake) { st.wakeOk = true; pintarWake(); return; }
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      navigator.wakeLock.request("screen").then(function (lock) {
+        if (!querTelaAcesa()) { try { lock.release(); } catch (e) {} return; }
+        st.wake = lock;
+        st.wakeOk = true;
+        pintarWake();
+        lock.addEventListener("release", function () {
+          if (st.wake === lock) st.wake = null;
+          if (querTelaAcesa() && document.visibilityState === "visible") setTimeout(atualizarWakeLock, 200);
+        });
+      }).catch(function () { iniciarVideoAceso(); });
+      return;
+    }
+    iniciarVideoAceso();
+  }
+  function atualizarWakeLock() {
+    if (querTelaAcesa() && document.visibilityState === "visible") pedirWakeLock();
+    else soltarWakeLock();
+  }
+  document.addEventListener("visibilitychange", function () { atualizarWakeLock(); });
   /* destaque rotativo suave: um setor por vez */
   function focar() {
     var ls = document.querySelectorAll(".ps-linha");
@@ -335,6 +400,12 @@
     resEl.classList.add("ps-resumo");
     var temEl = a.querySelector(".ps-tempo");
     if (temEl) temEl.hidden = true;
+    var ronEl = a.querySelector(".ps-rondas");
+    if (ronEl) {
+      var txtR = (l.id !== "qualidade") ? S.textoRondaSetor(S.resumoRondas(st.rondas).porSetor[l.id], nomesErros()) : "";
+      ronEl.textContent = txtR;
+      ronEl.hidden = !txtR;
+    }
     /* equipes */
     var porUid = {}; (cad[l.id] || []).forEach(function (p) { porUid[p.uid] = p; });
     var box = a.querySelector(".ps-eqs");
@@ -521,12 +592,15 @@
     var q = S.resumoQualidade(st.evs), n = nomesErros();
     var tipos = Object.keys(q.porTipo).sort(function (a, b) { return q.porTipo[b] - q.porTipo[a]; }).slice(0, 3);
     var it = function (rot, val) { return '<div class="ps-qi"><span>' + rot + "</span><b>" + val + "</b></div>"; };
+    var rn = S.resumoRondas(st.rondas);
+    var mais = rn.maisErros;
     document.getElementById("ps-qfaixa").innerHTML = '<span class="ps-qrot">Qualidade</span>' +
       it("Avaliações", q.inspecoes + ' <small>' + q.lajes + " lajes · " + q.halls + " halls</small>") +
       it("Peso", q.comPeso ? dec(q.pesoTotal) + " kg <small>médio " + dec(q.pesoMedio) + " kg</small>" : "—") +
       it("Retrabalho", q.retrabalhoPct == null ? "—" : dec(q.retrabalhoPct) + "% <small>" + q.comRetrabalho + " de " + q.inspecoes + "</small>") +
       it("Erros", q.erros + (q.errosPorInspecao == null ? "" : " <small>" + dec(q.errosPorInspecao) + " por avaliação</small>")) +
-      it("Mais frequentes", tipos.length ? tipos.map(function (k) { return esc(n[k] || S.ERROS_PADRAO[k] || k) + " <small>" + q.porTipo[k] + "</small>"; }).join(" · ") : "—");
+      it("Mais frequentes", tipos.length ? tipos.map(function (k) { return esc(n[k] || S.ERROS_PADRAO[k] || k) + " <small>" + q.porTipo[k] + "</small>"; }).join(" · ") : "—") +
+      it("Rondas", rn.n + (mais ? " <small>mais erros: " + esc(mais.nome) + " · " + mais.erros + (mais.erros === 1 ? " erro" : " erros") + "</small>" : (rn.n ? " <small>sem erros nas rondas</small>" : "")));
   }
 
   function nomesErros() { var t = st.cfg.errosQualidade && Object.keys(st.cfg.errosQualidade).length ? st.cfg.errosQualidade : S.ERROS_PADRAO; return t; }

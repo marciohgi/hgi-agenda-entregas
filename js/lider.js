@@ -5,7 +5,7 @@
    Grava: /lideres/{uid}/obra (obra atual), /producaoLideres/eventos/{hoje}/{pushId} e /producaoSetores/turnos/{hoje}/{pushId} (só início/fim de turno). O resto do fechamento permanece igual. Nunca grava em /entregas. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, L = window.HGILiderCalc, S = window.HGISetorCalc;
-  var VERSAO = "20261203-1215";
+  var VERSAO = "20261203-1310";
   var JANELA_DESFAZER = 30000;
   var st = { uid: "", perfil: null, obras: {}, obra: null, evs: {}, turnos: {}, offset: 0, online: true, trocando: false, ultimoLocal: null };
   var fechar = [];

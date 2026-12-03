@@ -2,16 +2,16 @@
    Independente do resto do sistema (não usa sessao.js). Cada pessoa só vê e lança o próprio setor.
    Lê:   /usuarios/{uid}/papel (precisa ser "setor"), /setores/{uid} (nome, setores liberados, estado atual),
          /producaoLideres/obras (lista da semana), /producaoSetores/config/errosQualidade,
-         /producaoSetores/eventos/{hoje} filtrado pelo próprio uid.
-   Grava: /setores/{uid}/atual (setor, obra e planilha em andamento), /producaoSetores/eventos/{hoje}/{pushId} e /producaoSetores/turnos/{hoje}/{pushId}.
+         /producaoSetores/eventos/{hoje} e /producaoSetores/rondas/{hoje} filtrados pelo próprio uid.
+   Grava: /setores/{uid}/atual (setor, obra e planilha em andamento), /producaoSetores/eventos, /producaoSetores/turnos e /producaoSetores/rondas (só a qualidade).
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261203-1215";
+  var VERSAO = "20261203-1310";
   var JANELA_DESFAZER = 30000;
-  var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-sem-acesso"];
+  var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
-    ultimo: null, erros: null, inspecao: null, turnos: {} };
+    ultimo: null, erros: null, inspecao: null, turnos: {}, rondas: {}, cadSetores: {}, cadLideres: {}, ronda: null, ouveRondas: false };
   var fechar = [];
   function $(id) { return document.getElementById(id); }
   function mostrar(id) {
@@ -28,6 +28,8 @@
   function dataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : ""; }
   function hora(ts) { var d = new Date(ts); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   function setoresDe(p) { return S.SETORES.map(function (s) { return s.id; }).filter(function (id) { return p && p.setores && p.setores[id] === true && id !== "fechamento"; }); }
+  function temQualidade(p) { return !!(p && p.setores && p.setores.qualidade === true); }
+  function ehTesteNome(n) { return /^teste/i.test(String(n || "")); }
   function setorAtual() {
     var ids = setoresDe(st.perfil);
     if (st.atual && st.atual.setor && ids.indexOf(st.atual.setor) >= 0) return st.atual.setor;
@@ -120,6 +122,12 @@
         mostrar("sx-sem-acesso"); return;
       }
       st.perfil = p; st.atual = p.atual || {};
+      if (temQualidade(p) && !st.cadLigado) {
+        st.cadLigado = true;
+        ouvir(db("setores"), "value", function (s) { st.cadSetores = s.val() || {}; if (st.ronda) pintar(); }, function () { st.cadSetores = {}; });
+        ouvir(db("lideres"), "value", function (s) { st.cadLideres = s.val() || {}; if (st.ronda) pintar(); }, function () { st.cadLideres = {}; });
+      }
+      if (temQualidade(p) && !st.ouveRondas) { st.ouveRondas = true; ouvirDia(); }
       pintarQuem();
       pintar();
     }, function () { $("sx-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro."; mostrar("sx-sem-acesso"); });
@@ -131,12 +139,18 @@
   var offDia = null;
   function ouvirDia() {
     if (offDia) offDia();
-    st.dia = hoje(); st.evs = {}; st.turnos = {};
+    st.dia = hoje(); st.evs = {}; st.turnos = {}; st.rondas = {};
     var ref = db("producaoSetores/eventos/" + st.dia).orderByChild("uid").equalTo(st.uid);
     var fn = ref.on("value", function (s) { st.evs = s.val() || {}; pintarContagem(); pintarTurno(); }, function () {});
     var refT = db("producaoSetores/turnos/" + st.dia).orderByChild("uid").equalTo(st.uid);
     var fnT = refT.on("value", function (s) { st.turnos = s.val() || {}; pintarTurno(); }, function () { st.turnos = {}; pintarTurno(); });
-    offDia = function () { ref.off("value", fn); refT.off("value", fnT); };
+    var offR = null;
+    if (temQualidade(st.perfil)) {
+      var refR = db("producaoSetores/rondas/" + st.dia).orderByChild("uid").equalTo(st.uid);
+      var fnR = refR.on("value", function (s) { st.rondas = s.val() || {}; atualizarDesfazer(); }, function () { st.rondas = {}; });
+      offR = function () { refR.off("value", fnR); };
+    }
+    offDia = function () { ref.off("value", fn); refT.off("value", fnT); if (offR) offR(); };
     fechar.push(function () { if (offDia) offDia(); offDia = null; });
   }
   function pintarQuem() {
@@ -153,6 +167,8 @@
     var d = def();
     if (!d || st.escolhendoSetor) { pintarSetores(); mostrar("sx-setor"); return; }
     if (st.inspecao) { mostrar("sx-inspecao"); return; }
+    if (st.ronda && st.ronda.passo === "setores") { pintarRondaSetores(); mostrar("sx-ronda"); return; }
+    if (st.ronda && st.ronda.passo === "form") { pintarRondaForm(); mostrar("sx-ronda-form"); return; }
     if (d.tipo === "corte") {
       if (st.atual.planilha && st.atual.planilha.id) { pintarPlanilha(); mostrar("sx-corte"); }
       else if ($("sx-nova").hidden) { prepararNova(); mostrar("sx-nova"); }
@@ -207,9 +223,21 @@
       box.appendChild(b);
     });
     $("sx-cancelar-troca").hidden = !st.atual.obraId;
+    if ($("sx-ronda-obras")) $("sx-ronda-obras").hidden = !(def() && def().id === "qualidade");
+    var acab = def() && def().id === "acabamento";
+    $("sx-finais-obra-box").hidden = !acab;
+    if (acab) {
+      if (!$("sx-finais-obra").value) $("sx-finais-obra").value = st.atual.finais || "";
+      $("sx-erro-finais").textContent = "";
+    }
   }
   function escolherObra(id, nome) {
     var v = { setor: setorAtual(), obraId: String(id).slice(0, 120), obra: String(nome).slice(0, 120), desde: agora() };
+    if (def() && def().id === "acabamento") {
+      var fin = ($("sx-finais-obra").value || "").trim().replace(/\s+/g, " ").slice(0, 120);
+      if (!fin) { $("sx-erro-finais").textContent = "Informe o final ou os finais."; $("sx-finais-obra").focus(); return; }
+      v.finais = fin;
+    }
     st.trocandoObra = false; st.atual = v; pintar();
     db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
   }
@@ -232,18 +260,42 @@
   });
 
   function pintarUnidade() {
-    var d = def(), q = d.tipo === "qualidade";
+    var d = def(), q = d.tipo === "qualidade", acab = d && d.id === "acabamento";
     $("sx-obra-nome").textContent = st.atual.obra || "";
     var o = st.obras[st.atual.obraId], info = [];
     if (o && o.qtd) info.push(o.qtd + " aptos planejados");
     if (o && o.dataPrevista) info.push((o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista));
     if (st.atual.desde) info.push("desde " + dataBR(S.diaSP(st.atual.desde)) + " " + hora(st.atual.desde));
     $("sx-obra-info").textContent = info.join(" · ");
+    $("sx-finais-atual").hidden = !acab;
+    if (acab) {
+      $("sx-finais-txt").textContent = st.atual.finais || "ainda não informados";
+      $("sx-finais-edit").value = st.atual.finais || "";
+    }
     $("sx-mais-hall-mais").textContent = q ? "✓" : "+1";
     $("sx-mais-laje-mais").textContent = q ? "✓" : "+1";
     $("sx-mais-hall-txt").textContent = q ? "Avaliar hall" : "Mais um hall";
     $("sx-mais-laje-txt").textContent = q ? "Avaliar laje" : "Mais uma laje";
+    if ($("sx-ronda-un")) $("sx-ronda-un").hidden = !q;
   }
+  function guardarFinais(txt) {
+    var fin = String(txt || "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!fin) { status("Informe o final ou os finais.", "off"); return false; }
+    var v = {}; Object.keys(st.atual || {}).forEach(function (k) { v[k] = st.atual[k]; });
+    v.finais = fin;
+    st.atual = v;
+    db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível guardar os finais.", "off"); });
+    $("sx-form-finais").hidden = true;
+    $("sx-trocar-finais").hidden = false;
+    pintarUnidade();
+    return true;
+  }
+  $("sx-trocar-finais").addEventListener("click", function () {
+    $("sx-form-finais").hidden = false;
+    $("sx-trocar-finais").hidden = true;
+    $("sx-finais-edit").focus();
+  });
+  $("sx-form-finais").addEventListener("submit", function (ev) { ev.preventDefault(); guardarFinais($("sx-finais-edit").value); });
 
   /* ---------- corte: planilha ---------- */
   function prepararNova() {
@@ -354,12 +406,19 @@
     var d = def();
     if (!st.atual.obraId || !d) return;
     if (d.tipo === "qualidade") { abrirInspecao(unidade); return; }
+    if (d.id === "acabamento" && !String(st.atual.finais || "").trim()) {
+      status("Informe o final ou os finais antes de lançar.", "off");
+      $("sx-form-finais").hidden = false; $("sx-trocar-finais").hidden = true;
+      $("sx-finais-edit").focus();
+      return;
+    }
     if (!trava(botao)) return;
     var ts = agora(), dia = hoje(), ref = db("producaoSetores/eventos/" + dia).push();
     var ev = base(ts, st.atual.obraId, st.atual.obra);
     ev.tipo = "unidade"; ev.unidade = unidade; ev.qtd = 1;
     var ini = inicioItem(ts); if (ini) ev.inicio = ini;
-    gravar(dia, ref.key, ev, undefined, null, unidade === "hall" ? "1 hall" : "1 laje");
+    if (d.id === "acabamento") ev.finais = String(st.atual.finais).trim().replace(/\s+/g, " ").slice(0, 120);
+    gravar(dia, ref.key, ev, undefined, null, (unidade === "hall" ? "1 hall" : "1 laje") + (ev.finais ? " · finais " + ev.finais : ""));
   }
   ["sx-mais-hall", "sx-mais-laje"].forEach(function (id) {
     var b = $(id);
@@ -428,6 +487,126 @@
     gravar(dia, ref.key, e, undefined, null, (un === "hall" ? "hall avaliado" : "laje avaliada") + " · " + (e.erros ? e.erros + (e.erros === 1 ? " erro" : " erros") : "sem erro"));
   });
 
+
+  /* ---------- qualidade: ronda por setor ---------- */
+  function abrirRonda() {
+    if (!def() || def().id !== "qualidade") return;
+    st.inspecao = null;
+    st.ronda = { passo: "setores", alvo: "", pessoa: null, tipos: {} };
+    pintar();
+  }
+  function pessoasDoSetor(sid) {
+    var r = [];
+    if (sid === "fechamento") {
+      Object.keys(st.cadLideres || {}).forEach(function (uid) {
+        var p = st.cadLideres[uid] || {};
+        if (p.ativo !== true || ehTesteNome(p.nome || p.equipe)) return;
+        r.push({ uid: uid, nome: p.nome || p.equipe || "Líder" });
+      });
+    } else {
+      Object.keys(st.cadSetores || {}).forEach(function (uid) {
+        var p = st.cadSetores[uid] || {};
+        if (p.ativo !== true || ehTesteNome(p.nome) || !p.setores || p.setores[sid] !== true) return;
+        r.push({ uid: uid, nome: p.nome || "Setor" });
+      });
+    }
+    r.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), "pt"); });
+    return r;
+  }
+  function pintarRondaSetores() {
+    var box = $("sx-ronda-setores"); box.innerHTML = "";
+    S.SETORES_RONDA.forEach(function (id) {
+      var b = document.createElement("button"); b.type = "button";
+      b.textContent = S.setorDef(id).nome;
+      if (st.ronda && st.ronda.alvo === id) b.className = "atual";
+      b.onclick = function () {
+        st.ronda = { passo: "form", alvo: id, pessoa: null, tipos: {} };
+        $("sx-ronda-obra").value = (st.atual && st.atual.obra) || "";
+        $("sx-ronda-finais").value = "";
+        $("sx-ronda-obs").value = "";
+        pintar();
+      };
+      box.appendChild(b);
+    });
+  }
+  function totalErrosRonda() {
+    var n = 0; Object.keys((st.ronda && st.ronda.tipos) || {}).forEach(function (k) { n += st.ronda.tipos[k]; }); return n;
+  }
+  function pintarChipsRonda() {
+    var box = $("sx-ronda-chips"); box.innerHTML = "";
+    tiposErro().forEach(function (t) {
+      var n = st.ronda.tipos[t.k] || 0;
+      var w = document.createElement("div"); w.className = "sx-chip" + (n ? " tem" : "");
+      var a = document.createElement("button"); a.type = "button"; a.className = "sx-chip-add";
+      a.appendChild(document.createTextNode(t.rot));
+      var b = document.createElement("b"); b.textContent = n; a.appendChild(b);
+      a.onclick = function () { st.ronda.tipos[t.k] = Math.min(99, (st.ronda.tipos[t.k] || 0) + 1); pintarChipsRonda(); };
+      w.appendChild(a);
+      if (n) {
+        var m = document.createElement("button"); m.type = "button"; m.className = "sx-chip-menos"; m.textContent = "−"; m.setAttribute("aria-label", "Tirar 1 erro de " + t.rot);
+        m.onclick = function () { st.ronda.tipos[t.k] = Math.max(0, (st.ronda.tipos[t.k] || 0) - 1); if (!st.ronda.tipos[t.k]) delete st.ronda.tipos[t.k]; pintarChipsRonda(); };
+        w.appendChild(m);
+      }
+      box.appendChild(w);
+    });
+    $("sx-ronda-total").textContent = totalErrosRonda();
+  }
+  function pintarRondaForm() {
+    var def = S.setorDef(st.ronda.alvo);
+    $("sx-ronda-titulo").textContent = "Ronda · " + (def ? def.nome : "");
+    var box = $("sx-ronda-pessoas"); box.innerHTML = "";
+    var pes = pessoasDoSetor(st.ronda.alvo);
+    function chip(rot, chave, sel) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "sx-pessoa" + (sel ? " sel" : ""); b.textContent = rot;
+      b.onclick = function () { st.ronda.pessoa = (st.ronda.pessoa && st.ronda.pessoa.chave === chave) ? null : { chave: chave, rot: rot }; pintarRondaForm(); };
+      return b;
+    }
+    box.appendChild(chip("Equipe", "equipe", st.ronda.pessoa && st.ronda.pessoa.chave === "equipe"));
+    pes.forEach(function (p) {
+      box.appendChild(chip(p.nome, p.uid, st.ronda.pessoa && st.ronda.pessoa.chave === p.uid));
+    });
+    $("sx-ronda-pessoas-box").hidden = false;
+    pintarChipsRonda();
+    atualizarDesfazer();
+  }
+  function gravarRonda(forcarOk, botao) {
+    if (!st.ronda || st.ronda.passo !== "form" || !st.ronda.alvo) return;
+    if (!trava(botao)) return;
+    var n = totalErrosRonda();
+    if (forcarOk) n = 0;
+    var ts = agora(), dia = hoje(), ref = db("producaoSetores/rondas/" + dia).push();
+    var ev = { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: "qualidade", tipo: n ? "erros" : "ok", ts: ts, setorAlvo: st.ronda.alvo, erros: n };
+    if (n) {
+      ev.tiposErro = {};
+      Object.keys(st.ronda.tipos).forEach(function (k) { if (st.ronda.tipos[k] > 0) ev.tiposErro[k] = st.ronda.tipos[k]; });
+    }
+    if (st.ronda.pessoa) {
+      if (st.ronda.pessoa.chave === "equipe") { ev.equipe = true; ev.pessoaNome = "Equipe"; }
+      else { ev.pessoaUid = st.ronda.pessoa.chave; ev.pessoaNome = String(st.ronda.pessoa.rot || "").slice(0, 60); }
+    }
+    var obra = String($("sx-ronda-obra").value || "").trim().replace(/\s+/g, " ").slice(0, 120); if (obra) ev.obra = obra;
+    var fin = String($("sx-ronda-finais").value || "").trim().replace(/\s+/g, " ").slice(0, 120); if (fin) ev.finais = fin;
+    var obs = String($("sx-ronda-obs").value || "").trim().slice(0, 200); if (obs) ev.obs = obs;
+    st.ultimo = { id: ref.key, ts: ts, dia: dia, pendente: true, ramo: "rondas" };
+    st.rondas[ref.key] = ev;
+    var up = {}; up["producaoSetores/rondas/" + dia + "/" + ref.key] = ev;
+    var def = S.setorDef(st.ronda.alvo);
+    var msg = "ronda no " + (def ? def.nome.toLowerCase() : st.ronda.alvo) + " · " + (n ? n + (n === 1 ? " erro" : " erros") : "sem erros");
+    st.ronda = null;
+    db().update(up).then(function () {
+      if (st.ultimo && st.ultimo.id === ref.key) st.ultimo.pendente = false;
+      if (st.online) status("Registrado " + hora(ts) + " · " + msg, "ok");
+    }).catch(function () { status("Não foi aceito. Confira e tente de novo.", "off"); });
+    if (!st.online) status("Sem internet: guardado no celular, sobe quando o sinal voltar.", "off");
+    pintar(); atualizarDesfazer();
+  }
+  if ($("sx-ronda-un")) $("sx-ronda-un").addEventListener("click", abrirRonda);
+  if ($("sx-ronda-obras")) $("sx-ronda-obras").addEventListener("click", abrirRonda);
+  if ($("sx-ronda-voltar")) $("sx-ronda-voltar").addEventListener("click", function () { st.ronda = null; pintar(); });
+  if ($("sx-ronda-cancelar")) $("sx-ronda-cancelar").addEventListener("click", function () { if (st.ronda) st.ronda = { passo: "setores", alvo: "", pessoa: null, tipos: {} }; pintar(); });
+  if ($("sx-ronda-ok")) $("sx-ronda-ok").addEventListener("click", function () { gravarRonda(true, this); });
+  if ($("sx-form-ronda")) $("sx-form-ronda").addEventListener("submit", function (ev) { ev.preventDefault(); gravarRonda(false, $("sx-ronda-salvar")); });
+
   /* ---------- contagem do dia e desfazer ---------- */
   function pintarContagem() {
     var d = def(); if (!d || !st.perfil) return;
@@ -439,7 +618,8 @@
       $("sx-hoje-nova").innerHTML = destacar(txt); $("sx-hoje-corte").innerHTML = destacar(txt);
     } else if (d.tipo === "qualidade") {
       var q = S.resumoQualidade(meus);
-      txt = "Hoje: " + q.inspecoes + (q.inspecoes === 1 ? " avaliação" : " avaliações") + " · " + q.erros + (q.erros === 1 ? " erro" : " erros") + " · " + q.comRetrabalho + " com retrabalho";
+      var nr = S.resumoRondas(st.rondas).n;
+      txt = "Hoje: " + q.inspecoes + (q.inspecoes === 1 ? " avaliação" : " avaliações") + " · " + q.erros + (q.erros === 1 ? " erro" : " erros") + " · " + q.comRetrabalho + " com retrabalho" + (nr ? " · " + nr + (nr === 1 ? " ronda" : " rondas") : "");
       $("sx-hoje-un").innerHTML = destacar(txt);
     } else {
       var u = S.resumoUnidades(meus, d.id), naObra = 0;
@@ -454,15 +634,18 @@
   function ultimoDesfazivel() {
     var u = st.ultimo;
     if (!u) return null;
-    var ainda = u.ramo === "turnos" ? (st.turnos[u.id] || u.pendente) : (st.evs[u.id] || u.pendente);
+    var ainda = u.ramo === "turnos" ? (st.turnos[u.id] || u.pendente) : (u.ramo === "rondas" ? (st.rondas[u.id] || u.pendente) : (st.evs[u.id] || u.pendente));
     if (!ainda) return null;
     return agora() - u.ts <= JANELA_DESFAZER && agora() - u.ts >= -5000 ? u : null;
   }
   function atualizarDesfazer() {
     var u = ultimoDesfazivel();
-    var prod = !!(u && u.ramo !== "turnos");
+    var prod = !!(u && !u.ramo);
     var tur = !!(u && u.ramo === "turnos");
-    ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { if ($(id)) $(id).hidden = !prod; });
+    var ron = !!(u && u.ramo === "rondas");
+    ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { if ($(id)) $(id).hidden = !(prod || ron); });
+    if ($("sx-desfazer-escolher")) $("sx-desfazer-escolher").hidden = !ron;
+    if ($("sx-desfazer-ronda")) $("sx-desfazer-ronda").hidden = !ron;
     if ($("sx-desfazer-turno")) $("sx-desfazer-turno").hidden = !tur;
   }
   function desfazer() {
@@ -472,6 +655,9 @@
     if (u.ramo === "turnos") {
       up["producaoSetores/turnos/" + u.dia + "/" + u.id] = null;
       delete st.turnos[u.id];
+    } else if (u.ramo === "rondas") {
+      up["producaoSetores/rondas/" + u.dia + "/" + u.id] = null;
+      delete st.rondas[u.id];
     } else {
       up["producaoSetores/eventos/" + u.dia + "/" + u.id] = null;
       if (u.mexeuAtual) { var a = u.atualAntes && u.atualAntes.setor ? u.atualAntes : { setor: setorAtual() }; up["setores/" + st.uid + "/atual"] = a; st.atual = copia(a); }
@@ -482,7 +668,7 @@
     db().update(up).then(function () { status("Último toque desfeito.", "ok"); }).catch(function () { status("Não deu para desfazer (passou do tempo).", "off"); });
     pintar(); atualizarDesfazer();
   }
-  ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { $(id).addEventListener("click", desfazer); });
+  ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un", "sx-desfazer-escolher", "sx-desfazer-ronda"].forEach(function (id) { if ($(id)) $(id).addEventListener("click", desfazer); });
 
   /* ---------- turno: só o botão que faz sentido; lançamentos NÃO são bloqueados (aviso, para não travar a produção) ---------- */
   function estadoTurno() { return S.resumoTurno(st.turnos, st.uid, agora()); }
