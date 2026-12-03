@@ -1,0 +1,33 @@
+/* Página dos setores (setor.html) · complementa lider.css · preto, branco e laranja #E87731 */
+select{font:inherit;font-size:20px;padding:14px;border-radius:10px;border:2px solid #444;background:#111;color:#fff;width:100%}
+select:focus{outline:none;border-color:#E87731}
+.sx-setores{display:flex;flex-direction:column;gap:14px}
+.sx-setores button{padding:26px 16px;border-radius:16px;border:3px solid #E87731;background:#111;color:#fff;font-size:26px;font-weight:900}
+.sx-setores button.atual{background:#E87731;color:#000}
+.sx-num{display:flex;gap:10px;align-items:stretch}
+.sx-num input{text-align:center;font-size:28px;font-weight:900}
+.sx-num-btn{min-width:64px;border-radius:10px;border:2px solid #E87731;background:#000;color:#E87731;font-size:32px;font-weight:900}
+.sx-planilha{cursor:default}
+.sx-prog{display:flex;flex-direction:column;gap:8px}
+.sx-prog-txt{margin:0;text-align:center;font-size:22px;font-weight:700}
+.sx-prog-txt b{color:#E87731;font-size:34px}
+.sx-prog-barra{height:16px;border-radius:999px;background:#333;overflow:hidden}
+.sx-prog-barra span{display:block;height:100%;width:0;background:#E87731;border-radius:999px;transition:width .3s}
+.sx-mais-sub{font-size:16px;font-weight:700;opacity:.85}
+.sx-fim-planilha{flex:.6;min-height:84px}
+.sx-campo{display:flex;flex-direction:column;gap:6px}
+.sx-rot{font-size:16px;font-weight:600}
+.sx-rot b{display:inline-block;min-width:34px;text-align:center;margin-left:6px;padding:2px 8px;border-radius:999px;background:#E87731;color:#000}
+.sx-dica{margin:0;color:#aaa;font-size:13px}
+.sx-sn{display:flex;gap:10px}
+.sx-sn-btn{flex:1;padding:16px;border-radius:12px;border:2px solid #444;background:#111;color:#fff;font-size:20px;font-weight:800}
+.sx-sn-btn.sel{border-color:#E87731;background:#E87731;color:#000}
+.sx-chips{display:flex;flex-wrap:wrap;gap:10px}
+.sx-chip{display:flex;align-items:stretch;border-radius:999px;border:2px solid #555;background:#111;overflow:hidden}
+.sx-chip.tem{border-color:#E87731}
+.sx-chip-add{border:0;background:none;color:#fff;font-size:17px;font-weight:700;padding:12px 14px;display:flex;gap:8px;align-items:center}
+.sx-chip-add b{min-width:26px;padding:1px 7px;border-radius:999px;background:#333;color:#fff;text-align:center}
+.sx-chip.tem .sx-chip-add b{background:#E87731;color:#000}
+.sx-chip-menos{border:0;border-left:1px solid #444;background:#000;color:#E87731;font-size:22px;font-weight:900;padding:0 14px}
+.sx-versao{margin:2px 0 0;font-size:11px;color:#555}
+.sx-fim-planilha.sx-unico{flex:1.15;min-height:110px;background:#E87731;color:#000}

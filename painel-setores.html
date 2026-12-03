@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acompanhamento da produção · Grupo HGI</title>
+<link rel="stylesheet" href="css/modulos.css?v=20261203-1100">
+<link rel="stylesheet" href="css/painel-setores.css?v=20261203-1100">
+</head>
+<body class="pagina ps">
+<div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
+  <div class="hgi-gate-card">
+    <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+    <h2 id="hgi-gate-titulo">Entrar · Grupo HGI</h2>
+    <p class="sub">Acompanhamento de todos os setores da fábrica. Só a diretoria entra aqui.</p>
+    <form id="hgi-gate-form">
+      <label>Usuário ou setor<input type="text" id="hgi-setor" autocomplete="username" required placeholder="Ex.: marcio, diretoria"></label>
+      <label>Senha<input type="password" id="hgi-senha" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p id="hgi-gate-erro" class="hgi-erro" role="alert"></p>
+    </form>
+  </div>
+</div>
+<div class="miolo">
+  <header class="topo">
+    <div class="marca">
+      <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
+      <div>
+        <h1>Fábrica</h1>
+        <p>Do corte de fio à qualidade · tempo real</p>
+      </div>
+    </div>
+    <div class="topo-lado">
+      <nav id="hgi-nav" class="hgi-modnav" aria-label="Módulos"></nav>
+      <div id="hgi-quem"></div>
+    </div>
+  </header>
+  <main id="app"></main>
+  <footer class="rodape">Grupo HGI · uso interno · lê /producaoSetores e /producaoLideres · não altera a agenda (/entregas) nem o Financeiro (/producao) · v20261203-1100</footer>
+</div>
+<script src="js/firebase-config.js?v=20261203-1100"></script>
+<script src="js/calculos.js?v=20261203-1100"></script>
+<script src="js/sessao.js?v=20261203-1100"></script>
+<script src="js/setor-calc.js?v=20261203-1100"></script>
+<script src="js/painel-setores.js?v=20261203-1100"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261202-1500";
+  var VERSAO = "20261203-1100";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -68,6 +68,8 @@
     { id: "correcao", href: "correcao.html", rot: "Correção", papeis: ["total"] },
     // Relatório por líder em tempo real (pedido do Márcio, 02/12): só diretoria, só leitura.
     { id: "relatorio-lideres", href: "relatorio-lideres.html", rot: "Relatório", papeis: ["total"] },
+    // Acompanhamento geral de todos os setores (pedido do Márcio, 03/12): só diretoria.
+    { id: "painel-setores", href: "painel-setores.html", rot: "Fábrica", papeis: ["total"] },
     // Equipe escondida da barra por enquanto (pedido do Márcio, 24/11). Para voltar: oculto: false.
     { id: "equipe", href: "equipe.html", rot: "Equipe", papeis: ["total"], oculto: EQUIPE_OCULTA }
   ];
@@ -240,6 +242,8 @@
       if (!state.papel) { HGI.sessao = state; mostrarSemPapel(); return; }
       // Líder de produção só usa a página dele (lider.html), nunca o resto do sistema.
       if (state.papel === "lider") { location.replace("lider.html"); return; }
+      // Setores da fábrica (corte, integração, acabamento, qualidade) só usam setor.html.
+      if (state.papel === "setor") { location.replace("setor.html"); return; }
       publicar();
     }).catch(function () {
       if (g !== geracao) return;

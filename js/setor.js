@@ -1,0 +1,477 @@
+/* Página dos setores (setor.html): corte de fio, corte de mangueira, integração, acabamento e qualidade.
+   Independente do resto do sistema (não usa sessao.js). Cada pessoa só vê e lança o próprio setor.
+   Lê:   /usuarios/{uid}/papel (precisa ser "setor"), /setores/{uid} (nome, setores liberados, estado atual),
+         /producaoLideres/obras (lista da semana), /producaoSetores/config/errosQualidade,
+         /producaoSetores/eventos/{hoje} filtrado pelo próprio uid.
+   Grava: /setores/{uid}/atual (setor, obra e planilha em andamento) e /producaoSetores/eventos/{hoje}/{pushId}.
+   Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
+(function () {
+  var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
+  var VERSAO = "20261203-1100";
+  var JANELA_DESFAZER = 30000;
+  var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-sem-acesso"];
+  var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
+    ultimo: null, erros: null, inspecao: null };
+  var fechar = [];
+  function $(id) { return document.getElementById(id); }
+  function mostrar(id) {
+    TELAS.forEach(function (t) { $(t).hidden = t !== id; });
+    $("sx-sair").hidden = id === "sx-login" || id === "sx-carregando";
+    $("sx-trocar-setor").hidden = !(st.perfil && setoresDe(st.perfil).length > 1) || id === "sx-setor" || id === "sx-login" || id === "sx-carregando";
+  }
+  function status(t, cls) { var el = $("sx-status"); el.textContent = t || ""; el.className = "ld-status" + (cls ? " " + cls : ""); }
+  function agora() { return Date.now() + (st.offset || 0); }
+  function hoje() { return S.diaSP(agora()); }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9]/g, ""); }
+  function dataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : ""; }
+  function hora(ts) { var d = new Date(ts); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function setoresDe(p) { return S.SETORES.map(function (s) { return s.id; }).filter(function (id) { return p && p.setores && p.setores[id] === true && id !== "fechamento"; }); }
+  function setorAtual() {
+    var ids = setoresDe(st.perfil);
+    if (st.atual && st.atual.setor && ids.indexOf(st.atual.setor) >= 0) return st.atual.setor;
+    return ids.length === 1 ? ids[0] : "";
+  }
+  function def() { return S.setorDef(setorAtual()); }
+
+  /* versão nova publicada: recarrega uma vez */
+  try {
+    fetch("versao.json?cb=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.versao || j.versao === VERSAO) return;
+      var k = "hgi-setor-recarregou-" + j.versao;
+      if (sessionStorage.getItem(k)) return;
+      sessionStorage.setItem(k, "1"); location.reload();
+    }).catch(function () {});
+  } catch (e) {}
+
+  function carregarSdk() {
+    return new Promise(function (resolve, reject) {
+      if (window.firebase && firebase.apps) { if (!firebase.apps.length) firebase.initializeApp(cfg); resolve(); return; }
+      var f = ["https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js",
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js",
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"];
+      (function prox(i) {
+        if (i >= f.length) { if (!firebase.apps.length) firebase.initializeApp(cfg); resolve(); return; }
+        var s = document.createElement("script"); s.src = f[i];
+        s.onload = function () { prox(i + 1); }; s.onerror = function () { reject(new Error("sdk")); };
+        document.head.appendChild(s);
+      })(0);
+    });
+  }
+  function db(p) { return p ? firebase.database().ref(p) : firebase.database().ref(); }
+  function ouvir(ref, ev, cb, err) { var fn = ref.on(ev, cb, err); fechar.push(function () { ref.off(ev, fn); }); }
+  function fecharTudo() { fechar.splice(0).forEach(function (f) { try { f(); } catch (e) {} }); }
+
+  /* ---------- login ---------- */
+  function msgAuth(e) {
+    var c = e && e.code || "";
+    if (/invalid-email|user-not-found|wrong-password|invalid-credential|invalid-login-credentials/.test(c)) return "Usuário ou senha incorretos.";
+    if (c === "auth/too-many-requests") return "Muitas tentativas. Espere um pouco e tente de novo.";
+    if (c === "auth/network-request-failed" || (e && e.message === "sdk")) return "Sem internet. Confira o sinal e tente de novo.";
+    return "Não foi possível entrar. Tente de novo.";
+  }
+  $("sx-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var u = norm($("sx-usuario").value), s = $("sx-senha").value;
+    $("sx-erro").textContent = "";
+    if (!u || !s) { $("sx-erro").textContent = "Informe usuário e senha."; return; }
+    $("sx-entrar").disabled = true;
+    carregarSdk().then(function () {
+      return firebase.auth().signInWithEmailAndPassword(u + "@setor.grupohgi.com.br", s);
+    }).catch(function (e) { $("sx-erro").textContent = msgAuth(e); }).then(function () { $("sx-entrar").disabled = false; });
+  });
+  $("sx-sair").addEventListener("click", function () {
+    fecharTudo();
+    firebase.auth().signOut().then(function () { location.reload(); });
+  });
+
+  /* ---------- sessão ---------- */
+  function aoUsuario(user) {
+    fecharTudo();
+    st.uid = ""; st.perfil = null; st.atual = {}; st.evs = {}; st.ultimo = null;
+    if (!user) { $("sx-quem").innerHTML = ""; mostrar("sx-login"); status(""); return; }
+    mostrar("sx-carregando");
+    st.uid = user.uid;
+    db("usuarios/" + user.uid + "/papel").once("value").then(function (s) {
+      var p = s.val();
+      if (p === "lider") { location.replace("lider.html"); return; }
+      if (p !== "setor") {
+        $("sx-sem-acesso-txt").textContent = "Este usuário não é de um setor da produção. A diretoria usa o painel normal.";
+        mostrar("sx-sem-acesso"); return;
+      }
+      ligar(user.uid);
+    }).catch(function () {
+      $("sx-sem-acesso-txt").textContent = "Não foi possível ler o seu acesso. Peça ao Márcio para liberar este usuário.";
+      mostrar("sx-sem-acesso");
+    });
+  }
+  function ligar(uid) {
+    ouvir(db(".info/serverTimeOffset"), "value", function (s) { st.offset = +s.val() || 0; });
+    ouvir(db(".info/connected"), "value", function (s) {
+      st.online = !!s.val();
+      if (!st.online) status("Sem internet: os toques ficam guardados e sobem quando o sinal voltar.", "off");
+      else status("Conectado · aparece no painel da diretoria na hora", "ok");
+    });
+    ouvir(db("setores/" + uid), "value", function (s) {
+      var p = s.val();
+      if (!p || p.ativo !== true || !setoresDe(p).length) {
+        $("sx-sem-acesso-txt").textContent = "Seu acesso ainda não foi ativado. Fale com o Márcio.";
+        mostrar("sx-sem-acesso"); return;
+      }
+      st.perfil = p; st.atual = p.atual || {};
+      pintarQuem();
+      pintar();
+    }, function () { $("sx-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro."; mostrar("sx-sem-acesso"); });
+    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (st.perfil) pintar(); }, function () { st.obras = {}; });
+    ouvir(db("producaoSetores/config/errosQualidade"), "value", function (s) { st.erros = s.val() || null; }, function () {});
+    ouvirDia();
+    setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); }, 5000);
+  }
+  var offDia = null;
+  function ouvirDia() {
+    if (offDia) offDia();
+    st.dia = hoje(); st.evs = {};
+    var ref = db("producaoSetores/eventos/" + st.dia).orderByChild("uid").equalTo(st.uid);
+    var fn = ref.on("value", function (s) { st.evs = s.val() || {}; pintarContagem(); }, function () {});
+    offDia = function () { ref.off("value", fn); };
+    fechar.push(function () { if (offDia) offDia(); offDia = null; });
+  }
+  function pintarQuem() {
+    var q = $("sx-quem"); q.innerHTML = "";
+    q.appendChild(document.createTextNode(st.perfil.nome || ""));
+    var sm = document.createElement("small"); var d = def(); sm.textContent = d ? d.nome : "Produção"; q.appendChild(sm);
+  }
+
+  /* ---------- telas ---------- */
+  function pintar() {
+    if (!st.perfil) return;
+    pintarQuem();
+    var d = def();
+    if (!d || st.escolhendoSetor) { pintarSetores(); mostrar("sx-setor"); return; }
+    if (st.inspecao) { mostrar("sx-inspecao"); return; }
+    if (d.tipo === "corte") {
+      if (st.atual.planilha && st.atual.planilha.id) { pintarPlanilha(); mostrar("sx-corte"); }
+      else if ($("sx-nova").hidden) { prepararNova(); mostrar("sx-nova"); }
+      pintarContagem(); return;
+    }
+    if (!st.atual.obraId || st.trocandoObra) { pintarObras(); mostrar("sx-escolher"); return; }
+    pintarUnidade(); mostrar("sx-unidade"); pintarContagem();
+  }
+  function pintarSetores() {
+    var box = $("sx-setores"); box.innerHTML = "";
+    setoresDe(st.perfil).forEach(function (id) {
+      var b = document.createElement("button"); b.type = "button";
+      b.textContent = S.setorDef(id).nome;
+      if (st.atual.setor === id) b.className = "atual";
+      b.onclick = function () { escolherSetor(id); };
+      box.appendChild(b);
+    });
+  }
+  function escolherSetor(id) {
+    st.escolhendoSetor = false;
+    if (st.atual.setor === id) { pintar(); return; }
+    var novo = { setor: id };
+    st.atual = novo; st.ultimo = null;
+    $("sx-nova").hidden = true;
+    pintar();
+    db("setores/" + st.uid + "/atual").set(novo).catch(function () { status("Não foi possível salvar o setor. Tente de novo.", "off"); });
+  }
+  $("sx-trocar-setor").addEventListener("click", function () {
+    if (st.atual.planilha && st.atual.planilha.id) { alert("Termine a planilha em andamento (Fim da planilha) antes de trocar de setor."); return; }
+    st.escolhendoSetor = true; pintar();
+  });
+
+  function listaObras() {
+    return Object.keys(st.obras || {}).sort(function (a, b) {
+      var x = st.obras[a], y = st.obras[b];
+      return (x.dataPrevista || "9").localeCompare(y.dataPrevista || "9") || String(x.nome).localeCompare(String(y.nome), "pt");
+    });
+  }
+  function pintarObras() {
+    var box = $("sx-obras"); box.innerHTML = "";
+    var ids = listaObras();
+    if (!ids.length) { var p = document.createElement("p"); p.className = "vazio"; p.textContent = "A lista da semana ainda não chegou. Use “Obra não está na lista”."; box.appendChild(p); }
+    ids.forEach(function (id) {
+      var o = st.obras[id], b = document.createElement("button");
+      b.type = "button";
+      if (st.atual.obraId === id) b.className = "atual";
+      b.appendChild(document.createTextNode(o.nome));
+      var sm = document.createElement("small");
+      sm.textContent = [o.qtd ? o.qtd + " aptos" : "", o.dataPrevista ? (o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista) : "sem data"].filter(Boolean).join(" · ");
+      b.appendChild(sm);
+      b.onclick = function () { escolherObra(id, o.nome); };
+      box.appendChild(b);
+    });
+    $("sx-cancelar-troca").hidden = !st.atual.obraId;
+  }
+  function escolherObra(id, nome) {
+    var v = { setor: setorAtual(), obraId: String(id).slice(0, 120), obra: String(nome).slice(0, 120), desde: agora() };
+    st.trocandoObra = false; st.atual = v; pintar();
+    db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
+  }
+  $("sx-form-outra").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var n = $("sx-outra-nome").value.trim();
+    if (!n) return;
+    escolherObra("digitada-" + norm(n).slice(0, 60), n);
+    $("sx-outra-nome").value = "";
+  });
+  $("sx-obra").addEventListener("click", function () { st.trocandoObra = true; pintar(); });
+  $("sx-cancelar-troca").addEventListener("click", function () { st.trocandoObra = false; pintar(); });
+  $("sx-finalizar").addEventListener("click", function () {
+    if (!st.atual.obraId) return;
+    if (!confirm("Finalizar a obra " + st.atual.obra + "?\nDepois você escolhe a próxima.")) return;
+    var v = { setor: setorAtual() };
+    st.atual = v; st.ultimo = null;
+    db("setores/" + st.uid + "/atual").set(v);
+    pintar();
+  });
+
+  function pintarUnidade() {
+    var d = def(), q = d.tipo === "qualidade";
+    $("sx-obra-nome").textContent = st.atual.obra || "";
+    var o = st.obras[st.atual.obraId], info = [];
+    if (o && o.qtd) info.push(o.qtd + " aptos planejados");
+    if (o && o.dataPrevista) info.push((o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista));
+    if (st.atual.desde) info.push("desde " + dataBR(S.diaSP(st.atual.desde)) + " " + hora(st.atual.desde));
+    $("sx-obra-info").textContent = info.join(" · ");
+    $("sx-mais-hall-mais").textContent = q ? "✓" : "+1";
+    $("sx-mais-laje-mais").textContent = q ? "✓" : "+1";
+    $("sx-mais-hall-txt").textContent = q ? "Avaliar hall" : "Mais um hall";
+    $("sx-mais-laje-txt").textContent = q ? "Avaliar laje" : "Mais uma laje";
+  }
+
+  /* ---------- corte: planilha ---------- */
+  function prepararNova() {
+    var sel = $("sx-cliente"), atual = st.atual.obraId || "";
+    sel.innerHTML = "";
+    var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Escolha o cliente / obra"; sel.appendChild(o0);
+    var ids = listaObras(), achou = false;
+    ids.forEach(function (id) {
+      var o = document.createElement("option"); o.value = id; o.textContent = st.obras[id].nome; if (id === atual) { o.selected = true; achou = true; } sel.appendChild(o);
+    });
+    if (atual && !achou && st.atual.obra) { var oa = document.createElement("option"); oa.value = atual; oa.textContent = st.atual.obra; oa.selected = true; sel.appendChild(oa); }
+    var ou = document.createElement("option"); ou.value = "__outro"; ou.textContent = "Outro cliente (digitar)…"; sel.appendChild(ou);
+    $("sx-cliente-outro-rot").hidden = true;
+    $("sx-erro-planilha").textContent = "";
+  }
+  $("sx-cliente").addEventListener("change", function () { $("sx-cliente-outro-rot").hidden = this.value !== "__outro"; if (this.value === "__outro") $("sx-cliente-outro").focus(); });
+  Array.prototype.forEach.call(document.querySelectorAll(".sx-num-btn"), function (b) {
+    b.addEventListener("click", function () {
+      var i = $("sx-paginas"), v = Math.round(+i.value || 1) + (+b.getAttribute("data-passo"));
+      i.value = Math.max(1, Math.min(500, v));
+    });
+  });
+  $("sx-form-planilha").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var sel = $("sx-cliente").value, obraId, obra;
+    if (sel === "__outro") { obra = $("sx-cliente-outro").value.trim(); obraId = obra ? "digitada-" + norm(obra).slice(0, 60) : ""; }
+    else if (sel) { obraId = sel; obra = (st.obras[sel] && st.obras[sel].nome) || (sel === st.atual.obraId ? st.atual.obra : sel); }
+    var finais = $("sx-finais").value.trim().replace(/\s+/g, " ");
+    var pags = Math.round(+$("sx-paginas").value);
+    var err = !obraId ? "Escolha o cliente." : !finais ? "Informe o final ou os finais." : !(pags >= 1 && pags <= 500) ? "Páginas: de 1 a 500." : "";
+    $("sx-erro-planilha").textContent = err;
+    if (err) return;
+    var ts = agora(), dia = hoje();
+    var ref = db("producaoSetores/eventos/" + dia).push();
+    var pl = { id: ref.key, obraId: String(obraId).slice(0, 120), obra: String(obra).slice(0, 120), finais: finais.slice(0, 120), paginas: pags, feitas: 0, inicio: ts, ultimoTs: ts };
+    var ev0 = base(ts, pl.obraId, pl.obra);
+    ev0.tipo = "inicio"; ev0.planilhaId = pl.id; ev0.finais = pl.finais; ev0.paginas = pags; ev0.pagina = 0; ev0.inicioPlanilha = ts;
+    var antes = copia(st.atual);
+    var novoAtual = { setor: setorAtual(), obraId: pl.obraId, obra: pl.obra, desde: ts, planilha: pl };
+    gravar(dia, ref.key, ev0, novoAtual, antes, "Planilha começada · " + pags + " " + (pags === 1 ? "página" : "páginas"));
+    $("sx-finais").value = ""; $("sx-paginas").value = 1;
+  });
+  function pintarPlanilha() {
+    var pl = st.atual.planilha, pr = S.progressoPlanilha(pl);
+    $("sx-pl-cliente").textContent = pl.obra || "";
+    $("sx-pl-finais").textContent = "Finais: " + (pl.finais || "—") + " · começou " + hora(pl.inicio);
+    $("sx-pl-atual").textContent = pr.atual;
+    $("sx-pl-total").textContent = pr.total;
+    $("sx-pl-barra").style.width = pr.pct + "%";
+    /* última página: um botão só, "Fim da planilha" */
+    $("sx-fim-pagina").hidden = pr.ultimaPagina;
+    $("sx-fim-pagina-sub").textContent = "conclui a página " + pr.atual;
+    $("sx-fim-planilha").classList.toggle("sx-unico", pr.ultimaPagina);
+  }
+  function copia(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
+  function base(ts, obraId, obra) {
+    return { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: setorAtual(), obraId: String(obraId).slice(0, 120), obra: String(obra).slice(0, 120), ts: ts };
+  }
+  var travado = false;
+  function trava(botao) {
+    if (travado) return false;
+    travado = true; setTimeout(function () { travado = false; }, 700);
+    if (botao) { botao.classList.add("toque"); setTimeout(function () { botao.classList.remove("toque"); }, 150); }
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+    return true;
+  }
+  /* Grava evento + estado atual numa atualização só (offline: fica na fila do aparelho). */
+  function gravar(dia, id, ev, novoAtual, atualAntes, msg) {
+    var up = {};
+    up["producaoSetores/eventos/" + dia + "/" + id] = ev;
+    if (novoAtual !== undefined) { up["setores/" + st.uid + "/atual"] = novoAtual; st.atual = copia(novoAtual) || {}; }
+    st.ultimo = { id: id, ts: ev.ts, dia: dia, pendente: true, atualAntes: atualAntes, mexeuAtual: novoAtual !== undefined };
+    st.evs[id] = ev;
+    db().update(up).then(function () {
+      if (st.ultimo && st.ultimo.id === id) st.ultimo.pendente = false;
+      if (st.online) status("Registrado " + hora(ev.ts) + " · " + msg, "ok");
+    }).catch(function () { status("Não foi aceito. Confira e tente de novo.", "off"); });
+    if (!st.online) status("Sem internet: guardado no celular, sobe quando o sinal voltar.", "off");
+    pintar(); atualizarDesfazer();
+  }
+  function fimPagina(fecha, botao) {
+    var pl = st.atual.planilha;
+    if (!pl || !pl.id || !trava(botao)) return;
+    var pr = S.progressoPlanilha(pl);
+    if (fecha && !pr.ultimaPagina && !confirm("Fim da planilha na página " + pr.atual + " de " + pr.total + "?")) return;
+    if (pr.ultimaPagina) fecha = true;
+    var ts = agora(), dia = hoje(), ref = db("producaoSetores/eventos/" + dia).push();
+    var ev = base(ts, pl.obraId, pl.obra);
+    ev.tipo = fecha ? "fim" : "pagina"; ev.planilhaId = pl.id; ev.finais = pl.finais; ev.paginas = pr.total; ev.pagina = pr.atual;
+    ev.inicio = +pl.ultimoTs || +pl.inicio; ev.inicioPlanilha = +pl.inicio;
+    var antes = copia(st.atual), novo = copia(st.atual);
+    if (fecha) delete novo.planilha;
+    else { novo.planilha.feitas = pr.atual; novo.planilha.ultimoTs = ts; }
+    if (fecha) $("sx-nova").hidden = true;
+    gravar(dia, ref.key, ev, novo, antes, fecha ? "planilha concluída (" + pr.atual + " de " + pr.total + ")" : "página " + pr.atual + " de " + pr.total);
+  }
+  $("sx-fim-pagina").addEventListener("click", function () { fimPagina(false, this); });
+  $("sx-fim-planilha").addEventListener("click", function () { fimPagina(true, this); });
+
+  /* ---------- integração / acabamento: +1 laje ou hall ---------- */
+  function inicioItem(ts) {
+    var ini = 0, dia = S.diaSP(ts);
+    S.lista(st.evs).forEach(function (e) { if (e.setor === setorAtual() && Number(e.qtd) > 0 && e.ts < ts && e.ts > ini) ini = e.ts; });
+    if (st.atual.desde && S.diaSP(st.atual.desde) === dia && st.atual.desde > ini && st.atual.desde < ts) ini = st.atual.desde;
+    return ini || 0;
+  }
+  function lancarUnidade(unidade, botao) {
+    var d = def();
+    if (!st.atual.obraId || !d) return;
+    if (d.tipo === "qualidade") { abrirInspecao(unidade); return; }
+    if (!trava(botao)) return;
+    var ts = agora(), dia = hoje(), ref = db("producaoSetores/eventos/" + dia).push();
+    var ev = base(ts, st.atual.obraId, st.atual.obra);
+    ev.tipo = "unidade"; ev.unidade = unidade; ev.qtd = 1;
+    var ini = inicioItem(ts); if (ini) ev.inicio = ini;
+    gravar(dia, ref.key, ev, undefined, null, unidade === "hall" ? "1 hall" : "1 laje");
+  }
+  ["sx-mais-hall", "sx-mais-laje"].forEach(function (id) {
+    var b = $(id);
+    b.addEventListener("click", function () { lancarUnidade(b.getAttribute("data-unidade"), b); });
+  });
+
+  /* ---------- qualidade: avaliação ---------- */
+  function tiposErro() {
+    var t = st.erros && typeof st.erros === "object" && Object.keys(st.erros).length ? st.erros : S.ERROS_PADRAO;
+    return Object.keys(t).map(function (k) { return { k: k, rot: String(t[k]) }; });
+  }
+  function abrirInspecao(unidade) {
+    st.inspecao = { unidade: unidade, retrabalho: false, tipos: {}, abertoEm: agora() };
+    $("sx-in-titulo").textContent = unidade === "hall" ? "Avaliar hall" : "Avaliar laje";
+    $("sx-in-obra").textContent = st.atual.obra || "";
+    $("sx-in-peso").value = ""; $("sx-in-obs").value = "";
+    marcarRetrabalho(false); pintarChips();
+    mostrar("sx-inspecao");
+    window.scrollTo(0, 0);
+  }
+  function marcarRetrabalho(v) {
+    if (st.inspecao) st.inspecao.retrabalho = v;
+    $("sx-in-rt-sim").classList.toggle("sel", v); $("sx-in-rt-sim").setAttribute("aria-pressed", v ? "true" : "false");
+    $("sx-in-rt-nao").classList.toggle("sel", !v); $("sx-in-rt-nao").setAttribute("aria-pressed", v ? "false" : "true");
+  }
+  $("sx-in-rt-sim").addEventListener("click", function () { marcarRetrabalho(true); });
+  $("sx-in-rt-nao").addEventListener("click", function () { marcarRetrabalho(false); });
+  function totalErros() { var n = 0; Object.keys(st.inspecao.tipos).forEach(function (k) { n += st.inspecao.tipos[k]; }); return n; }
+  function pintarChips() {
+    var box = $("sx-in-chips"); box.innerHTML = "";
+    tiposErro().forEach(function (t) {
+      var n = st.inspecao.tipos[t.k] || 0;
+      var w = document.createElement("div"); w.className = "sx-chip" + (n ? " tem" : "");
+      var a = document.createElement("button"); a.type = "button"; a.className = "sx-chip-add";
+      a.appendChild(document.createTextNode(t.rot));
+      var b = document.createElement("b"); b.textContent = n; a.appendChild(b);
+      a.onclick = function () { st.inspecao.tipos[t.k] = Math.min(99, (st.inspecao.tipos[t.k] || 0) + 1); pintarChips(); };
+      w.appendChild(a);
+      if (n) {
+        var m = document.createElement("button"); m.type = "button"; m.className = "sx-chip-menos"; m.textContent = "−"; m.setAttribute("aria-label", "Tirar 1 erro de " + t.rot);
+        m.onclick = function () { st.inspecao.tipos[t.k] = Math.max(0, (st.inspecao.tipos[t.k] || 0) - 1); if (!st.inspecao.tipos[t.k]) delete st.inspecao.tipos[t.k]; pintarChips(); };
+        w.appendChild(m);
+      }
+      box.appendChild(w);
+    });
+    $("sx-in-total").textContent = totalErros();
+  }
+  $("sx-in-cancelar").addEventListener("click", function () { st.inspecao = null; pintar(); });
+  $("sx-form-inspecao").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!st.inspecao || !trava($("sx-in-registrar"))) return;
+    var pesoTxt = String($("sx-in-peso").value || "").replace(",", ".").trim();
+    var peso = pesoTxt === "" ? null : Number(pesoTxt);
+    if (peso != null && !(isFinite(peso) && peso >= 0 && peso <= 100000)) { status("Peso inválido.", "off"); return; }
+    var ts = agora(), dia = hoje(), ref = db("producaoSetores/eventos/" + dia).push();
+    var e = base(ts, st.atual.obraId, st.atual.obra);
+    e.tipo = "inspecao"; e.unidade = st.inspecao.unidade; e.qtd = 1;
+    var ini = inicioItem(ts); if (ini) e.inicio = ini;
+    if (peso != null) e.peso = Math.round(peso * 100) / 100;
+    e.retrabalho = !!st.inspecao.retrabalho;
+    e.erros = totalErros();
+    if (e.erros) { e.tiposErro = {}; Object.keys(st.inspecao.tipos).forEach(function (k) { if (st.inspecao.tipos[k] > 0) e.tiposErro[k] = st.inspecao.tipos[k]; }); }
+    var obs = $("sx-in-obs").value.trim(); if (obs) e.obs = obs.slice(0, 200);
+    var un = st.inspecao.unidade;
+    st.inspecao = null;
+    gravar(dia, ref.key, e, undefined, null, (un === "hall" ? "hall avaliado" : "laje avaliada") + " · " + (e.erros ? e.erros + (e.erros === 1 ? " erro" : " erros") : "sem erro"));
+  });
+
+  /* ---------- contagem do dia e desfazer ---------- */
+  function pintarContagem() {
+    var d = def(); if (!d || !st.perfil) return;
+    var meus = {}; Object.keys(st.evs).forEach(function (k) { var e = st.evs[k]; if (e && e.setor === d.id) meus[k] = e; });
+    var txt = "";
+    if (d.tipo === "corte") {
+      var c = S.resumoCorte(meus, d.id);
+      txt = "Hoje: " + c.paginas + (c.paginas === 1 ? " página" : " páginas") + " · " + c.planilhasFim + (c.planilhasFim === 1 ? " planilha concluída" : " planilhas concluídas");
+      $("sx-hoje-nova").innerHTML = destacar(txt); $("sx-hoje-corte").innerHTML = destacar(txt);
+    } else if (d.tipo === "qualidade") {
+      var q = S.resumoQualidade(meus);
+      txt = "Hoje: " + q.inspecoes + (q.inspecoes === 1 ? " avaliação" : " avaliações") + " · " + q.erros + (q.erros === 1 ? " erro" : " erros") + " · " + q.comRetrabalho + " com retrabalho";
+      $("sx-hoje-un").innerHTML = destacar(txt);
+    } else {
+      var u = S.resumoUnidades(meus, d.id), naObra = 0;
+      Object.keys(meus).forEach(function (k) { if (meus[k].obraId === st.atual.obraId) naObra++; });
+      txt = "Hoje: " + u.principal + (u.principal === 1 ? " laje" : " lajes") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
+      if (naObra !== u.total) txt += " · " + naObra + " nesta obra";
+      $("sx-hoje-un").innerHTML = destacar(txt);
+    }
+    atualizarDesfazer();
+  }
+  function destacar(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/(\d+)/g, "<b>$1</b>"); }
+  function ultimoDesfazivel() {
+    var u = st.ultimo;
+    if (!u) return null;
+    if (!st.evs[u.id] && !u.pendente) return null;
+    return agora() - u.ts <= JANELA_DESFAZER && agora() - u.ts >= -5000 ? u : null;
+  }
+  function atualizarDesfazer() {
+    var vis = !!ultimoDesfazivel();
+    ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { $(id).hidden = !vis; });
+  }
+  function desfazer() {
+    var u = ultimoDesfazivel();
+    if (!u) { atualizarDesfazer(); return; }
+    var up = {};
+    up["producaoSetores/eventos/" + u.dia + "/" + u.id] = null;
+    if (u.mexeuAtual) { var a = u.atualAntes && u.atualAntes.setor ? u.atualAntes : { setor: setorAtual() }; up["setores/" + st.uid + "/atual"] = a; st.atual = copia(a); }
+    delete st.evs[u.id];
+    st.ultimo = null;
+    $("sx-nova").hidden = true;
+    db().update(up).then(function () { status("Último toque desfeito.", "ok"); }).catch(function () { status("Não deu para desfazer (passou do tempo).", "off"); });
+    pintar(); atualizarDesfazer();
+  }
+  ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { $(id).addEventListener("click", desfazer); });
+
+  mostrar("sx-carregando");
+  carregarSdk().then(function () {
+    firebase.auth().onAuthStateChanged(aoUsuario);
+  }).catch(function () { mostrar("sx-login"); $("sx-erro").textContent = "Sem internet para carregar a página. Tente de novo."; });
+})();

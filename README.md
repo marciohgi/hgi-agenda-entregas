@@ -191,3 +191,11 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - Correção (só diretoria): botão **Correção** nos Velocímetros ou `correcao.html`. Lista os lançamentos do dia (data escolhida), apaga um toque errado ou lança +1. O registro vai para `/producaoLideres/correcoes`. Líderes não entram nesta tela.
 
 - Relatório por líder (só diretoria, só leitura): `relatorio-lideres.html` (botão **Relatório** nos Velocímetros e na Correção). Ao vivo de `/producaoLideres/eventos`: cartões por líder (hoje, 1º/último lançamento, intervalo médio e unidades/hora, semana e média diária), gráficos de linha (acumulado por hora e total por dia da semana), tabela filtrável com correções marcadas, resumo por obra, CSV e impressão/PDF. Regra de produtividade: intervalo médio = (último − primeiro) ÷ (n − 1); unidades/hora = 60 ÷ intervalo médio; exige 2+ lançamentos e 10+ min. Regras do banco inalteradas (a leitura de todos os eventos já era só do papel `total`).
+
+## Setores da fábrica (03/12/2026, v20261203-1100)
+- `setor.html` (celular): corte de fio, corte de mangueira, integração, acabamento e qualidade. Papel `setor` em `/usuarios/{uid}`; perfil em `/setores/{uid}` (`nome`, `setores`, `ativo`, `atual`). Eventos em `/producaoSetores/eventos/{AAAA-MM-DD}`.
+  - Corte: cliente + finais + nº de páginas → "Fim de página" / "Fim da planilha" (página X de N).
+  - Integração/acabamento: +1 laje / +1 hall. Qualidade: avaliar laje/hall com peso, retrabalho e erros por tipo.
+- `painel-setores.html` (diretoria): uma linha por setor com barra de 12 segmentos, % da meta, tempo médio; tela cheia e modo TV (`?tv=1`).
+- Metas e tipos de erro: `/producaoSetores/config` (só diretoria). Fechamento continua em `lider.html` (`/producaoLideres`).
+- Cálculos: `js/setor-calc.js`, testes `node test/setor-calc.test.js`.

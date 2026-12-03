@@ -5,7 +5,7 @@
    Grava: /lideres/{uid}/obra (obra atual) e /producaoLideres/eventos/{hoje}/{pushId} (+1 com horário). Nunca grava em /entregas. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, L = window.HGILiderCalc;
-  var VERSAO = "20261202-1500";
+  var VERSAO = "20261203-1100";
   var JANELA_DESFAZER = 30000;
   var st = { uid: "", perfil: null, obras: {}, obra: null, evs: {}, offset: 0, online: true, trocando: false, ultimoLocal: null };
   var fechar = [];
@@ -79,6 +79,7 @@
     mostrar("ld-carregando");
     st.uid = user.uid;
     db("usuarios/" + user.uid + "/papel").once("value").then(function (s) {
+      if (s.val() === "setor") { location.replace("setor.html"); return; }
       if (s.val() !== "lider") {
         $("ld-sem-acesso-txt").textContent = "Este usuário não é de líder de produção. A diretoria usa o painel normal.";
         mostrar("ld-sem-acesso"); return;

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Produção · Setor · Grupo HGI</title>
+<link rel="stylesheet" href="css/lider.css?v=20261203-1100">
+<link rel="stylesheet" href="css/setor.css?v=20261203-1100">
+</head>
+<body>
+<!-- Página de lançamento dos SETORES (corte de fio, corte de mangueira, integração, acabamento, qualidade).
+     Independente do resto do sistema. Só grava em /producaoSetores/eventos e em /setores/{uid}/atual. O fechamento continua em lider.html. -->
+<header class="ld-topo">
+  <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
+  <div class="ld-quem" id="sx-quem"></div>
+</header>
+
+<main id="sx-login" class="ld-tela" hidden>
+  <h1>Produção</h1>
+  <p class="ld-sub">Acesso do setor</p>
+  <form id="sx-form" autocomplete="on">
+    <label>Usuário<input type="text" id="sx-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Ex.: robson"></label>
+    <label>Senha<input type="password" id="sx-senha" autocomplete="current-password" required></label>
+    <button type="submit" class="ld-btn-entrar" id="sx-entrar">Entrar</button>
+    <p class="ld-erro" id="sx-erro" role="alert"></p>
+  </form>
+</main>
+
+<main id="sx-carregando" class="ld-tela ld-centro"><p class="ld-sub">Carregando…</p></main>
+
+<!-- quem trabalha em mais de um setor (ex.: João Paulo, corte de fio e de mangueira) -->
+<main id="sx-setor" class="ld-tela" hidden>
+  <h2>Em qual setor você está agora?</h2>
+  <div id="sx-setores" class="sx-setores"></div>
+</main>
+
+<!-- obra (integração, acabamento, qualidade) -->
+<main id="sx-escolher" class="ld-tela" hidden>
+  <h2>Em qual obra você está?</h2>
+  <p class="ld-sub">Toque na obra. Ela fica marcada até você finalizar ou trocar.</p>
+  <div id="sx-obras" class="ld-obras"></div>
+  <details class="ld-outra">
+    <summary>Obra não está na lista</summary>
+    <form id="sx-form-outra">
+      <label>Nome da obra<input type="text" id="sx-outra-nome" maxlength="80" required></label>
+      <button type="submit" class="ld-btn-sec">Usar esta obra</button>
+    </form>
+  </details>
+  <button type="button" class="ld-link" id="sx-cancelar-troca" hidden>Voltar sem trocar</button>
+</main>
+
+<!-- corte: nova planilha -->
+<main id="sx-nova" class="ld-tela" hidden>
+  <h2>Nova planilha de corte</h2>
+  <form id="sx-form-planilha" class="sx-form">
+    <label>Cliente
+      <select id="sx-cliente" required></select>
+    </label>
+    <label id="sx-cliente-outro-rot" hidden>Nome do cliente<input type="text" id="sx-cliente-outro" maxlength="80"></label>
+    <label>Final ou finais<input type="text" id="sx-finais" maxlength="120" required placeholder="Ex.: 01, 02, 05" autocomplete="off"></label>
+    <label>Páginas da planilha
+      <div class="sx-num">
+        <button type="button" class="sx-num-btn" data-passo="-1" aria-label="Menos uma página">−</button>
+        <input type="number" id="sx-paginas" inputmode="numeric" min="1" max="500" value="1" required>
+        <button type="button" class="sx-num-btn" data-passo="1" aria-label="Mais uma página">+</button>
+      </div>
+    </label>
+    <button type="submit" class="ld-btn-entrar">Começar planilha</button>
+    <p class="ld-erro" id="sx-erro-planilha" role="alert"></p>
+  </form>
+  <p class="ld-hoje" id="sx-hoje-nova"></p>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="sx-desfazer-nova" hidden>↶ Desfazer último</button>
+  </div>
+</main>
+
+<!-- corte: planilha em andamento -->
+<main id="sx-corte" class="ld-tela" hidden>
+  <div class="ld-obra sx-planilha">
+    <span class="ld-obra-rot">Planilha em andamento</span>
+    <span class="ld-obra-nome" id="sx-pl-cliente"></span>
+    <span class="ld-obra-info" id="sx-pl-finais"></span>
+  </div>
+  <div class="sx-prog">
+    <p class="sx-prog-txt">Página <b id="sx-pl-atual">1</b> de <b id="sx-pl-total">1</b></p>
+    <div class="sx-prog-barra"><span id="sx-pl-barra"></span></div>
+  </div>
+  <div class="ld-mais-grupo">
+    <button type="button" class="ld-mais" id="sx-fim-pagina">
+      <span class="ld-mais-txt">Fim de página</span>
+      <span class="sx-mais-sub" id="sx-fim-pagina-sub"></span>
+    </button>
+    <button type="button" class="ld-mais ld-mais-apto sx-fim-planilha" id="sx-fim-planilha">
+      <span class="ld-mais-txt">Fim da planilha</span>
+    </button>
+  </div>
+  <p class="ld-hoje" id="sx-hoje-corte"></p>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="sx-desfazer-corte" hidden>↶ Desfazer último</button>
+  </div>
+</main>
+
+<!-- integração / acabamento / qualidade -->
+<main id="sx-unidade" class="ld-tela" hidden>
+  <button type="button" class="ld-obra" id="sx-obra" aria-label="Obra atual. Toque para trocar.">
+    <span class="ld-obra-rot">Obra</span>
+    <span class="ld-obra-nome" id="sx-obra-nome"></span>
+    <span class="ld-obra-info" id="sx-obra-info"></span>
+    <span class="ld-obra-trocar">Trocar ›</span>
+  </button>
+  <div class="ld-mais-grupo">
+    <button type="button" class="ld-mais ld-mais-hall" id="sx-mais-hall" data-unidade="hall">
+      <span class="ld-mais-mais" id="sx-mais-hall-mais">+1</span>
+      <span class="ld-mais-txt" id="sx-mais-hall-txt">Mais um hall</span>
+    </button>
+    <button type="button" class="ld-mais ld-mais-apto" id="sx-mais-laje" data-unidade="laje">
+      <span class="ld-mais-mais" id="sx-mais-laje-mais">+1</span>
+      <span class="ld-mais-txt" id="sx-mais-laje-txt">Mais uma laje</span>
+    </button>
+  </div>
+  <p class="ld-hoje" id="sx-hoje-un"></p>
+  <div class="ld-rodape-acoes">
+    <button type="button" class="ld-desfazer" id="sx-desfazer-un" hidden>↶ Desfazer último</button>
+    <button type="button" class="ld-link" id="sx-finalizar">Finalizar obra</button>
+  </div>
+</main>
+
+<!-- qualidade: avaliação de uma laje ou hall -->
+<main id="sx-inspecao" class="ld-tela" hidden>
+  <h2 id="sx-in-titulo">Avaliar laje</h2>
+  <p class="ld-sub" id="sx-in-obra"></p>
+  <form id="sx-form-inspecao" class="sx-form">
+    <label>Peso (kg)<input type="number" id="sx-in-peso" inputmode="decimal" min="0" max="100000" step="0.01" placeholder="Ex.: 12,5"></label>
+    <div class="sx-campo">
+      <span class="sx-rot">Retrabalho?</span>
+      <div class="sx-sn" role="group" aria-label="Retrabalho">
+        <button type="button" id="sx-in-rt-nao" class="sx-sn-btn sel" aria-pressed="true">Não</button>
+        <button type="button" id="sx-in-rt-sim" class="sx-sn-btn" aria-pressed="false">Sim</button>
+      </div>
+    </div>
+    <div class="sx-campo">
+      <span class="sx-rot">Erros encontrados <b id="sx-in-total">0</b></span>
+      <p class="sx-dica">Toque no tipo para somar 1 erro. Use − para tirar. Sem erro: só registrar.</p>
+      <div id="sx-in-chips" class="sx-chips"></div>
+    </div>
+    <label>Observação (opcional)<input type="text" id="sx-in-obs" maxlength="200" autocomplete="off"></label>
+    <button type="submit" class="ld-btn-entrar" id="sx-in-registrar">Registrar avaliação</button>
+    <button type="button" class="ld-link" id="sx-in-cancelar">Cancelar</button>
+  </form>
+</main>
+
+<main id="sx-sem-acesso" class="ld-tela ld-centro" hidden>
+  <h2>Página dos setores</h2>
+  <p class="ld-sub" id="sx-sem-acesso-txt">Este usuário não é de um setor da produção.</p>
+  <a class="ld-btn-sec" href="index.html">Abrir o painel</a>
+</main>
+
+<p class="ld-status" id="sx-status" aria-live="polite"></p>
+<footer class="ld-pe">
+  <button type="button" class="ld-link" id="sx-trocar-setor" hidden>Trocar setor</button>
+  <button type="button" class="ld-link" id="sx-sair" hidden>Sair</button>
+  <p class="sx-versao">v20261203-1100</p>
+</footer>
+
+<script src="js/firebase-config.js?v=20261203-1100"></script>
+<script src="js/setor-calc.js?v=20261203-1100"></script>
+<script src="js/setor.js?v=20261203-1100"></script>
+</body>
+</html>

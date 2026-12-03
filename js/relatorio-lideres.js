@@ -114,7 +114,7 @@
     h += '<span>Semana de segunda ' + curta(d[0]) + " a domingo " + dataBR(d[6]) + "</span></div>";
     h += '<label>Dia<input type="date" id="rl-dia" value="' + esc(st.dia) + '"></label>';
     h += '<div class="rl-acoes"><button type="button" class="rl-btn" id="rl-ant">‹ Semana</button><button type="button" class="rl-btn" id="rl-hoje">Hoje</button><button type="button" class="rl-btn" id="rl-prox">Semana ›</button></div>';
-    h += '<div class="rl-acoes"><button type="button" class="rl-btn pri" id="rl-csv">Baixar CSV</button><button type="button" class="rl-btn" id="rl-print">Imprimir / PDF</button><a class="rl-btn" href="correcao.html">Correção</a><a class="rl-btn" href="producao-painel.html">Velocímetros</a></div></div>';
+    h += '<div class="rl-acoes"><button type="button" class="rl-btn pri" id="rl-csv">Baixar CSV</button><button type="button" class="rl-btn" id="rl-print">Imprimir / PDF</button><a class="rl-btn" href="correcao.html">Correção</a><a class="rl-btn" href="producao-painel.html">Velocímetros</a><a class="rl-btn" href="painel-setores.html">Fábrica</a></div></div>';
     return h;
   }
   function cartoes(c) {
