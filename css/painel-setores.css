@@ -138,7 +138,7 @@ body.ps-cabe .ps-tela{margin-bottom:18px}
 /* ===== Modo TV: sem topo, sem botões, sem cursor; relógio e status ao vivo ===== */
 body.ps-tv .topo,body.ps-tv .ps-barra,body.ps-tv .ps-hero,body.ps-tv .ps-det,body.ps-tv footer.rodape{display:none!important}
 body.ps-tv .miolo{max-width:none;padding:1.2vh 1.6vw}
-body.ps-tv.hgi-ok,body.ps-tv.hgi-ok *{cursor:none!important}
+body.ps-tv.hgi-ok:not(.ps-ativo),body.ps-tv.hgi-ok:not(.ps-ativo) *{cursor:none!important}
 body.ps-tv{overflow:hidden}
 body.ps-tv .ps-tvtopo{display:flex;align-items:center;gap:20px;padding:0 0 1vh;margin-bottom:1vh;border-bottom:4px solid var(--ps-lar)}
 .ps-tvtopo img{height:clamp(26px,4vh,46px)}
@@ -241,3 +241,26 @@ body.ps-tv .ps-linha.ps-corte,
 .ps-linha.ps-corte{grid-template-columns:minmax(248px,280px) minmax(200px,.75fr) minmax(340px,1.65fr) 96px}
 .ps-linha.ps-corte .ps-card h4{white-space:normal;overflow:visible;text-overflow:unset;line-height:1.15}
 .ps-linha.ps-corte .ps-card-txt p{white-space:normal}
+
+/* dock flutuante: Tela cheia e Modo TV (também depois de sair); no modo TV só aparece ao mexer/tocar */
+.ps-dock{display:none;position:fixed;right:14px;bottom:14px;z-index:60;gap:8px;padding:6px;border-radius:999px;background:rgba(17,17,17,.78);box-shadow:0 4px 18px rgba(0,0,0,.3);transition:opacity .35s}
+body.hgi-ok .ps-dock{display:flex}
+.ps-dock button{font:inherit;font-size:14px;font-weight:800;border:2px solid #E87731;background:#111;color:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;min-height:40px}
+.ps-dock button[data-acao=tv]{background:#E87731;color:#000}
+.ps-dock button:hover,.ps-dock button:focus{outline:none;background:#ff8a3d;color:#000}
+body.ps-tv .ps-dock{opacity:0;pointer-events:none}
+body.ps-tv.ps-ativo .ps-dock{opacity:1;pointer-events:auto}
+body.ps-tv.ps-ativo .ps-dock button{font-size:18px;padding:12px 22px}
+body:not(.ps-tv) .ps-dock{opacity:.8}
+body:not(.ps-tv) .ps-dock:hover{opacity:1}
+@media print{.ps-dock{display:none!important}}
+/* compacta as equipes para caberem 3 (corte de mangueira) na linha sem cortar */
+.ps-eqs{gap:4px;overflow:hidden}
+.ps-eq{grid-template-columns:auto 1fr;gap:0 8px;padding:3px 8px;align-items:baseline}
+.ps-eq b{grid-column:1}
+.ps-eq-pl{grid-column:2;text-align:right}
+.ps-eq .ps-mini{grid-column:1 / -1;height:6px;margin:2px 0}
+.ps-eq-n{grid-column:1 / -1}
+.ps-linha.ps-corte .ps-card-txt{min-width:0}
+body.ps-cabe .ps-linha.ps-corte .ps-card h4{font-size:clamp(16px,2.1vh,24px)}
+body.ps-cabe .ps-linha.ps-corte .ps-real,body.ps-cabe .ps-linha.ps-corte .ps-tempo{font-size:clamp(11px,1.3vh,14px)}

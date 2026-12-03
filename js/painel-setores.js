@@ -78,7 +78,7 @@
       '<header class="ps-tvtopo"><img src="img/hgi-wordmark-light.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p></div></header>' +
       '<section class="ps-hero"><h2>Acompanhamento da produção</h2><p id="ps-sub"></p></section>' +
       '<div class="ps-barra"><label>Dia<input type="date" id="ps-dia"></label><p class="ps-live" id="ps-live"></p>' +
-      '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" title="Preenche a tela do aparelho">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" title="Só os setores, relógio e animações, sem botões. Sai com Esc.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
+      '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
       '<div id="ps-linhas" class="ps-linhas"></div>' +
       '<div id="ps-qfaixa" class="ps-qfaixa"></div>' +
       '</div>' +
@@ -107,8 +107,6 @@
     document.getElementById("ps-cfg-abrir").onclick = abrirCfg;
     document.getElementById("ps-cfg-fechar").onclick = function () { document.getElementById("ps-cfg").close(); };
     document.getElementById("ps-cfg-form").onsubmit = salvarCfg;
-    document.getElementById("ps-fs").onclick = telaCheia;
-    document.getElementById("ps-tv-btn").onclick = function () { aplicarTV(true); };
     document.getElementById("ps-lan").addEventListener("click", function (ev) {
       var b = ev.target.closest && ev.target.closest("button[data-apagar]");
       if (!b) return;
@@ -167,24 +165,68 @@
   function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
   function telaCheia() {
     var el = document.documentElement;
-    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
-    var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
-    if (p && p.catch) p.catch(function () {});
+    try {
+      if (fsEl()) {
+        var sair = document.exitFullscreen || document.webkitExitFullscreen;
+        var r = sair && sair.call(document); if (r && r.catch) r.catch(function () {});
+        return;
+      }
+      var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
   }
-  document.addEventListener("fullscreenchange", function () { var b = document.getElementById("ps-fs"); if (b) b.textContent = fsEl() ? "Sair da tela cheia" : "⛶ Tela cheia"; setTimeout(ajustarAltura, 60); });
+  function rotulosBotoes() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-acao=fs]"), function (b) { b.textContent = fsEl() ? "Sair da tela cheia" : "⛶ Tela cheia"; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-acao=tv]"), function (b) { b.textContent = document.body.classList.contains("ps-tv") ? "Sair do Modo TV" : "Modo TV"; });
+  }
+  document.addEventListener("fullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); });
+  document.addEventListener("webkitfullscreenchange", function () { rotulosBotoes(); setTimeout(ajustarAltura, 60); });
+  /* botões (barra e dock flutuante) funcionam sempre, quantas vezes for preciso, sem recarregar nem mudar a URL */
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-acao]");
+    if (!b) return;
+    var a = b.getAttribute("data-acao");
+    if (a === "fs") telaCheia();
+    else if (a === "tv") aplicarTV(!modoTV());
+    mostrarDock();
+  });
+  /* dock flutuante: sempre visível (discreto) fora do modo TV; no modo TV aparece ao mexer o mouse ou tocar e some em 4 s */
+  var timerDock = 0;
+  function criarDock() {
+    if (document.getElementById("ps-dock")) return;
+    var d = document.createElement("div");
+    d.id = "ps-dock"; d.className = "ps-dock"; d.setAttribute("role", "toolbar"); d.setAttribute("aria-label", "Modo de exibição");
+    d.innerHTML = '<button type="button" data-acao="fs">⛶ Tela cheia</button><button type="button" data-acao="tv">Modo TV</button>';
+    document.body.appendChild(d);
+    rotulosBotoes();
+  }
+  function mostrarDock() {
+    document.body.classList.add("ps-ativo");
+    clearTimeout(timerDock);
+    timerDock = setTimeout(function () { document.body.classList.remove("ps-ativo"); }, 4000);
+  }
+  ["mousemove", "pointerdown", "touchstart", "keydown"].forEach(function (n) {
+    document.addEventListener(n, function () { if (modoTV()) mostrarDock(); }, { passive: true });
+  });
   function modoTV() { return document.body.classList.contains("ps-tv"); }
   var timersTV = [];
   function aplicarTV(on) {
     document.body.classList.toggle("ps-tv", !!on);
-    try { var u = new URL(location.href); if (on) u.searchParams.set("tv", "1"); else u.searchParams.delete("tv"); history.replaceState(null, "", u.toString()); } catch (e) {}
     timersTV.splice(0).forEach(clearInterval);
+    clearTimeout(timerDock); document.body.classList.remove("ps-ativo");
+    rotulosBotoes();
     document.querySelectorAll(".ps-linha.ps-foco").forEach(function (x) { x.classList.remove("ps-foco"); });
     if (on) {
-      if (!fsEl()) telaCheia();
+      st.fsPorTV = !fsEl(); if (!fsEl()) telaCheia();
       st.foco = -1; focar();
       timersTV.push(setInterval(focar, 7000));
       timersTV.push(setInterval(replay, 45000));
       replay();
+      mostrarDock();
+    } else {
+      if (st.fsPorTV && fsEl()) telaCheia();
+      st.fsPorTV = false;
+      pintar();
     }
     setTimeout(ajustarAltura, 60);
   }
@@ -209,7 +251,7 @@
     });
   }
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && modoTV() && !fsEl()) aplicarTV(false); });
-  document.addEventListener("dblclick", function () { if (modoTV()) { if (fsEl()) telaCheia(); aplicarTV(false); } });
+  document.addEventListener("dblclick", function (ev) { if (modoTV() && !(ev.target.closest && ev.target.closest("[data-acao]"))) { if (fsEl()) telaCheia(); aplicarTV(false); } });
   /* contador que sobe até o valor novo */
   function contar(el, alvo, suf) {
     var de = +(el.getAttribute("data-v") || 0), t0 = performance.now(), dur = 900;
@@ -532,6 +574,7 @@
     HGI.montarChrome("painel-setores");
     st.dia = hoje(); st.seguirHoje = true;
     montar();
+    criarDock();
     ouvirFixos();
     ouvirDia();
     /* reconexão: o SDK reconecta sozinho; se ficar mais de 90 s fora no modo TV, recarrega a página */
