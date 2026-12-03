@@ -336,3 +336,26 @@ body.ps-cabe .ps-tela .ps-barra{margin:2px 0 6px;padding:4px 0}
 .ps-tvtit h2{font-size:clamp(22px,3.6vh,44px)}
 .ps-relogio{font-size:clamp(26px,4vh,48px)}
 body.ps-tv .ps-tvtopo{padding:0 0 .6vh;margin-bottom:.8vh}
+
+/* resumo do dia no cartão do setor + status de turno por pessoa */
+body .ps-linha.ps-eqlinha .ps-card-txt p.ps-resumo,
+body .ps-linha.ps-eqlinha .ps-real.ps-resumo{
+  white-space:normal!important;
+  display:-webkit-box;
+  -webkit-line-clamp:4;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  font-size:clamp(10px,1.15vh,13px)!important;
+  line-height:1.25!important;
+  font-weight:700;
+  color:#000;
+  margin-top:2px!important;
+}
+body .ps-linha.ps-eqlinha .ps-tempo[hidden]{display:none!important}
+.ps-eq-turno{grid-column:1 / -1;font-size:clamp(10px,1.15vh,12px);font-weight:700;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-eq-turno.em-turno{color:#E87731}
+.ps-eq-turno.nao-iniciou{color:#777;font-weight:600}
+.ps-eq-turno.encerrado{color:#333}
+@container (min-height:1px){
+  .ps-eq-turno{font-size:clamp(9px,calc(24cqh / var(--n,1)),12px)!important}
+}

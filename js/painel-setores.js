@@ -1,12 +1,12 @@
 /* Acompanhamento geral da fábrica (painel-setores.html) · só diretoria (papel total).
    Lê ao vivo: /producaoSetores/eventos/{dia} (corte, integração, acabamento, qualidade), /producaoLideres/eventos/{dia} (fechamento),
-   /setores e /lideres (quem é quem e o que está fazendo agora), /producaoSetores/config (metas e tipos de erro).
+   /producaoSetores/turnos/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoSetores/config (metas e tipos de erro).
    Grava só: /producaoSetores/config (metas e tipos de erro) e, se a diretoria pedir, apaga um lançamento de /producaoSetores/eventos.
    Não toca em /entregas nem em /producao. Regras dos números em HGISetorCalc (js/setor-calc.js). */
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "" };
+  var st = { dia: "", evs: {}, lid: {}, turnos: {}, setores: {}, lideres: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "" };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -24,13 +24,16 @@
 
   function ouvirDia() {
     st.off.splice(0).forEach(function (f) { try { f(); } catch (e) {} });
-    st.evs = {}; st.lid = {}; st.pronto = { s: false, l: false };
+    st.evs = {}; st.lid = {}; st.turnos = {}; st.pronto = { s: false, l: false };
     var r1 = db("producaoSetores/eventos/" + st.dia);
     var f1 = r1.on("value", function (s) { st.evs = s.val() || {}; st.erro = false; st.upd = Date.now(); st.pronto.s = true; pintar(); }, function () { st.erro = true; st.pronto.s = true; pintar(); });
     st.off.push(function () { r1.off("value", f1); });
     var r2 = db("producaoLideres/eventos/" + st.dia);
     var f2 = r2.on("value", function (s) { st.lid = s.val() || {}; st.upd = Date.now(); st.pronto.l = true; pintar(); }, function () { st.pronto.l = true; pintar(); });
     st.off.push(function () { r2.off("value", f2); });
+    var r3 = db("producaoSetores/turnos/" + st.dia);
+    var f3 = r3.on("value", function (s) { st.turnos = s.val() || {}; pintar(); }, function () { st.turnos = {}; pintar(); });
+    st.off.push(function () { r3.off("value", f3); });
   }
   function ouvirFixos() {
     var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoSetores/config", "cfg"]];
@@ -93,6 +96,8 @@
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
       '<b>Pausas:</b> intervalos acima de 2 h não entram na média de tempo (almoço, parada); a peça conta na produção normalmente.<br>' +
       '<b>Qualidade:</b> retrabalho % = avaliações marcadas com retrabalho ÷ avaliações. Peso médio só das avaliações com peso informado.<br>' +
+      '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia (produção, clientes ou obras, tempo médio, horas de turno quando houver, primeiro e último lançamento).<br>' +
+      '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Modo TV:</b> abra painel-setores.html?tv=1 (ou o botão Modo TV). Sem botões e sem cursor; sai com Esc ou dois cliques. Reconecta sozinho se a internet cair.</p></section>' +
       '<dialog id="ps-cfg" class="ps-dialog"><form method="dialog" id="ps-cfg-form"><h3>Metas diárias e tipos de erro</h3><div id="ps-cfg-metas" class="ps-cfg-metas"></div>' +
@@ -323,16 +328,13 @@
     var ev = evolucao(l, cad, agora);
     var corte = l.tipo === "corte";
     a.classList.toggle("ps-aberto", st.aberto === l.id);
-    var real, tempo;
-    if (corte) {
-      real = plural(ev.paginas, "pág", "págs") + " · " + plural(ev.planilhasFim, "planilha", "planilhas") + (ev.ultimoTs ? " · últ. " + hm(ev.ultimoTs) : "");
-      tempo = ev.tPagina != null ? ("⏱ " + S.fmtDur(ev.tPagina) + " por página") : "⏱ sem tempo medido ainda";
-    } else {
-      real = realizadoTxt(l) + (l.ultimoTs ? " · últ. " + hm(l.ultimoTs) : "");
-      tempo = "⏱ " + temposTxt(l);
-    }
-    a.querySelector(".ps-real").textContent = real;
-    a.querySelector(".ps-tempo").textContent = tempo;
+    var uids = ev.equipes.map(function (e) { return e.uid; }).filter(Boolean);
+    var card = S.resumoCartao({ evs: l.tipo === "lider" ? st.lid : st.evs, turnos: st.turnos, setor: l.id, tipo: l.tipo === "lider" ? "lider" : l.tipo, uids: uids, agora: agora });
+    var resEl = a.querySelector(".ps-real");
+    resEl.textContent = card.texto;
+    resEl.classList.add("ps-resumo");
+    var temEl = a.querySelector(".ps-tempo");
+    if (temEl) temEl.hidden = true;
     /* equipes */
     var porUid = {}; (cad[l.id] || []).forEach(function (p) { porUid[p.uid] = p; });
     var box = a.querySelector(".ps-eqs");
@@ -342,15 +344,21 @@
         agoraTxt = pl && pr ? esc(pl.obra || "") + (pl.finais ? " · finais " + esc(pl.finais) : "") + " · pág " + pr.atual + " de " + pr.total : "sem planilha aberta";
         barra = pl && pr ? pr.pct : 0;
         linha = plural(e.paginas, "pág", "págs") + " · " + plural(e.planilhasFim, "planilha", "planilhas") + (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/pág" : "");
+        var tuC = S.resumoTurno(st.turnos, e.uid, agora), prC = S.prodPorHora(e.paginas, tuC.ms);
+        if (prC != null) linha += " · " + String(prC).replace(".", ",") + " pág/h";
       } else {
         var p = porUid[e.uid];
         agoraTxt = ehHoje() && p ? esc(agoraDe(l.id, p)) : (e.obra ? "obra " + esc(e.obra) : "sem lançamentos");
         if (ehHoje() && !p && e.obra) agoraTxt = "obra " + esc(e.obra);
         barra = e.share;
         linha = plural(e.paginas, l.un, l.unPl) + (e.halls && l.tipo !== "qualidade" ? " · " + plural(e.halls, "hall", "halls") : "") + (e.tPagina != null ? " · " + S.fmtDur(e.tPagina) + "/" + l.un : "") + (ev.total ? " · " + e.share + "% do setor" : "");
+        var tuU = S.resumoTurno(st.turnos, e.uid, agora), prU = S.prodPorHora(e.paginas, tuU.ms);
+        if (prU != null) linha += " · " + String(prU).replace(".", ",") + " " + l.un + "/h";
       }
+      var tu = S.resumoTurno(st.turnos, e.uid, agora);
       return '<div class="ps-eq" style="--eq:' + e.cor + '"><b>' + esc(e.nome) + '</b>' +
         '<span class="ps-eq-pl">' + agoraTxt + '</span>' +
+        '<span class="ps-eq-turno ' + tu.estado + '">' + esc(S.textoTurno(tu)) + (tu.ms > 0 ? " · " + S.fmtHoras(tu.ms) : "") + "</span>" +
         '<div class="ps-mini' + (barra ? "" : " ps-mini-vazia") + '" aria-hidden="true"><i style="width:' + barra + '%"></i></div>' +
         '<span class="ps-eq-n">' + linha + "</span></div>";
     }).join("") || '<p class="ps-eq-vazio">sem responsável cadastrado</p>';

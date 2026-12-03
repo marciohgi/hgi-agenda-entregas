@@ -260,4 +260,125 @@ assert.strictEqual(S.segmentosPartilha([1, 1, 1], 12).length, 12);
 assert.strictEqual(S.segmentosPartilha([1, 0, 1000], 12).filter(function (x) { return x === 0; }).length >= 0, true);
 console.log("setor-calc (todos os setores): ok");
 
+/* ---------- turnos e resumo do cartão ---------- */
+var T8 = Date.UTC(2026, 11, 3, 11, 0, 0); // 08:00 SP
+assert.strictEqual(S.resumoTurno({}, "u1", T8).estado, "nao-iniciou");
+assert.strictEqual(S.resumoTurno({}, "u1", T8).ms, 0);
+assert.strictEqual(S.textoTurno(S.resumoTurno({}, "u1", T8)), "não iniciou");
+
+var evT1 = { a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 } };
+var rT1 = S.resumoTurno(evT1, "u1", T8 + 3 * 3600000);
+assert.strictEqual(rT1.estado, "em-turno");
+assert.strictEqual(rT1.desde, T8);
+assert.strictEqual(rT1.ms, 3 * 3600000);
+assert.ok(S.textoTurno(rT1).indexOf("em turno desde 08:00") === 0);
+
+var evT2 = {
+  a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 },
+  b: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "fim", ts: T8 + 9 * 3600000, inicio: T8 }
+};
+var rT2 = S.resumoTurno(evT2, "u1", T8 + 12 * 3600000);
+assert.strictEqual(rT2.estado, "encerrado");
+assert.strictEqual(rT2.encerradoEm, T8 + 9 * 3600000);
+assert.strictEqual(rT2.ms, 9 * 3600000);
+assert.ok(S.textoTurno(rT2).indexOf("turno encerrado às 17:00") === 0);
+
+/* dois turnos no mesmo dia (almoço) */
+var evT3 = {
+  a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 },
+  b: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "fim", ts: T8 + 4 * 3600000, inicio: T8 },
+  c: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 + 5 * 3600000 },
+  d: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "fim", ts: T8 + 9 * 3600000, inicio: T8 + 5 * 3600000 }
+};
+assert.strictEqual(S.resumoTurno(evT3, "u1", T8 + 10 * 3600000).ms, 8 * 3600000);
+assert.strictEqual(S.resumoTurno(evT3, "u1", T8 + 10 * 3600000).estado, "encerrado");
+
+/* inicia de novo sem encerrar: o anterior fecha na hora do novo início */
+var evT4 = {
+  a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 },
+  b: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 + 2 * 3600000 }
+};
+var rT4 = S.resumoTurno(evT4, "u1", T8 + 3 * 3600000);
+assert.strictEqual(rT4.estado, "em-turno");
+assert.strictEqual(rT4.desde, T8 + 2 * 3600000);
+assert.strictEqual(rT4.ms, 3 * 3600000);
+assert.strictEqual(rT4.trechos.length, 2);
+
+/* fim com campo inicio, sem evento de início */
+var evT5 = { a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "fim", ts: T8 + 3600000, inicio: T8 } };
+assert.strictEqual(S.resumoTurno(evT5, "u1", T8 + 2 * 3600000).ms, 3600000);
+assert.strictEqual(S.resumoTurno(evT5, "u1", T8 + 2 * 3600000).estado, "encerrado");
+
+/* fim órfão sem inicio é ignorado; outro uid não entra */
+var evT6 = {
+  a: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "inicio", ts: T8 },
+  b: { uid: "u2", nome: "Bia", setor: "integracao", tipo: "inicio", ts: T8 },
+  c: { uid: "u1", nome: "Ana", setor: "integracao", tipo: "fim", ts: T8 + 1000 }
+};
+assert.strictEqual(S.resumoTurno(evT6, "u1", T8 + 3600000).ms, 1000);
+assert.strictEqual(S.resumoTurno(evT6, "u2", T8 + 3600000).estado, "em-turno");
+
+assert.strictEqual(S.prodPorHora(8, 2 * 3600000), 4);
+assert.strictEqual(S.prodPorHora(8, 5 * 60000), null);
+assert.strictEqual(S.prodPorHora(0, 2 * 3600000), null);
+assert.strictEqual(S.fmtHoras(0), "—");
+assert.strictEqual(S.fmtHoras(45 * 60000), "45 min");
+assert.strictEqual(S.fmtHoras(3 * 3600000 + 5 * 60000), "3 h 05 min");
+
+/* resumo do cartão: corte com clientes, finais, horários e horas de turno */
+var evC = {
+  i1: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "inicio", planilhaId: "p1", obra: "CITY WAY", finais: "01, 05", paginas: 2, pagina: 0, ts: T8, inicioPlanilha: T8 },
+  f1: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "pagina", planilhaId: "p1", obra: "CITY WAY", finais: "01, 05", paginas: 2, pagina: 1, ts: T8 + 20 * M, inicio: T8, inicioPlanilha: T8 },
+  f2: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "fim", planilhaId: "p1", obra: "CITY WAY", finais: "01, 05", paginas: 2, pagina: 2, ts: T8 + 40 * M, inicio: T8 + 20 * M, inicioPlanilha: T8 },
+  i2: { uid: "j", nome: "João Paulo", setor: "corte-fio", tipo: "inicio", planilhaId: "p2", obra: "Cty way", finais: "03", paginas: 1, pagina: 0, ts: T8 + 10 * M, inicioPlanilha: T8 + 10 * M },
+  f3: { uid: "j", nome: "João Paulo", setor: "corte-fio", tipo: "fim", planilhaId: "p2", obra: "Cty way", finais: "03", paginas: 1, pagina: 1, ts: T8 + 30 * M, inicio: T8 + 10 * M, inicioPlanilha: T8 + 10 * M }
+};
+var turnC = {
+  t1: { uid: "r", nome: "Robson", setor: "corte-fio", tipo: "inicio", ts: T8 - 60000 },
+  t2: { uid: "j", nome: "João Paulo", setor: "corte-fio", tipo: "inicio", ts: T8 }
+};
+var rc = S.resumoCartao({ evs: evC, turnos: turnC, setor: "corte-fio", tipo: "corte", uids: ["r", "j"], agora: T8 + 40 * M });
+assert.strictEqual(rc.paginas, 3);
+assert.strictEqual(rc.planilhasFim, 2);
+assert.strictEqual(rc.clientes.length, 2);
+assert.deepStrictEqual(rc.clientes[0].finais, ["01, 05"]);
+assert.strictEqual(rc.primeiro, T8);
+assert.strictEqual(rc.ultimo, T8 + 40 * M);
+assert.strictEqual(rc.horasN, 2);
+assert.ok(rc.texto.indexOf("2 planilhas") >= 0);
+assert.ok(rc.texto.indexOf("3 págs") >= 0);
+assert.ok(rc.texto.indexOf("CITY WAY finais 01, 05") >= 0);
+assert.ok(rc.texto.indexOf("Cty way finais 03") >= 0);
+assert.ok(rc.texto.indexOf("turnos ") >= 0);
+assert.ok(rc.texto.indexOf("08:00–08:40") >= 0);
+
+var evU = {
+  a: { uid: "h", nome: "Henrique", setor: "integracao", tipo: "unidade", unidade: "laje", qtd: 1, ts: T8 + M, obra: "AORB", inicio: T8 },
+  b: { uid: "h", nome: "Henrique", setor: "integracao", tipo: "unidade", unidade: "hall", qtd: 1, ts: T8 + 2 * M, obra: "AORB", inicio: T8 + M }
+};
+var ru = S.resumoCartao({ evs: evU, setor: "integracao", tipo: "unidade", uids: ["h"], agora: T8 + 3 * M, turnos: { t: { uid: "h", nome: "Henrique", setor: "integracao", tipo: "inicio", ts: T8 } } });
+assert.strictEqual(ru.principal, 1);
+assert.strictEqual(ru.halls, 1);
+assert.deepStrictEqual(ru.obras, ["AORB"]);
+assert.ok(ru.texto.indexOf("1 laje") >= 0);
+assert.ok(ru.texto.indexOf("1 hall") >= 0);
+assert.ok(ru.texto.indexOf("AORB") >= 0);
+assert.ok(ru.texto.indexOf("turno ") >= 0);
+
+var evQ = {
+  q1: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "inspecao", unidade: "laje", qtd: 1, ts: T8 + M, obra: "AORB", retrabalho: true, erros: 2, peso: 10, tiposErro: { medida: 2 } },
+  q2: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "inspecao", unidade: "hall", qtd: 1, ts: T8 + 2 * M, obra: "AORB", retrabalho: false, erros: 0, peso: 12 }
+};
+var rq = S.resumoCartao({ evs: evQ, setor: "qualidade", tipo: "qualidade", uids: ["g"], agora: T8 + 3 * M, turnos: {} });
+assert.strictEqual(rq.inspecoes, 2);
+assert.strictEqual(rq.erros, 2);
+assert.strictEqual(rq.retrabalhoPct, 50);
+assert.ok(rq.texto.indexOf("2 avaliações") >= 0);
+assert.ok(rq.texto.indexOf("22 kg") >= 0);
+assert.ok(rq.texto.indexOf("retrabalho 50%") >= 0);
+assert.ok(rq.texto.indexOf("2 erros") >= 0);
+assert.strictEqual(S.resumoCartao({ evs: {}, setor: "qualidade", tipo: "qualidade", uids: [], agora: T8 }).texto, "sem lançamentos ainda");
+
+console.log("setor-calc (turnos e resumo do cartão): ok");
+
 console.log("setor-calc: ok");

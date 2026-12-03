@@ -553,6 +553,41 @@
             }
           }
         }
+      },
+      "turnos": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+        "$dia": {
+          ".indexOn": [
+            "uid"
+          ],
+          ".read": "auth != null && query.orderByChild == 'uid' && query.equalTo == auth.uid && ((root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && root.child('setores').child(auth.uid).child('ativo').val() == true) || (root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child(auth.uid).child('ativo').val() == true))",
+          ".validate": "$dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+          "$id": {
+            ".write": "(root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || (auth != null && ((root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && root.child('setores').child(auth.uid).child('ativo').val() == true) || (root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && root.child('lideres').child(auth.uid).child('ativo').val() == true)) && ((!data.exists() && newData.exists() && newData.child('uid').val() == auth.uid) || (data.exists() && !newData.exists() && data.child('uid').val() == auth.uid && data.child('ts').val() > now - 600000)))",
+            ".validate": "newData.hasChildren(['uid', 'nome', 'setor', 'tipo', 'ts']) && ((root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || newData.child('uid').val() == auth.uid) && (newData.child('setor').val() == 'corte-fio' || newData.child('setor').val() == 'corte-mangueira' || newData.child('setor').val() == 'integracao' || newData.child('setor').val() == 'acabamento' || newData.child('setor').val() == 'qualidade' || newData.child('setor').val() == 'fechamento') && ((root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || ((root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && newData.child('setor').val() != 'fechamento' && root.child('setores').child(auth.uid).child('setores').child(newData.child('setor').val()).val() == true) || (root.child('usuarios').child(auth.uid).child('papel').val() == 'lider' && newData.child('setor').val() == 'fechamento'))) && (newData.child('tipo').val() == 'inicio' || (newData.child('tipo').val() == 'fim' && newData.hasChildren(['inicio'])))",
+            "uid": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "nome": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+            },
+            "setor": {
+              ".validate": "newData.val() == 'corte-fio' || newData.val() == 'corte-mangueira' || newData.val() == 'integracao' || newData.val() == 'acabamento' || newData.val() == 'qualidade' || newData.val() == 'fechamento'"
+            },
+            "tipo": {
+              ".validate": "newData.val() == 'inicio' || newData.val() == 'fim'"
+            },
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 300000 && ((root.child('usuarios').child(auth.uid).child('papel').val() == 'total') || newData.val() >= now - 172800000)"
+            },
+            "inicio": {
+              ".validate": "newData.isNumber() && newData.val() <= newData.parent().child('ts').val()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }

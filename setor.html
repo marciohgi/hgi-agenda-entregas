@@ -7,8 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Produção · Setor · Grupo HGI</title>
-<link rel="stylesheet" href="css/lider.css?v=20261203-1100">
-<link rel="stylesheet" href="css/setor.css?v=20261203-1100">
+<link rel="stylesheet" href="css/lider.css?v=20261203-1215">
+<link rel="stylesheet" href="css/setor.css?v=20261203-1215">
 </head>
 <body>
 <!-- Página de lançamento dos SETORES (corte de fio, corte de mangueira, integração, acabamento, qualidade).
@@ -17,6 +17,25 @@
   <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
   <div class="ld-quem" id="sx-quem"></div>
 </header>
+
+<div class="sx-turno" id="sx-turno" hidden>
+  <p class="sx-turno-estado" id="sx-turno-estado"></p>
+  <button type="button" class="ld-btn-entrar" id="sx-iniciar-turno">Iniciar turno</button>
+  <button type="button" class="ld-btn-sec" id="sx-encerrar-turno" hidden>Encerrar turno</button>
+  <button type="button" class="ld-desfazer" id="sx-desfazer-turno" hidden>↶ Desfazer último</button>
+</div>
+
+<dialog id="sx-turno-dlg" class="sx-dlg">
+  <form id="sx-turno-form" method="dialog">
+    <h3>Encerrar o turno?</h3>
+    <p id="sx-turno-resumo"></p>
+    <p id="sx-turno-aviso" class="sx-turno-aviso" hidden></p>
+    <div class="sx-dlg-acoes">
+      <button type="button" class="ld-link" id="sx-turno-cancelar">Cancelar</button>
+      <button type="button" class="ld-btn-entrar" id="sx-turno-ok">Encerrar turno</button>
+    </div>
+  </form>
+</dialog>
 
 <main id="sx-login" class="ld-tela" hidden>
   <h1>Produção</h1>
@@ -31,7 +50,7 @@
 
 <main id="sx-carregando" class="ld-tela ld-centro"><p class="ld-sub">Carregando…</p></main>
 
-<!-- quem trabalha em mais de um setor (ex.: João Paulo, corte de fio e de mangueira) -->
+<!-- quem trabalha em mais de um setor (escolhe na entrada; o botão Trocar setor só aparece nesse caso) -->
 <main id="sx-setor" class="ld-tela" hidden>
   <h2>Em qual setor você está agora?</h2>
   <div id="sx-setores" class="sx-setores"></div>
@@ -162,11 +181,11 @@
 <footer class="ld-pe">
   <button type="button" class="ld-link" id="sx-trocar-setor" hidden>Trocar setor</button>
   <button type="button" class="ld-link" id="sx-sair" hidden>Sair</button>
-  <p class="sx-versao">v20261203-1100</p>
+  <p class="sx-versao">v20261203-1215</p>
 </footer>
 
-<script src="js/firebase-config.js?v=20261203-1100"></script>
-<script src="js/setor-calc.js?v=20261203-1100"></script>
-<script src="js/setor.js?v=20261203-1100"></script>
+<script src="js/firebase-config.js?v=20261203-1215"></script>
+<script src="js/setor-calc.js?v=20261203-1215"></script>
+<script src="js/setor.js?v=20261203-1215"></script>
 </body>
 </html>

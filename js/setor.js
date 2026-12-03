@@ -3,21 +3,23 @@
    Lê:   /usuarios/{uid}/papel (precisa ser "setor"), /setores/{uid} (nome, setores liberados, estado atual),
          /producaoLideres/obras (lista da semana), /producaoSetores/config/errosQualidade,
          /producaoSetores/eventos/{hoje} filtrado pelo próprio uid.
-   Grava: /setores/{uid}/atual (setor, obra e planilha em andamento) e /producaoSetores/eventos/{hoje}/{pushId}.
+   Grava: /setores/{uid}/atual (setor, obra e planilha em andamento), /producaoSetores/eventos/{hoje}/{pushId} e /producaoSetores/turnos/{hoje}/{pushId}.
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261203-1100";
+  var VERSAO = "20261203-1215";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
-    ultimo: null, erros: null, inspecao: null };
+    ultimo: null, erros: null, inspecao: null, turnos: {} };
   var fechar = [];
   function $(id) { return document.getElementById(id); }
   function mostrar(id) {
     TELAS.forEach(function (t) { $(t).hidden = t !== id; });
     $("sx-sair").hidden = id === "sx-login" || id === "sx-carregando";
     $("sx-trocar-setor").hidden = !(st.perfil && setoresDe(st.perfil).length > 1) || id === "sx-setor" || id === "sx-login" || id === "sx-carregando";
+    if ($("sx-turno")) $("sx-turno").hidden = !st.perfil || id === "sx-login" || id === "sx-carregando" || id === "sx-sem-acesso";
+    if (st.perfil && id !== "sx-login" && id !== "sx-carregando" && id !== "sx-sem-acesso") pintarTurno();
   }
   function status(t, cls) { var el = $("sx-status"); el.textContent = t || ""; el.className = "ld-status" + (cls ? " " + cls : ""); }
   function agora() { return Date.now() + (st.offset || 0); }
@@ -87,7 +89,7 @@
   /* ---------- sessão ---------- */
   function aoUsuario(user) {
     fecharTudo();
-    st.uid = ""; st.perfil = null; st.atual = {}; st.evs = {}; st.ultimo = null;
+    st.uid = ""; st.perfil = null; st.atual = {}; st.evs = {}; st.turnos = {}; st.ultimo = null;
     if (!user) { $("sx-quem").innerHTML = ""; mostrar("sx-login"); status(""); return; }
     mostrar("sx-carregando");
     st.uid = user.uid;
@@ -129,10 +131,12 @@
   var offDia = null;
   function ouvirDia() {
     if (offDia) offDia();
-    st.dia = hoje(); st.evs = {};
+    st.dia = hoje(); st.evs = {}; st.turnos = {};
     var ref = db("producaoSetores/eventos/" + st.dia).orderByChild("uid").equalTo(st.uid);
-    var fn = ref.on("value", function (s) { st.evs = s.val() || {}; pintarContagem(); }, function () {});
-    offDia = function () { ref.off("value", fn); };
+    var fn = ref.on("value", function (s) { st.evs = s.val() || {}; pintarContagem(); pintarTurno(); }, function () {});
+    var refT = db("producaoSetores/turnos/" + st.dia).orderByChild("uid").equalTo(st.uid);
+    var fnT = refT.on("value", function (s) { st.turnos = s.val() || {}; pintarTurno(); }, function () { st.turnos = {}; pintarTurno(); });
+    offDia = function () { ref.off("value", fn); refT.off("value", fnT); };
     fechar.push(function () { if (offDia) offDia(); offDia = null; });
   }
   function pintarQuem() {
@@ -144,6 +148,7 @@
   /* ---------- telas ---------- */
   function pintar() {
     if (!st.perfil) return;
+    pintarTurno();
     pintarQuem();
     var d = def();
     if (!d || st.escolhendoSetor) { pintarSetores(); mostrar("sx-setor"); return; }
@@ -449,26 +454,92 @@
   function ultimoDesfazivel() {
     var u = st.ultimo;
     if (!u) return null;
-    if (!st.evs[u.id] && !u.pendente) return null;
+    var ainda = u.ramo === "turnos" ? (st.turnos[u.id] || u.pendente) : (st.evs[u.id] || u.pendente);
+    if (!ainda) return null;
     return agora() - u.ts <= JANELA_DESFAZER && agora() - u.ts >= -5000 ? u : null;
   }
   function atualizarDesfazer() {
-    var vis = !!ultimoDesfazivel();
-    ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { $(id).hidden = !vis; });
+    var u = ultimoDesfazivel();
+    var prod = !!(u && u.ramo !== "turnos");
+    var tur = !!(u && u.ramo === "turnos");
+    ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { if ($(id)) $(id).hidden = !prod; });
+    if ($("sx-desfazer-turno")) $("sx-desfazer-turno").hidden = !tur;
   }
   function desfazer() {
     var u = ultimoDesfazivel();
     if (!u) { atualizarDesfazer(); return; }
     var up = {};
-    up["producaoSetores/eventos/" + u.dia + "/" + u.id] = null;
-    if (u.mexeuAtual) { var a = u.atualAntes && u.atualAntes.setor ? u.atualAntes : { setor: setorAtual() }; up["setores/" + st.uid + "/atual"] = a; st.atual = copia(a); }
-    delete st.evs[u.id];
+    if (u.ramo === "turnos") {
+      up["producaoSetores/turnos/" + u.dia + "/" + u.id] = null;
+      delete st.turnos[u.id];
+    } else {
+      up["producaoSetores/eventos/" + u.dia + "/" + u.id] = null;
+      if (u.mexeuAtual) { var a = u.atualAntes && u.atualAntes.setor ? u.atualAntes : { setor: setorAtual() }; up["setores/" + st.uid + "/atual"] = a; st.atual = copia(a); }
+      delete st.evs[u.id];
+      $("sx-nova").hidden = true;
+    }
     st.ultimo = null;
-    $("sx-nova").hidden = true;
     db().update(up).then(function () { status("Último toque desfeito.", "ok"); }).catch(function () { status("Não deu para desfazer (passou do tempo).", "off"); });
     pintar(); atualizarDesfazer();
   }
   ["sx-desfazer-nova", "sx-desfazer-corte", "sx-desfazer-un"].forEach(function (id) { $(id).addEventListener("click", desfazer); });
+
+  /* ---------- turno: só o botão que faz sentido; lançamentos NÃO são bloqueados (aviso, para não travar a produção) ---------- */
+  function estadoTurno() { return S.resumoTurno(st.turnos, st.uid, agora()); }
+  function pintarTurno() {
+    var bar = $("sx-turno"); if (!bar) return;
+    if (!st.perfil || !st.uid) { bar.hidden = true; return; }
+    var t = estadoTurno(), est = $("sx-turno-estado");
+    $("sx-iniciar-turno").hidden = t.estado === "em-turno";
+    $("sx-encerrar-turno").hidden = t.estado !== "em-turno";
+    if (t.estado === "em-turno") est.textContent = "Em turno desde " + S.horaSP(t.desde) + (t.ms ? " · " + S.fmtHoras(t.ms) : "");
+    else if (t.estado === "encerrado") est.textContent = "Turno encerrado às " + S.horaSP(t.encerradoEm) + (t.ms ? " · " + S.fmtHoras(t.ms) + " no dia" : "");
+    else est.innerHTML = 'Você ainda não iniciou o turno.<span class="aviso">Os lançamentos continuam liberados.</span>';
+    atualizarDesfazer();
+  }
+  function gravarTurno(tipo) {
+    var sid = setorAtual() || (setoresDe(st.perfil)[0] || "");
+    if (!sid) { status("Escolha o setor antes de iniciar o turno.", "off"); return; }
+    if (tipo === "inicio" && estadoTurno().estado === "em-turno") return;
+    if (tipo === "fim" && estadoTurno().estado !== "em-turno") return;
+    if (!trava($("sx-" + (tipo === "inicio" ? "iniciar" : "encerrar") + "-turno"))) return;
+    var ts = agora(), dia = hoje(), ref = db("producaoSetores/turnos/" + dia).push();
+    var ev = { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: sid, tipo: tipo, ts: ts };
+    if (tipo === "fim") ev.inicio = estadoTurno().desde;
+    st.ultimo = { id: ref.key, ts: ts, dia: dia, pendente: true, ramo: "turnos" };
+    st.turnos[ref.key] = ev;
+    var up = {}; up["producaoSetores/turnos/" + dia + "/" + ref.key] = ev;
+    db().update(up).then(function () {
+      if (st.ultimo && st.ultimo.id === ref.key) st.ultimo.pendente = false;
+      if (st.online) status(tipo === "inicio" ? ("Turno iniciado às " + S.horaSP(ts)) : ("Turno encerrado às " + S.horaSP(ts)), "ok");
+    }).catch(function () { status("Não foi aceito. Confira e tente de novo.", "off"); });
+    if (!st.online) status("Sem internet: guardado no celular, sobe quando o sinal voltar.", "off");
+    pintarTurno(); atualizarDesfazer();
+  }
+  function avisoPlanilhaAberta() {
+    var pl = st.atual && st.atual.planilha, d = def();
+    if (!pl || !pl.id || !d || d.tipo !== "corte") return "";
+    var pr = S.progressoPlanilha(pl);
+    return "Há uma planilha em andamento: " + (pl.obra || "") + (pl.finais ? ", finais " + pl.finais : "") + (pr ? ", pág " + pr.atual + " de " + pr.total : "") + ". Ela não será fechada.";
+  }
+  function abrirEncerrar() {
+    if (estadoTurno().estado !== "em-turno") return;
+    var d = def(), t = estadoTurno();
+    var r = S.resumoCartao({ evs: st.evs, turnos: st.turnos, setor: setorAtual(), tipo: d && d.tipo, uids: [st.uid], agora: agora() });
+    var txt = "Em turno desde " + S.horaSP(t.desde) + " · " + S.fmtHoras(t.ms) + " até agora.\n" + r.texto;
+    var aviso = avisoPlanilhaAberta();
+    var dlg = $("sx-turno-dlg"), res = $("sx-turno-resumo"), av = $("sx-turno-aviso");
+    res.textContent = txt;
+    av.textContent = aviso; av.hidden = !aviso;
+    if (dlg && dlg.showModal) { try { dlg.showModal(); } catch (e) { dlg.show(); } }
+    else if (confirm(txt + (aviso ? "\n\n" + aviso : "") + "\n\nEncerrar o turno?")) gravarTurno("fim");
+  }
+  function fecharEncerrar() { var dlg = $("sx-turno-dlg"); if (dlg && dlg.open) dlg.close(); }
+  $("sx-iniciar-turno").addEventListener("click", function () { gravarTurno("inicio"); });
+  $("sx-encerrar-turno").addEventListener("click", abrirEncerrar);
+  $("sx-turno-ok").addEventListener("click", function () { fecharEncerrar(); gravarTurno("fim"); });
+  $("sx-turno-cancelar").addEventListener("click", fecharEncerrar);
+  $("sx-desfazer-turno").addEventListener("click", desfazer);
 
   mostrar("sx-carregando");
   carregarSdk().then(function () {

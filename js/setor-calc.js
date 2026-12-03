@@ -254,7 +254,7 @@
   }
   /* Evolução de cada equipe/operador num setor de corte.
      cadastro: [{uid, nome}] — quem está no setor mesmo sem lançamento (aparece com 0).
-     João Paulo nos dois cortes: só entram os eventos daquele setor. */
+     Se a mesma pessoa lançou em mais de um setor (histórico), só entram os eventos daquele setor. */
   function equipesCorte(evs, setor, cadastro, agora) {
     var r = resumoCorte(evs, setor);
     var arr = comInicio(lista(evs).filter(function (e) { return !setor || e.setor === setor; }));
@@ -363,11 +363,174 @@
     return { setor: setor, dia: dia, total: tot, paginas: tot, halls: halls, tPagina: media(dP), ultimoTs: ultimoTs, horas: horas, equipes: equipes };
   }
 
+  /* ---------- turnos (início e fim do expediente) ----------
+     Nó: /producaoSetores/turnos/{AAAA-MM-DD}/{pushId}
+       { uid, nome, setor, tipo: "inicio"|"fim", ts, inicio?  }  (inicio = ts do começo, só no "fim")
+     O dia é o calendário de São Paulo: um turno não atravessa a meia-noite sozinho.
+     Se a pessoa inicia de novo sem encerrar, o turno anterior fecha na hora do novo início. */
+  function resumoTurno(evs, uid, agora) {
+    var arr = lista(evs).filter(function (e) {
+      return (!uid || e.uid === uid) && (e.tipo === "inicio" || e.tipo === "fim") && +e.ts > 0;
+    });
+    var trechos = [], aberto = null;
+    arr.forEach(function (e) {
+      if (e.tipo === "inicio") {
+        if (aberto) trechos.push({ inicio: aberto.ts, fim: e.ts, aberto: false, setor: aberto.setor, nome: aberto.nome, uid: aberto.uid });
+        aberto = e;
+      } else {
+        var ini = +e.inicio > 0 ? +e.inicio : (aberto ? aberto.ts : 0);
+        if (ini > 0 && e.ts >= ini) trechos.push({ inicio: ini, fim: e.ts, aberto: false, setor: e.setor || (aberto && aberto.setor) || "", nome: e.nome || (aberto && aberto.nome) || "", uid: e.uid });
+        aberto = null;
+      }
+    });
+    var fimAgora = agora > 0 ? agora : Date.now();
+    if (aberto) trechos.push({ inicio: aberto.ts, fim: fimAgora, aberto: true, setor: aberto.setor, nome: aberto.nome, uid: aberto.uid });
+    var ms = 0, ultimoFim = 0;
+    trechos.forEach(function (t) { ms += Math.max(0, t.fim - t.inicio); if (!t.aberto && t.fim > ultimoFim) ultimoFim = t.fim; });
+    var ult = trechos[trechos.length - 1] || null;
+    var estado = !ult ? "nao-iniciou" : (ult.aberto ? "em-turno" : "encerrado");
+    return {
+      uid: uid || (ult && ult.uid) || "",
+      nome: (ult && ult.nome) || (arr[0] && arr[0].nome) || "",
+      estado: estado,
+      desde: estado === "em-turno" ? ult.inicio : 0,
+      encerradoEm: estado === "encerrado" ? ultimoFim : 0,
+      ms: ms,
+      trechos: trechos,
+      abriuEm: trechos[0] ? trechos[0].inicio : 0
+    };
+  }
+  function resumoTurnos(evs, agora) {
+    var uids = {}, out = {};
+    lista(evs).forEach(function (e) { if (e.uid) uids[e.uid] = 1; });
+    Object.keys(uids).forEach(function (u) { out[u] = resumoTurno(evs, u, agora); });
+    return out;
+  }
+  /* Produtividade por hora de turno. Só faz sentido com pelo menos 10 min de turno e alguma produção. */
+  function prodPorHora(n, ms) {
+    if (!(ms >= 10 * 60000) || !(n > 0)) return null;
+    return Math.round(n / (ms / 3600000) * 10) / 10;
+  }
+  function fmtHoras(ms) {
+    if (!(ms > 0)) return "—";
+    if (ms < 60000) return "menos de 1 min";
+    return fmtDur(ms);
+  }
+  function textoTurno(r) {
+    if (!r || r.estado === "nao-iniciou") return "não iniciou";
+    if (r.estado === "em-turno") return "em turno desde " + horaSP(r.desde);
+    return "turno encerrado às " + horaSP(r.encerradoEm);
+  }
+  function horasTurnoPessoas(turnos, uids, agora) {
+    var ms = 0, n = 0;
+    (uids || []).forEach(function (uid) {
+      if (!uid) return;
+      var r = resumoTurno(turnos, uid, agora);
+      if (r.ms > 0) { ms += r.ms; n++; }
+    });
+    return { ms: ms, n: n };
+  }
+  /* Clientes e finais do corte, na ordem em que apareceram. */
+  function clientesFinais(planilhas) {
+    var map = {}, ordem = [];
+    Object.keys(planilhas || {}).forEach(function (k) {
+      var pl = planilhas[k]; if (!pl) return;
+      var obra = String(pl.obra || "").trim() || "sem cliente";
+      if (!map[obra]) { map[obra] = []; ordem.push(obra); }
+      var fin = String(pl.finais || "").trim();
+      if (fin && map[obra].indexOf(fin) < 0) map[obra].push(fin);
+    });
+    return ordem.map(function (o) { return { obra: o, finais: map[o] }; });
+  }
+  function obrasDoDia(evs, setor) {
+    var vistos = {}, out = [];
+    lista(evs).forEach(function (e) {
+      if (setor && e.setor && e.setor !== setor) return;
+      var o = String(e.obra || "").trim();
+      if (o && !vistos[o]) { vistos[o] = 1; out.push(o); }
+    });
+    return out;
+  }
+  /* Resumo curto do dia para o cartão do setor no painel (testável, sem tela). */
+  function resumoCartao(opts) {
+    opts = opts || {};
+    var setor = opts.setor, tipo = (opts.tipo || (setorDef(setor) || {}).tipo), agora = opts.agora || 0;
+    var evs = opts.evs || {}, turnos = opts.turnos || {}, uids = opts.uids || [];
+    var def = setorDef(setor) || { un: "", unPl: "", tipo: tipo };
+    var arr = lista(evs);
+    if (tipo !== "lider" && setor) arr = arr.filter(function (e) { return e.setor === setor; });
+    var lanc = arr.filter(function (e) { return ehItem(e) || e.tipo === "inicio"; });
+    var primeiro = lanc[0] ? lanc[0].ts : 0, ultimo = lanc.length ? lanc[lanc.length - 1].ts : 0;
+    var horas = horasTurnoPessoas(turnos, uids, agora);
+    var r = { setor: setor, tipo: tipo, primeiro: primeiro, ultimo: ultimo, horasMs: horas.ms, horasN: horas.n, itens: [] };
+    if (tipo === "corte") {
+      var c = resumoCorte(evs, setor);
+      r.paginas = c.paginas; r.planilhasFim = c.planilhasFim; r.tMedio = c.tPagina; r.tRot = "por página";
+      r.clientes = clientesFinais(c.planilhas);
+    } else if (tipo === "qualidade") {
+      var q = resumoQualidade(evs);
+      var u = resumoUnidades(evs, setor);
+      r.inspecoes = q.inspecoes; r.lajes = q.lajes; r.halls = q.halls;
+      r.pesoTotal = q.pesoTotal; r.pesoMedio = q.pesoMedio; r.comPeso = q.comPeso;
+      r.retrabalhoPct = q.retrabalhoPct; r.comRetrabalho = q.comRetrabalho;
+      r.erros = q.erros; r.tMedio = u.tItem; r.tRot = "por inspeção";
+      r.obras = obrasDoDia(arr, setor);
+    } else {
+      var principal = tipo === "lider" ? "apartamento" : "laje";
+      var u2 = resumoUnidades(evs, tipo === "lider" ? null : setor, principal);
+      r.principal = u2.principal; r.halls = u2.halls; r.tMedio = u2.tPrincipal; r.tHall = u2.tHall;
+      r.tRot = tipo === "lider" ? "por apto" : "por laje";
+      r.obras = obrasDoDia(arr, tipo === "lider" ? null : setor);
+    }
+    r.texto = textoResumoCartao(r, def);
+    return r;
+  }
+  function textoResumoCartao(r, def) {
+    def = def || setorDef(r.setor) || { un: "", unPl: "" };
+    var tem = (r.paginas > 0) || (r.principal > 0) || (r.inspecoes > 0);
+    if (!tem) {
+      var vazio = "sem lançamentos ainda";
+      if (r.horasMs > 0) vazio += " · turno" + (r.horasN > 1 ? "s " : " ") + fmtHoras(r.horasMs);
+      return vazio;
+    }
+    var p = [];
+    if (r.tipo === "corte") {
+      p.push((r.planilhasFim || 0) + ((r.planilhasFim === 1) ? " planilha" : " planilhas"));
+      p.push((r.paginas || 0) + ((r.paginas === 1) ? " pág" : " págs"));
+      (r.clientes || []).forEach(function (c) {
+        p.push(c.obra + (c.finais.length ? " finais " + c.finais.join(", ") : ""));
+      });
+      if (r.tMedio != null) p.push(fmtDur(r.tMedio) + " por página");
+      else if (!(r.paginas > 0)) { /* sem produção ainda */ }
+    } else if (r.tipo === "qualidade") {
+      p.push((r.inspecoes || 0) + ((r.inspecoes === 1) ? " avaliação" : " avaliações"));
+      if (r.lajes || r.halls) p.push((r.lajes || 0) + " lajes · " + (r.halls || 0) + " halls");
+      if (r.comPeso) p.push(String(r.pesoTotal).replace(".", ",") + " kg (médio " + String(r.pesoMedio).replace(".", ",") + " kg)");
+      else p.push("peso —");
+      p.push(r.retrabalhoPct == null ? "retrabalho —" : ("retrabalho " + String(r.retrabalhoPct).replace(".", ",") + "%"));
+      p.push((r.erros || 0) + ((r.erros === 1) ? " erro" : " erros"));
+      if (r.obras && r.obras.length) p.push(r.obras.join(", "));
+      if (r.tMedio != null) p.push(fmtDur(r.tMedio) + " por inspeção");
+    } else {
+      var un = def.un || (r.tipo === "lider" ? "apto" : "laje");
+      var unPl = def.unPl || (r.tipo === "lider" ? "aptos" : "lajes");
+      p.push((r.principal || 0) + " " + ((r.principal === 1) ? un : unPl));
+      p.push((r.halls || 0) + ((r.halls === 1) ? " hall" : " halls"));
+      if (r.obras && r.obras.length) p.push(r.obras.join(", "));
+      if (r.tMedio != null) p.push(fmtDur(r.tMedio) + " " + (r.tRot || "por item"));
+    }
+    if (r.horasMs > 0) p.push("turno" + (r.horasN > 1 ? "s " : " ") + fmtHoras(r.horasMs));
+    if (r.primeiro && r.ultimo) p.push(horaSP(r.primeiro) + "–" + horaSP(r.ultimo));
+    else if (r.ultimo) p.push("últ. " + horaSP(r.ultimo));
+    return p.join(" · ");
+  }
+
+
   var api = { SETORES: SETORES, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,
-    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha };
+    corEquipe: corEquipe, partesSP: partesSP, horaSP: horaSP, horaDoDiaSP: horaDoDiaSP, tsHoraSP: tsHoraSP, horasEixo: horasEixo, serieHoras: serieHoras, equipesCorte: equipesCorte, equipesUnidades: equipesUnidades, segmentosPartilha: segmentosPartilha, resumoTurno: resumoTurno, resumoTurnos: resumoTurnos, prodPorHora: prodPorHora, fmtHoras: fmtHoras, textoTurno: textoTurno, horasTurnoPessoas: horasTurnoPessoas, clientesFinais: clientesFinais, obrasDoDia: obrasDoDia, resumoCartao: resumoCartao, textoResumoCartao: textoResumoCartao };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HGISetorCalc = api;
 })(this);
