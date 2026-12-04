@@ -36,4 +36,51 @@ assert.deepStrictEqual(A.opcoes(itens, movs, "categoria", A.CATEGORIAS_BASE), ["
 assert.deepStrictEqual(A.opcoes(itens, movs, "obra"), ["AORB", "Smart 36 Torre C"]);
 assert.strictEqual(A.num("1.000,5"), 1000.5);
 assert.ok(A.csvExtrato(ex).split("\r\n").length === 5);
+
+// NF, valores e custo médio (pedido 04/12: referenciar nota e incluir valores)
+assert.strictEqual(A.moeda("R$ 1.234,56"), 1234.56);
+assert.strictEqual(A.moeda("12,5"), 12.5);
+assert.strictEqual(A.moeda("12.50"), 12.5);
+assert.strictEqual(A.fmtMoeda(1234.5), "R$\u00a01.234,50");
+const movsV = {
+  a: { tipo: "entrada", codigo: "12345678", qtd: 100, em: t0, valorUnitario: 2.50, nf: "12345", nfSerie: "1", nfEmissao: "2026-12-01", fornecedor: "Forn A", responsavelNome: "Camila" },
+  b: { tipo: "saida", codigo: "12345678", qtd: 30, em: t0 + 60000, obra: "AORB", responsavelNome: "Camila" }, // usa o custo médio 2,50
+  c: { tipo: "entrada", codigo: "12345678", qtd: 70, em: t0 + 120000, valorUnitario: 3.00, nf: "12346", responsavelNome: "Camila" },
+  d: { tipo: "saida", codigo: "12345678", qtd: 40, em: t0 + 180000, valorUnitario: 2.75, obra: "AORB", responsavelNome: "Camila" }
+};
+const exV = A.extrato(itens, movsV);
+assert.strictEqual(exV[0].valorTotal, 250);
+assert.strictEqual(exV[0].saldoValorApos, 250);
+assert.strictEqual(exV[1].valorUnitario, 2.5); // custo médio, sem unitário informado
+assert.strictEqual(exV[1].valorTotal, 75);
+assert.strictEqual(exV[1].saldoApos, 70);
+assert.strictEqual(exV[1].saldoValorApos, 175);
+assert.strictEqual(exV[2].saldoApos, 140);
+assert.strictEqual(exV[2].saldoValorApos, 385); // 175 + 210
+assert.strictEqual(exV[2].custoMedioApos, 2.75);
+assert.strictEqual(exV[3].valorTotal, 110); // 40 × 2,75
+assert.strictEqual(exV[3].saldoApos, 100);
+assert.strictEqual(exV[3].saldoValorApos, 275);
+const sV = A.saldos(itens, movsV);
+assert.strictEqual(sV["12345678"].saldo, 100);
+assert.strictEqual(sV["12345678"].valorEstoque, 275);
+assert.strictEqual(sV["12345678"].custoMedio, 2.75);
+assert.strictEqual(sV["12345678"].valorEntradas, 460);
+assert.strictEqual(sV["12345678"].valorSaidas, 185);
+// zerar quantidade zera o valor (resto de arredondamento)
+const zera = A.extrato(itens, {
+  a: { tipo: "entrada", codigo: "12345678", qtd: 3, em: t0, valorUnitario: 10, responsavelNome: "Camila" },
+  b: { tipo: "saida", codigo: "12345678", qtd: 3, em: t0 + 1, responsavelNome: "Camila" }
+});
+assert.strictEqual(zera[1].saldoApos, 0);
+assert.strictEqual(zera[1].saldoValorApos, 0);
+const tot = A.totais(exV);
+assert.strictEqual(tot.valorEntradas, 460);
+assert.strictEqual(tot.valorSaidas, 185);
+assert.strictEqual(tot.saldoValor, 275);
+assert.strictEqual(A.filtrar(exV, { nf: "12345" }).length, 1);
+assert.strictEqual(A.filtrar(exV, { busca: "12346" }).length, 1);
+const csv = A.csvExtrato(exV);
+assert.ok(csv.indexOf("NF") >= 0 && csv.indexOf("Valor unitário") >= 0 && csv.indexOf("12345") >= 0);
+
 console.log("almox-calc OK");

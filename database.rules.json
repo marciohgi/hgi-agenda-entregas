@@ -187,6 +187,21 @@
           "responsavelNome": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
           },
+          "nf": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 20"
+          },
+          "nfSerie": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 8"
+          },
+          "nfEmissao": {
+            ".validate": "newData.isString() && (newData.val() == '' || newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/))"
+          },
+          "valorUnitario": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+          },
+          "valorTotal": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000"
+          },
           "$other": {
             ".validate": false
           }
