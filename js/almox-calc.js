@@ -7,7 +7,7 @@
 })(typeof window !== "undefined" ? window : globalThis, function () {
   var CATEGORIAS_BASE = ["Elétrico", "Hidráulico", "Gás", "QDC"];
   var UNIDADES_BASE = ["un", "m", "rolo", "cx", "pç", "kg"];
-  var CAMPOS_TEXTO = ["produto", "marca", "fornecedor", "categoria", "unidade", "obra", "observacao", "responsavelNome", "nf", "nfSerie"];
+  var CAMPOS_TEXTO = ["produto", "marca", "categoria", "unidade", "obra", "observacao", "responsavelNome", "nf", "nfSerie"];
 
   function norm(s) {
     return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -132,7 +132,7 @@
     var out = {};
     Object.keys(itens || {}).forEach(function (c) {
       var it = itens[c];
-      out[c] = Object.assign({}, it, { codigo: c, entradas: 0, saidas: 0, saldo: 0, valorEntradas: 0, valorSaidas: 0, valorEstoque: 0, custoMedio: null, ultimaEm: null, fornecedores: [], obras: [], notas: [] });
+      out[c] = Object.assign({}, it, { codigo: c, entradas: 0, saidas: 0, saldo: 0, valorEntradas: 0, valorSaidas: 0, valorEstoque: 0, custoMedio: null, ultimaEm: null, obras: [], notas: [] });
     });
     extrato(itens, movs).forEach(function (m) {
       var o = out[m.codigo];
@@ -148,7 +148,6 @@
       o.valorEstoque = m.saldoValorApos;
       o.custoMedio = m.custoMedioApos;
       o.ultimaEm = m.em || o.ultimaEm;
-      if (m.fornecedor && o.fornecedores.indexOf(m.fornecedor) < 0) o.fornecedores.push(m.fornecedor);
       if (m.obra && o.obras.indexOf(m.obra) < 0) o.obras.push(m.obra);
       if (m.nf && o.notas.indexOf(m.nf) < 0) o.notas.push(m.nf);
     });
@@ -196,13 +195,13 @@
     var hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
     return dia + " " + hora;
   }
-  /* f: {busca, produto, marca, fornecedor, obra, categoria, tipo, de, ate} (de/ate = AAAA-MM-DD) */
+  /* f: {busca, produto, marca, obra, categoria, tipo, de, ate} (de/ate = AAAA-MM-DD) */
   function filtrar(linhas, f) {
     f = f || {};
     var b = norm(f.busca);
     return linhas.filter(function (m) {
       var ok = true;
-      ["produto", "marca", "fornecedor", "obra", "categoria", "responsavelNome", "nf"].forEach(function (k) {
+      ["produto", "marca", "obra", "categoria", "responsavelNome", "nf"].forEach(function (k) {
         if (ok && f[k] && norm(m[k]) !== norm(f[k])) ok = false;
       });
       if (!ok) return false;
@@ -211,7 +210,7 @@
       if (f.de && d < f.de) return false;
       if (f.ate && d > f.ate) return false;
       if (b) {
-        var alvo = norm([m.codigo, m.produto, m.marca, m.fornecedor, m.categoria, m.unidade, m.obra, m.observacao, m.responsavelNome, m.nf, m.nfSerie].join(" "));
+        var alvo = norm([m.codigo, m.produto, m.marca, m.categoria, m.unidade, m.obra, m.observacao, m.responsavelNome, m.nf, m.nfSerie].join(" "));
         var partes = b.split(" ");
         for (var i = 0; i < partes.length; i++) if (alvo.indexOf(partes[i]) < 0) return false;
       }
@@ -227,10 +226,10 @@
     return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function csvExtrato(linhas) {
-    var cab = ["Data e hora", "Tipo", "Código", "Produto", "Marca", "Fornecedor", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF", "Valor unitário", "Valor total", "Saldo em R$ após", "Obra", "Responsável", "Observação"];
+    var cab = ["Data e hora", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF", "Valor unitário", "Valor total", "Saldo em R$ após", "Obra", "Responsável", "Observação"];
     var out = [cab.join(";")];
     linhas.forEach(function (m) {
-      out.push([dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.fornecedor, m.categoria, m.unidade,
+      out.push([dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.categoria, m.unidade,
         String(m.sinal * m.qtd).replace(".", ","), String(m.saldoApos).replace(".", ","),
         m.nf || "", m.nfSerie || "", m.nfEmissao || "",
         m.valorUnitario == null ? "" : String(m.valorUnitario).replace(".", ","),

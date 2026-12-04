@@ -216,8 +216,9 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - Pedido do Márcio: estoque zerado e começando do zero, lançamentos e retiradas pela Camila (usuário `camila`, papel `almoxarife`).
 - Botões **Incluir item** (entrada) e **Excluir item** (retirada/saída). Retirada só de item com saldo e nunca acima do saldo; a obra é obrigatória na retirada.
 - Item = produto + marca + unidade. Cada item novo recebe um código automático de 8 dígitos (único), reaproveitado nas próximas entradas e saídas.
-- Toda coluna de texto (código, produto, marca, fornecedor, categoria, unidade, obra, observação) tem menu suspenso com busca do que já foi lançado e "+ lançar novo". Categorias base: Elétrico, Hidráulico, Gás, QDC.
-- Extrato no modelo bancário: agrupado por dia (horário de Brasília), entrada em verde, saída em vermelho, saldo do item após cada movimento e quem lançou. Aba Saldo por item. Filtros por produto, marca, fornecedor, obra, categoria, responsável, tipo e período, busca livre e Exportar CSV.
+- O campo Fornecedor foi removido do cadastro, do extrato, dos filtros e do CSV (pedido do Márcio, 04/12: é o mesmo que Marca).
+- Toda coluna de texto (código, produto, marca, categoria, unidade, obra, observação) tem menu suspenso com busca do que já foi lançado e "+ lançar novo". Categorias base: Elétrico, Hidráulico, Gás, QDC.
+- Extrato no modelo bancário: agrupado por dia (horário de Brasília), entrada em verde, saída em vermelho, saldo do item após cada movimento e quem lançou. Aba Saldo por item. Filtros por produto, marca, obra, categoria, responsável, tipo e período, busca livre e Exportar CSV.
 - Banco: `/almoxarifado/itens/{codigo}` e `/almoxarifado/movimentos/{id}`. Movimento só é acrescentado (almoxarife não edita nem apaga); data/hora é a do servidor; quem lançou = usuário logado. Correção de lançamento errado: lançar o movimento contrário (ou a diretoria apaga).
 
 - Cada lançamento (entrada e saída) pode referenciar a **nota fiscal** (número com menu suspenso e "+ lançar novo", série e data de emissão opcionais) e o **valor unitário em R$**. O total é quantidade × unitário. Na entrada o unitário é obrigatório; na saída o campo vem preenchido com o **custo médio ponderado** do item (editável). Sem unitário na saída, o extrato usa o custo médio.

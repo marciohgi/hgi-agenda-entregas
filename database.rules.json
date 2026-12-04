@@ -169,9 +169,6 @@
           "unidade": {
             ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 12"
           },
-          "fornecedor": {
-            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
-          },
           "obra": {
             ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
           },

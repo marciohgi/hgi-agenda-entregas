@@ -6,9 +6,9 @@ const itens = {
 };
 const t0 = Date.UTC(2026, 11, 4, 11, 0); // 08:00 SP
 const movs = {
-  a: { tipo: "entrada", codigo: "12345678", qtd: 100, em: t0, fornecedor: "Forn A", obra: "", responsavelNome: "Camila" },
+  a: { tipo: "entrada", codigo: "12345678", qtd: 100, em: t0, obra: "", responsavelNome: "Camila" },
   b: { tipo: "saida", codigo: "12345678", qtd: 30.5, em: t0 + 60000, obra: "AORB", responsavelNome: "Camila" },
-  c: { tipo: "entrada", codigo: "87654321", qtd: 10, em: t0 + 120000, fornecedor: "Forn B", responsavelNome: "Camila" },
+  c: { tipo: "entrada", codigo: "87654321", qtd: 10, em: t0 + 120000, responsavelNome: "Camila" },
   d: { tipo: "saida", codigo: "87654321", qtd: 4, em: Date.UTC(2026, 11, 5, 2, 30), obra: "Smart 36 Torre C", responsavelNome: "Camila" }
 };
 const ex = A.extrato(itens, movs);
@@ -43,7 +43,7 @@ assert.strictEqual(A.moeda("12,5"), 12.5);
 assert.strictEqual(A.moeda("12.50"), 12.5);
 assert.strictEqual(A.fmtMoeda(1234.5), "R$\u00a01.234,50");
 const movsV = {
-  a: { tipo: "entrada", codigo: "12345678", qtd: 100, em: t0, valorUnitario: 2.50, nf: "12345", nfSerie: "1", nfEmissao: "2026-12-01", fornecedor: "Forn A", responsavelNome: "Camila" },
+  a: { tipo: "entrada", codigo: "12345678", qtd: 100, em: t0, valorUnitario: 2.50, nf: "12345", nfSerie: "1", nfEmissao: "2026-12-01", responsavelNome: "Camila" },
   b: { tipo: "saida", codigo: "12345678", qtd: 30, em: t0 + 60000, obra: "AORB", responsavelNome: "Camila" }, // usa o custo médio 2,50
   c: { tipo: "entrada", codigo: "12345678", qtd: 70, em: t0 + 120000, valorUnitario: 3.00, nf: "12346", responsavelNome: "Camila" },
   d: { tipo: "saida", codigo: "12345678", qtd: 40, em: t0 + 180000, valorUnitario: 2.75, obra: "AORB", responsavelNome: "Camila" }

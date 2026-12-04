@@ -17,7 +17,7 @@
   var meuNome = "";
   var aba = "extrato";
   var limite = 200;
-  var filtro = { busca: "", produto: "", marca: "", fornecedor: "", obra: "", categoria: "", tipo: "", responsavelNome: "", nf: "", de: "", ate: "" };
+  var filtro = { busca: "", produto: "", marca: "", obra: "", categoria: "", tipo: "", responsavelNome: "", nf: "", de: "", ate: "" };
   var montado = false;
   var EXEMPLO = !!(window.HGI && HGI.exemplo);
   var DEMO = EXEMPLO && /[?&]demo=1(?:&|$)/.test(location.search);
@@ -37,19 +37,19 @@
     ];
     it.forEach(function (x, i) { mem.itens[x[0]] = { codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], criadoEm: base + i * 6e4, criadoPorNome: "Exemplo" }; });
     var mv = [
-      ["entrada", 0, 500, "Fornecedor 1", "", 0, 1.80, "45100", "1", "2026-11-28"],
-      ["entrada", 1, 40, "Fornecedor 2", "", 0.2, 18.90, "45100", "1", "2026-11-28"],
-      ["entrada", 2, 300, "Fornecedor 3", "", 0.3, 3.40, "45210", "1", "2026-11-30"],
-      ["saida", 0, 120, "", "Obra Exemplo 1", 1.1, null, "", "", ""],
-      ["entrada", 3, 12, "Fornecedor 3", "", 1.2, 47.00, "45210", "1", "2026-11-30"],
-      ["saida", 1, 16, "", "Obra Exemplo 1", 1.5, null, "ROM-01", "", ""],
-      ["saida", 2, 80, "", "Obra Exemplo 2", 2.1, null, "", "", ""],
-      ["saida", 0, 60.5, "", "Obra Exemplo 2", 2.4, null, "", "", ""],
-      ["saida", 3, 4, "", "Obra Exemplo 1", 2.9, null, "ROM-01", "", ""]
+      ["entrada", 0, 500, "", 0, 1.80, "45100", "1", "2026-11-28"],
+      ["entrada", 1, 40, "", 0.2, 18.90, "45100", "1", "2026-11-28"],
+      ["entrada", 2, 300, "", 0.3, 3.40, "45210", "1", "2026-11-30"],
+      ["saida", 0, 120, "Obra Exemplo 1", 1.1, null, "", "", ""],
+      ["entrada", 3, 12, "", 1.2, 47.00, "45210", "1", "2026-11-30"],
+      ["saida", 1, 16, "Obra Exemplo 1", 1.5, null, "ROM-01", "", ""],
+      ["saida", 2, 80, "Obra Exemplo 2", 2.1, null, "", "", ""],
+      ["saida", 0, 60.5, "Obra Exemplo 2", 2.4, null, "", "", ""],
+      ["saida", 3, 4, "Obra Exemplo 1", 2.9, null, "ROM-01", "", ""]
     ];
     mv.forEach(function (m, i) {
       var x = it[m[1]];
-      mem.movimentos["demo" + i] = { tipo: m[0], codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], qtd: m[2], fornecedor: m[3], obra: m[4], observacao: "", em: base + m[5] * 864e5, responsavelNome: "Exemplo", valorUnitario: m[6], nf: m[7], nfSerie: m[8], nfEmissao: m[9] };
+      mem.movimentos["demo" + i] = { tipo: m[0], codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], qtd: m[2], obra: m[3], observacao: "", em: base + m[4] * 864e5, responsavelNome: "Exemplo", valorUnitario: m[5], nf: m[6], nfSerie: m[7], nfEmissao: m[8] };
     });
   }
   function escutar(path, cb, onErro) {
@@ -217,7 +217,6 @@
       h += '<p class="ax-cod-info" id="ax-cod-info">Item novo: o código de 8 dígitos é criado ao salvar.</p>';
       h += comboHtml("produto", "Produto", "Ex.: fio flexível 2,5 mm", { obrig: true });
       h += comboHtml("marca", "Marca", "Marca do produto", { cls: "meio", max: 80 });
-      h += comboHtml("fornecedor", "Fornecedor", "Quem forneceu", { cls: "meio" });
       h += comboHtml("categoria", "Categoria", "Elétrico, hidráulico, gás, QDC", { obrig: true, cls: "meio", max: 40 });
       h += comboHtml("unidade", "Unidade", "un, m, rolo…", { obrig: true, cls: "meio", max: 12 });
     } else {
@@ -279,7 +278,6 @@
       } },
       produto: { novo: true, opts: function () { return opcoesCampo("produto"); }, aoEscolher: conferirItem },
       marca: { novo: true, opts: function () { return opcoesCampo("marca"); }, aoEscolher: conferirItem },
-      fornecedor: { novo: true, opts: function () { return opcoesCampo("fornecedor"); } },
       categoria: { novo: true, opts: function () { return opcoesCampo("categoria", A.CATEGORIAS_BASE); } },
       unidade: { novo: true, opts: function () { return opcoesCampo("unidade", A.UNIDADES_BASE); }, aoEscolher: conferirItem },
       obra: { novo: true, opts: function () { return opcoesCampo("obra"); } },
@@ -289,7 +287,6 @@
         if (!last) return;
         if (last.nfSerie) setv("nfSerie", last.nfSerie);
         if (last.nfEmissao) { var emi = folha.querySelector("#ax-nf-emissao"); if (emi && !emi.value) emi.value = last.nfEmissao; }
-        if (entrada && last.fornecedor && !val("fornecedor")) setv("fornecedor", last.fornecedor);
       } },
       nfSerie: { novo: true, opts: function () { return opcoesCampo("nfSerie"); } },
       observacao: { novo: true, opts: function () { return opcoesCampo("observacao"); } }
@@ -389,7 +386,7 @@
           cod = A.gerarCodigo(itens);
           up["almoxarifado/itens/" + cod] = { codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade, criadoEm: agora(), criadoPorUid: eu.uid, criadoPorNome: eu.nome };
         }
-        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "entrada", codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade, fornecedor: val("fornecedor") }, mov);
+        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "entrada", codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade }, mov);
         return gravar(up).then(function () { return cod; }, function (e) {
           if (!it && n < 3 && String(e && (e.code || e.message)).indexOf("PERMISSION") >= 0) return tentar(n + 1);
           throw e;
@@ -403,7 +400,7 @@
       if (!mov.obra) return falhar("Informe a obra da retirada.");
       tentar = function () {
         up = {};
-        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "saida", codigo: atual.codigo, produto: atual.produto, marca: atual.marca || "", categoria: atual.categoria || "", unidade: atual.unidade || "", fornecedor: "" }, mov);
+        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "saida", codigo: atual.codigo, produto: atual.produto, marca: atual.marca || "", categoria: atual.categoria || "", unidade: atual.unidade || "" }, mov);
         return gravar(up).then(function () { return atual.codigo; });
       };
     }
@@ -433,7 +430,7 @@
   function montar() {
     montado = true;
     var h = "";
-    if (EXEMPLO) h += '<p class="aviso-exemplo">Exemplo visual: os lançamentos ficam só nesta tela e nada é gravado no banco.' + (DEMO ? " Itens, fornecedores e obras de exemplo." : "") + "</p>";
+    if (EXEMPLO) h += '<p class="aviso-exemplo">Exemplo visual: os lançamentos ficam só nesta tela e nada é gravado no banco.' + (DEMO ? " Itens, marcas e obras de exemplo." : "") + "</p>";
     h += '<section class="ax-acoes">';
     h += '<button type="button" class="ax-btn ok" data-acao="entrada"><span>+</span>Incluir item<small>entrada no estoque</small></button>';
     h += '<button type="button" class="ax-btn sai" data-acao="saida"><span>−</span>Excluir item<small>retirada / saída</small></button>';
@@ -441,7 +438,7 @@
     h += '<section class="ax-cartoes" id="ax-cartoes"></section>';
     h += '<section class="ax-filtros"><details id="ax-det"' + (window.innerWidth > 800 ? " open" : "") + '><summary>Filtros <span id="ax-nf"></span></summary><div class="ax-fgrid">';
     h += '<label class="ax-busca">Busca livre<input id="f-busca" type="search" placeholder="Código, produto, marca, obra…" autocomplete="off"></label>';
-    [["produto", "Produto"], ["marca", "Marca"], ["fornecedor", "Fornecedor"], ["obra", "Obra"], ["categoria", "Categoria"], ["responsavelNome", "Responsável"], ["nf", "NF"]].forEach(function (c) {
+    [["produto", "Produto"], ["marca", "Marca"], ["obra", "Obra"], ["categoria", "Categoria"], ["responsavelNome", "Responsável"], ["nf", "NF"]].forEach(function (c) {
       h += "<label>" + c[1] + '<select id="f-' + c[0] + '"><option value="">Todos</option></select></label>';
     });
     h += '<label>Tipo<select id="f-tipo"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select></label>';
@@ -483,7 +480,7 @@
   function pintar() {
     if (itens === null || movs === null) return;
     if (!montado) montar();
-    ["produto", "marca", "fornecedor", "obra", "categoria", "responsavelNome", "nf"].forEach(function (c) { preencherSelect(c, A.opcoes(itens, movs, c)); });
+    ["produto", "marca", "obra", "categoria", "responsavelNome", "nf"].forEach(function (c) { preencherSelect(c, A.opcoes(itens, movs, c)); });
     var todas = A.extrato(itens, movs);
     var lin = A.filtrar(todas, filtro);
     var sal = A.saldos(itens, movs);
@@ -518,7 +515,7 @@
   function htmlExtrato(lin, total) {
     if (!lin.length) return vazio(total);
     var rev = lin.slice().reverse();
-    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Código</th><th>Produto</th><th>NF</th><th>Marca</th><th>Fornecedor</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total</th><th class="n">Saldo após</th><th class="n">Saldo R$</th></tr></thead><tbody>';
+    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Código</th><th>Produto</th><th>NF</th><th>Marca</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total</th><th class="n">Saldo após</th><th class="n">Saldo R$</th></tr></thead><tbody>';
     var diaAt = "";
     rev.slice(0, limite).forEach(function (m) {
       var d = A.diaSP(m.em);
@@ -527,7 +524,7 @@
         var doDia = rev.filter(function (x) { return A.diaSP(x.em) === d; });
         var ne = doDia.filter(function (x) { return x.tipo === "entrada"; }).length;
         var vt = A.totais(doDia);
-        h += '<tr class="ax-dia"><td colspan="13"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + A.fmtMoeda(vt.valorEntradas) + " ent. / " + A.fmtMoeda(vt.valorSaidas) + " saídas</span></td></tr>";
+        h += '<tr class="ax-dia"><td colspan="12"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + A.fmtMoeda(vt.valorEntradas) + " ent. / " + A.fmtMoeda(vt.valorSaidas) + " saídas</span></td></tr>";
       }
       var e = m.tipo === "entrada";
       h += '<tr class="' + (e ? "mv-e" : "mv-s") + '">';
@@ -536,7 +533,6 @@
       h += '<td class="prod" data-l="Produto"><b>' + esc(m.produto) + "</b>" + (m.categoria ? "<small>" + esc(m.categoria) + "</small>" : "") + (m.observacao ? '<small class="obs">' + esc(m.observacao) + "</small>" : "") + "</td>";
       h += '<td class="nf" data-l="NF">' + (m.nf ? esc(m.nf) + (m.nfSerie ? "<small>Série " + esc(m.nfSerie) + "</small>" : "") + (m.nfEmissao ? "<small>" + esc(m.nfEmissao.split("-").reverse().join("/")) + "</small>" : "") : "—") + "</td>";
       h += '<td data-l="Marca">' + esc(m.marca || "—") + "</td>";
-      h += '<td data-l="Fornecedor">' + esc(m.fornecedor || "—") + "</td>";
       h += '<td data-l="Obra">' + esc(m.obra || "—") + "</td>";
       h += '<td data-l="Responsável">' + esc(m.responsavelNome || "—") + "</td>";
       h += '<td class="n qtd" data-l="Quantidade">' + (e ? "+" : "−") + A.fmtQtd(m.qtd) + " <small>" + esc(m.unidade) + "</small></td>";
@@ -564,7 +560,7 @@
     lista.forEach(function (o) {
       h += '<tr class="' + (o.saldo > 0 ? "" : "zero") + '">';
       h += '<td class="cod" data-l="Código">' + esc(o.codigo) + "</td>";
-      h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b>" + (o.fornecedores.length ? "<small>" + esc(o.fornecedores.join(", ")) + "</small>" : "") + "</td>";
+      h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b></td>";
       h += '<td data-l="Marca">' + esc(o.marca || "—") + "</td>";
       h += '<td data-l="Categoria">' + esc(o.categoria || "—") + "</td>";
       h += '<td class="n ent" data-l="Entradas">+' + A.fmtQtd(o.entradas) + "</td>";
