@@ -192,7 +192,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 
 - Relatório por líder (só diretoria, só leitura): `relatorio-lideres.html` (botão **Relatório** nos Velocímetros e na Correção). Ao vivo de `/producaoLideres/eventos`: cartões por líder (hoje, 1º/último lançamento, intervalo médio e unidades/hora, semana e média diária), gráficos de linha (acumulado por hora e total por dia da semana), tabela filtrável com correções marcadas, resumo por obra, CSV e impressão/PDF. Regra de produtividade: intervalo médio = (último − primeiro) ÷ (n − 1); unidades/hora = 60 ÷ intervalo médio; exige 2+ lançamentos e 10+ min. Regras do banco inalteradas (a leitura de todos os eventos já era só do papel `total`).
 
-## Setores da fábrica (03/12/2026, v20261203-1450)
+## Setores da fábrica (04/12/2026, v20261204-1350)
 - `setor.html` (celular): corte de fio, corte de mangueira, integração, acabamento e qualidade. Papel `setor` em `/usuarios/{uid}`; perfil em `/setores/{uid}` (`nome`, `setores`, `ativo`, `atual`). Eventos em `/producaoSetores/eventos/{AAAA-MM-DD}`.
   - Turno: botões **Iniciar turno** e **Encerrar turno** (só o que faz sentido no momento). Encerrar pede confirmação e mostra o resumo do dia. Lançar sem ter iniciado o turno continua liberado. Turnos em `/producaoSetores/turnos/{AAAA-MM-DD}`. O fechamento ganhou os mesmos botões em `lider.html`, sem mudar o resto.
   - O acompanhamento (painel-setores) é um palco 1920×1080 que escala inteiro — textos, barras, gráficos e o dock — com o tamanho da janela, a tela cheia, o Modo TV e o zoom do navegador.
@@ -205,6 +205,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
   - Qualidade: botão Ronda (setores em botões grandes, pessoa ou equipe opcional, chips de erro, Sem erros ou Salvar ronda). Aparece no cartão de cada setor e na faixa da qualidade.
   - Acabamento: o Leandro informa o final ou os finais (fica com a obra até trocar); +1 laje/+1 hall grava os finais no evento. O painel mostra no status e no resumo do dia.
   - No Modo TV e na tela cheia o painel tenta manter a tela acesa (Wake Lock, com reserva de vídeo mudo). A política do Windows/TI pode prevalecer.
+  - No Modo TV (`painel-setores.html?tv=1`) cada setor aparece sozinho, em carrossel na ordem do fluxo, com letras e números maiores; a troca é a cada 15 s (ou `?tv=1&seg=N`). Há indicador da etapa (bolinhas e “X de 6”) e uma barra de tempo. A atualização ao vivo não reinicia o carrossel. Fora do Modo TV o painel segue com todos os setores na mesma tela.
   - João Paulo ficou só no corte de fio (entra direto, sem escolher setor). O corte de mangueira ficou com Paulo Henrique e João Roberto. Lançamentos antigos de mangueira, se houver, permanecem no histórico.
   - Corte: cliente + finais + nº de páginas → "Fim de página" / "Fim da planilha" (página X de N).
   - Integração/acabamento: +1 laje / +1 hall. Qualidade: avaliar laje/hall com peso, retrabalho e erros por tipo.

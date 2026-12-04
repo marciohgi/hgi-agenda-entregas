@@ -87,6 +87,7 @@
       '<div class="ps-barra"><label>Dia<input type="date" id="ps-dia"></label><p class="ps-live" id="ps-live"></p>' +
       '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
       '<div id="ps-linhas" class="ps-linhas"></div>' +
+      '<div id="ps-tvcar" class="ps-tvcar" hidden><div class="ps-tvcar-ind"><span id="ps-tvcar-rot"></span><div class="ps-tvcar-bolas" id="ps-tvcar-bolas"></div></div><div class="ps-tvtempo" aria-hidden="true"><i></i></div></div>' +
       '<div id="ps-qfaixa" class="ps-qfaixa"></div>' +
       '</div></div></div>' +
       '<section class="ps-sec ps-det"><h3>Qualidade <small>peso, retrabalho e erros do dia</small></h3><div id="ps-qual"></div></section>' +
@@ -106,7 +107,7 @@
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
       '<b>Tela sempre acesa:</b> no Modo TV e na tela cheia o painel pede ao navegador para não apagar a tela (aparece “Tela sempre acesa”). Se o navegador não aceitar, usa um vídeo mudo e minúsculo em loop. A política do Windows (domínio/TI) e as opções de energia podem prevalecer; nesse caso, em Configurações > Sistema > Energia > Tela e suspensão, escolha Nunca.<br>' +
-      '<b>Modo TV:</b> abra painel-setores.html?tv=1 (ou o botão Modo TV). Sem botões e sem cursor; sai com Esc ou dois cliques. Reconecta sozinho se a internet cair.</p></section>' +
+      '<b>Modo TV:</b> abra painel-setores.html?tv=1 (ou o botão Modo TV). Mostra um setor por vez, em carrossel, na ordem do fluxo, com letras maiores; o próximo setor aparece a cada 15 s (ou ?tv=1&amp;seg=N). Indicador com a etapa e a barra de tempo. Sem botões e sem cursor; sai com Esc ou dois cliques. Reconecta sozinho se a internet cair. Fora do Modo TV o painel continua com todos os setores na mesma tela.</p></section>' +
       '<dialog id="ps-cfg" class="ps-dialog"><form method="dialog" id="ps-cfg-form"><h3>Metas diárias e tipos de erro</h3><div id="ps-cfg-metas" class="ps-cfg-metas"></div>' +
       '<label class="ps-cfg-erros">Tipos de erro da qualidade (um por linha)<textarea id="ps-cfg-erros" rows="6"></textarea></label>' +
       '<p class="ps-regra">Meta em branco = sem meta (mostra só o realizado). Os tipos de erro aparecem como botões na tela da Giselle.</p><p class="hgi-erro" id="ps-cfg-erro"></p>' +
@@ -230,6 +231,14 @@
     else if (a === "tv") aplicarTV(!modoTV());
     mostrarDock();
   });
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("#ps-tvcar-bolas .ps-tvbol[data-slide]");
+    if (!b || !modoTV()) return;
+    ev.preventDefault();
+    mostrarSlideTV(+b.getAttribute("data-slide") || 0, true);
+    if (st.tvTimer) { clearInterval(st.tvTimer); st.tvTimer = 0; }
+    st.tvTimer = setInterval(function () { avancarSlideTV(); }, (st.tvSeg || intervaloTVSeg()) * 1000);
+  });
   /* dock flutuante: sempre visível (discreto) fora do modo TV; no modo TV aparece ao mexer o mouse ou tocar e some em 4 s */
   var timerDock = 0;
   function criarDock() {
@@ -265,12 +274,10 @@
     document.querySelectorAll(".ps-linha.ps-foco").forEach(function (x) { x.classList.remove("ps-foco"); });
     if (on) {
       st.fsPorTV = !fsEl(); if (!fsEl()) telaCheia();
-      st.foco = -1; focar();
-      timersTV.push(setInterval(focar, 7000));
-      timersTV.push(setInterval(replay, 45000));
-      replay();
+      iniciarCarrosselTV();
       mostrarDock();
     } else {
+      pararCarrosselTV();
       if (st.fsPorTV && fsEl()) telaCheia();
       st.fsPorTV = false;
       pintar();
@@ -331,6 +338,94 @@
   }
   document.addEventListener("visibilitychange", function () { atualizarWakeLock(); });
   /* destaque rotativo suave: um setor por vez */
+
+  function intervaloTVSeg() {
+    var m = /(?:\?|&)seg=(\d+)/.exec(location.search || "");
+    var n = m ? parseInt(m[1], 10) : 15;
+    if (!(n >= 5 && n <= 180)) n = 15;
+    return n;
+  }
+  function iniciarCarrosselTV() {
+    pararCarrosselTV(true);
+    document.body.classList.add("ps-tv-carrossel");
+    var seg = intervaloTVSeg();
+    st.tvSeg = seg;
+    document.documentElement.style.setProperty("--ps-tv-seg", seg + "s");
+    if (st.tvSlide == null || st.tvSlide < 0) st.tvSlide = 0;
+    montarBolasTV();
+    mostrarSlideTV(st.tvSlide, false);
+    st.tvTimer = setInterval(function () { avancarSlideTV(); }, seg * 1000);
+    timersTV.push(st.tvTimer);
+  }
+  function pararCarrosselTV(manterIndice) {
+    if (st.tvTimer) { clearInterval(st.tvTimer); st.tvTimer = 0; }
+    document.body.classList.remove("ps-tv-carrossel");
+    document.querySelectorAll(".ps-linha").forEach(function (x) {
+      x.classList.remove("ps-tv-atual", "ps-tv-sai");
+    });
+    var car = document.getElementById("ps-tvcar");
+    if (car) car.hidden = true;
+    if (!manterIndice) st.tvSlide = 0;
+  }
+  function montarBolasTV() {
+    var box = document.getElementById("ps-tvcar-bolas");
+    if (!box) return;
+    var ls = document.querySelectorAll("#ps-linhas > .ps-linha");
+    var h = "";
+    for (var i = 0; i < ls.length; i++) {
+      var id = ls[i].getAttribute("data-id") || "";
+      var et = ls[i].getAttribute("data-etapa") || String(i + 1);
+      h += '<button type="button" class="ps-tvbol" data-slide="' + i + '" data-id="' + esc(id) + '" aria-label="Setor ' + et + ' de ' + ls.length + '"></button>';
+    }
+    box.innerHTML = h;
+  }
+  function avancarSlideTV() {
+    var ls = document.querySelectorAll("#ps-linhas > .ps-linha");
+    if (!ls.length) return;
+    st.tvSlide = ((st.tvSlide || 0) + 1) % ls.length;
+    mostrarSlideTV(st.tvSlide, true);
+  }
+  function mostrarSlideTV(i, anim) {
+    var ls = document.querySelectorAll("#ps-linhas > .ps-linha");
+    if (!ls.length) return;
+    i = ((i % ls.length) + ls.length) % ls.length;
+    var ant = document.querySelector("#ps-linhas > .ps-linha.ps-tv-atual");
+    Array.prototype.forEach.call(ls, function (x, k) {
+      if (!anim) x.style.transition = "none";
+      x.classList.toggle("ps-tv-atual", k === i);
+      x.classList.toggle("ps-tv-sai", !!(anim && ant && x === ant && k !== i));
+    });
+    if (!anim) {
+      void (ls[0] && ls[0].offsetWidth);
+      Array.prototype.forEach.call(ls, function (x) { x.style.transition = ""; });
+    }
+    st.tvSlide = i;
+    var car = document.getElementById("ps-tvcar");
+    if (car) car.hidden = false;
+    var rot = document.getElementById("ps-tvcar-rot");
+    var a = ls[i];
+    var et = a ? (a.getAttribute("data-etapa") || String(i + 1)) : String(i + 1);
+    var nome = "";
+    if (a) {
+      var h = a.querySelector(".ps-cab-nome");
+      nome = h ? h.textContent : (a.getAttribute("data-id") || "");
+    }
+    if (rot) rot.textContent = et + " de " + ls.length + (nome ? " · " + nome : "");
+    Array.prototype.forEach.call(document.querySelectorAll("#ps-tvcar-bolas .ps-tvbol"), function (b, k) {
+      b.classList.toggle("on", k === i);
+    });
+    var bar = document.querySelector("#ps-tvcar .ps-tvtempo i");
+    if (bar) {
+      bar.style.animation = "none";
+      void bar.offsetWidth;
+      bar.style.animation = "";
+    }
+    /* o gráfico do slide que acabou de aparecer precisa do tamanho real */
+    if (a) {
+      var graf = a.querySelector(".ps-graf");
+      if (graf && graf._ev) setTimeout(function () { desenharGrafico(graf, graf._ev, graf._setor || a.getAttribute("data-id")); }, 40);
+    }
+  }
   function focar() {
     var ls = document.querySelectorAll(".ps-linha");
     if (!ls.length) return;
@@ -414,6 +509,9 @@
     pintarPessoas(linhas, cad);
     pintarLancamentos();
     pintarDetalheCorte();
+    if (modoTV() && document.body.classList.contains("ps-tv-carrossel")) {
+      if (!document.querySelector("#ps-linhas > .ps-linha.ps-tv-atual")) mostrarSlideTV(st.tvSlide || 0, false);
+    }
   }
   /* Evolução por pessoa de qualquer setor: corte lê planilhas; os demais, lajes/halls/inspeções. */
   /* No tema escuro, preto/cinza-escuro da paleta original some no fundo; troca por branco, cinza-claro e laranja. */
@@ -501,6 +599,7 @@
             if (pe.halls) bits.push(plural(pe.halls, "hall", "halls"));
             if (pe.finais && pe.finais.length) bits.push("finais " + pe.finais.join("; "));
             if (pe.tMedio != null) bits.push(S.fmtDur(pe.tMedio) + "/" + l.un);
+            if (modoTV() && pe.primeiro && pe.ultimo) bits.push(S.horaSP(pe.primeiro) + "–" + S.horaSP(pe.ultimo));
           }
           return "<p>" + esc(bits.join(" · ")) + "</p>";
         }).join("");
@@ -559,6 +658,18 @@
         }
       }
       var tu = S.resumoTurno(st.turnos, e.uid, agora);
+      if (modoTV()) {
+        var pri = 0, ult = 0;
+        if (poPorUid[e.uid]) { pri = poPorUid[e.uid].primeiro; ult = poPorUid[e.uid].ultimo; }
+        else if (typeof pesRes !== "undefined") {
+          pesRes.forEach(function (r) { if (r.uid === e.uid) { pri = r.primeiro; ult = r.ultimo; } });
+        }
+        if (pri && ult) {
+          var hx = S.horaSP(pri) + "–" + S.horaSP(ult);
+          if (agoraTxt && agoraTxt.indexOf(hx) < 0) agoraTxt += " · " + hx;
+          else if (!agoraTxt) agoraTxt = hx;
+        }
+      }
       return '<div class="ps-eq" style="--eq:' + e.cor + '">' +
         '<div class="ps-eq-topo">' +
           '<b>' + esc(e.nome) + '</b>' +
@@ -847,7 +958,9 @@
     var fc = rc.on("value", function (x) { st.conectado = !!x.val(); if (st.conectado) st.caiuEm = 0; else if (!st.caiuEm) st.caiuEm = Date.now(); pintar(); });
     (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { rc.off("value", fc); });
     pintar();
-    if (querTV) aplicarTV(true);
+    window.__psTvIr = function (i) { if (modoTV()) mostrarSlideTV(i, false); };
+  window.__psTvSeg = intervaloTVSeg;
+  if (querTV) aplicarTV(true);
     relogio();
     setInterval(relogio, 1000);
     setInterval(function () {

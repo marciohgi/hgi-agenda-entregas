@@ -968,3 +968,148 @@ body.ps-escala.ps-cabe .ps-por-obra p{font-size:10.5px;line-height:1.2}
 body.ps-escala.ps-cabe .ps-linha.ps-eqlinha{
   min-height: max(118px, calc(var(--n, 1) * 32px + 62px)) !important;
 }
+
+
+/* === Modo TV em carrossel: um setor por tela (não altera o painel normal) === */
+.ps-tvcar{display:none}
+body.ps-tv.ps-tv-carrossel .ps-tvcar{
+  display:flex;flex-direction:column;gap:6px;flex:0 0 auto;
+  margin:8px 0 0;padding:0;min-width:0
+}
+body.ps-tv.ps-tv-carrossel .ps-tvcar[hidden]{display:none!important}
+body.ps-tv.ps-tv-carrossel .ps-qfaixa{display:none!important}
+body.ps-tv.ps-tv-carrossel .ps-tvcar-ind{
+  display:flex;align-items:center;justify-content:center;gap:14px
+}
+body.ps-tv.ps-tv-carrossel #ps-tvcar-rot{
+  font-family:"Roboto",system-ui,sans-serif;font-weight:700;
+  font-variant-numeric:tabular-nums;font-size:16px;letter-spacing:.04em;
+  text-transform:uppercase;color:#FFD2B0
+}
+body.ps-tv.ps-tv-carrossel .ps-tvcar-bolas{display:flex;gap:8px;align-items:center}
+body.ps-tv.ps-tv-carrossel .ps-tvbol{
+  width:12px;height:12px;padding:0;border-radius:50%;
+  border:1px solid rgba(255,255,255,.35);
+  background:rgba(255,255,255,.12);cursor:pointer
+}
+body.ps-tv.ps-tv-carrossel .ps-tvbol.on{
+  background:#E87731;border-color:#E87731;
+  box-shadow:0 0 10px rgba(232,119,49,.7);
+  transform:scale(1.15)
+}
+body.ps-tv.ps-tv-carrossel .ps-tvtempo{
+  height:5px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden
+}
+body.ps-tv.ps-tv-carrossel .ps-tvtempo i{
+  display:block;width:100%;height:100%;background:#E87731;
+  transform:scaleX(0);transform-origin:left center;
+  animation:psTvTempo var(--ps-tv-seg,15s) linear forwards;
+  box-shadow:0 0 8px rgba(232,119,49,.55)
+}
+@keyframes psTvTempo{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){
+  body.ps-tv.ps-tv-carrossel .ps-linha,
+  body.ps-tv.ps-tv-carrossel .ps-tvtempo i{animation:none!important;transition:none!important}
+}
+
+body.ps-tv.ps-tv-carrossel .ps-tela{overflow:hidden}
+body.ps-tv.ps-tv-carrossel .ps-linhas{
+  position:relative;flex:1 1 auto;min-height:0;margin:0;gap:0!important;
+  overflow:hidden;display:block
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha,
+body.ps-tv.ps-tv-carrossel .ps-linha{
+  position:absolute;inset:0;
+  flex:none!important;
+  min-height:0!important;
+  height:auto;width:auto;
+  margin:0;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateX(48px);
+  transition:opacity .6s ease,transform .6s ease,visibility 0s linear .6s;
+  z-index:0;
+  padding:10px 14px 12px!important;
+  grid-template-columns:minmax(460px,1.05fr) minmax(460px,1.15fr) minmax(520px,1.45fr) 200px!important;
+  grid-template-rows:auto 1fr;
+  gap:12px 22px!important
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-tv-atual{
+  opacity:1;visibility:visible;pointer-events:auto;
+  transform:translateX(0);
+  transition:opacity .6s ease,transform .6s ease,visibility 0s;
+  z-index:2
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-tv-sai{
+  opacity:0;transform:translateX(-48px);visibility:hidden;z-index:1
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-foco{
+  transform:none;animation:none;
+  box-shadow:0 0 0 1px var(--ps-setor-borda,rgba(232,119,49,.4)),0 10px 28px rgba(0,0,0,.35)
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-tv-atual.ps-foco{transform:translateX(0)}
+
+/* tipografia maior, legível de longe; encolhe se houver muitas pessoas */
+body.ps-tv.ps-tv-carrossel .ps-cab-setor{
+  height:52px!important;padding:0 16px!important;margin:0 -14px 0!important;border-radius:12px 12px 0 0
+}
+body.ps-tv.ps-tv-carrossel .ps-cab-n{
+  flex-basis:36px;width:36px;height:32px;font-size:22px;border-radius:6px
+}
+body.ps-tv.ps-tv-carrossel .ps-cab-nome{font-size:34px;letter-spacing:.06em}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha > .ps-card{padding:12px 16px!important;align-content:flex-start;overflow:visible!important}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha .ps-card-txt p,
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha .ps-real.ps-resumo,
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha .ps-card-txt p.ps-resumo{
+  font-size:20px!important;line-height:1.3;-webkit-line-clamp:unset;white-space:normal!important;
+  overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-obra-tit{font-size:22px!important;line-height:1.3;white-space:normal!important;overflow:visible}
+body.ps-tv.ps-tv-carrossel .ps-por-obra p,
+body.ps-tv.ps-tv-carrossel .ps-por-pessoa p{
+  font-size:20px!important;line-height:1.3;font-weight:500;
+  white-space:normal!important;overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-meta{font-size:16px!important}
+body.ps-tv.ps-tv-carrossel .ps-seg{height:16px!important}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha > .ps-pct,
+body.ps-tv.ps-tv-carrossel .ps-pct,
+body.ps-tv.ps-tv-carrossel .ps-pct-n{font-size:100px!important;line-height:.95}
+body.ps-tv.ps-tv-carrossel .ps-pct small{font-size:20px!important}
+body.ps-tv.ps-tv-carrossel .ps-eq{
+  padding:10px 14px!important;gap:6px!important
+}
+body.ps-tv.ps-tv-carrossel .ps-eq-topo{
+  flex-wrap:wrap;align-items:center;gap:4px 10px
+}
+body.ps-tv.ps-tv-carrossel .ps-eq b{
+  flex:1 1 100%;max-width:none!important;
+  font-size:clamp(20px, calc(112px / var(--n, 1)), 32px)!important;
+  line-height:1.2;white-space:nowrap;overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-eq-n{
+  flex:1 1 auto;min-width:0;
+  font-size:clamp(15px, calc(72px / var(--n, 1)), 22px)!important;
+  font-weight:500;line-height:1.3;
+  white-space:normal!important;overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-eq-turno{
+  flex:0 0 auto;max-width:none!important;
+  font-size:clamp(13px, calc(56px / var(--n, 1)), 18px)!important;
+  padding:3px 10px;overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-eq-pl{
+  font-size:clamp(14px, calc(60px / var(--n, 1)), 18px)!important;
+  line-height:1.3;white-space:normal!important;
+  overflow:visible;text-overflow:unset
+}
+body.ps-tv.ps-tv-carrossel .ps-eq .ps-mini{height:8px!important;flex-basis:8px}
+body.ps-tv.ps-tv-carrossel .ps-legenda button{font-size:16px}
+body.ps-tv.ps-tv-carrossel .ps-g-rot{font-size:14px}
+body.ps-tv.ps-tv-carrossel .ps-g-linha{stroke-width:3.4}
+
+/* com 4+ pessoas, o cartão e a coluna encolhem juntos para nada ser cortado */
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha > .ps-eqs{
+  justify-content:flex-start;overflow:visible;min-height:0;gap:8px
+}
+body.ps-tv.ps-tv-carrossel .ps-por-obra,
+body.ps-tv.ps-tv-carrossel .ps-por-pessoa{overflow:visible}
