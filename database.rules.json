@@ -112,44 +112,80 @@
     "almoxarifado": {
       ".read": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife')",
       "itens": {
-        "$id": {
-          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife')",
-          ".validate": "newData.child('item').isString() && newData.child('item').val().length > 0 && newData.child('lancadoPorUid').val() == auth.uid && !newData.child('saldo').exists() && !newData.child('status').exists() && !newData.child('valor').exists() && !newData.child('preco').exists()",
+        "$codigo": {
+          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife') && (!data.exists() || root.child('usuarios').child(auth.uid).child('papel').val() == 'total')",
+          ".validate": "$codigo.matches(/^[1-9][0-9]{7}$/) && newData.hasChildren(['codigo', 'produto', 'categoria', 'unidade', 'criadoEm', 'criadoPorUid'])",
           "codigo": {
-            ".validate": "newData.isString() && newData.val().length <= 40"
+            ".validate": "newData.val() == $codigo"
           },
-          "item": {
-            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+          "produto": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120"
+          },
+          "marca": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 80"
           },
           "categoria": {
-            ".validate": "newData.isString() && newData.val().length <= 40"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
           },
           "unidade": {
-            ".validate": "newData.isString() && newData.val().length <= 12"
-          },
-          "estoqueMinimo": {
-            ".validate": "newData.isNumber() && newData.val() >= 0"
-          },
-          "entrada": {
-            ".validate": "newData.isNumber() && newData.val() >= 0"
-          },
-          "saida": {
-            ".validate": "newData.isNumber() && newData.val() >= 0"
-          },
-          "observacao": {
-            ".validate": "newData.isString() && newData.val().length <= 500"
-          },
-          "lancadoPorUid": {
-            ".validate": "newData.val() == auth.uid"
-          },
-          "lancadoPorNome": {
-            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
-          },
-          "atualizadoEm": {
-            ".validate": "newData.isNumber()"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12"
           },
           "criadoEm": {
-            ".validate": "newData.isNumber()"
+            ".validate": "newData.isNumber() && (newData.val() == now || data.val() == newData.val())"
+          },
+          "criadoPorUid": {
+            ".validate": "newData.isString() && (newData.val() == auth.uid || data.val() == newData.val())"
+          },
+          "criadoPorNome": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 80"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "movimentos": {
+        "$id": {
+          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife') && (!data.exists() || root.child('usuarios').child(auth.uid).child('papel').val() == 'total')",
+          ".validate": "newData.hasChildren(['tipo', 'codigo', 'qtd', 'em', 'responsavelUid', 'responsavelNome']) && newData.parent().parent().child('itens').child(newData.child('codigo').val()).exists()",
+          "tipo": {
+            ".validate": "newData.val() == 'entrada' || newData.val() == 'saida'"
+          },
+          "codigo": {
+            ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{7}$/)"
+          },
+          "qtd": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 100000000"
+          },
+          "produto": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
+          },
+          "marca": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 80"
+          },
+          "categoria": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 40"
+          },
+          "unidade": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 12"
+          },
+          "fornecedor": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
+          },
+          "obra": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
+          },
+          "observacao": {
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 300"
+          },
+          "em": {
+            ".validate": "newData.isNumber() && (newData.val() == now || data.val() == newData.val())"
+          },
+          "responsavelUid": {
+            ".validate": "newData.isString() && (newData.val() == auth.uid || data.val() == newData.val())"
+          },
+          "responsavelNome": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
           },
           "$other": {
             ".validate": false

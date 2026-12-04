@@ -2,19 +2,22 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0b">
 <title>Almoxarifado · Grupo HGI</title>
 <script>if(/[?&]exemplo=1(?:&|$)/.test(location.search))document.documentElement.classList.add("hgi-exemplo");</script>
-<link rel="stylesheet" href="css/modulos.css?v=20261203-1215">
+<link rel="stylesheet" href="css/roboto.css?v=20261204-0817">
+<link rel="stylesheet" href="css/modulos.css?v=20261204-0817">
+<link rel="stylesheet" href="css/almox.css?v=20261204-0817">
 </head>
-<body class="pagina">
+<body class="pagina almox">
 <div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
   <div class="hgi-gate-card">
     <img src="logo-grupo-hgi.png" alt="Grupo HGI">
-    <h2 id="hgi-gate-titulo">Entrar · Grupo HGI</h2>
-    <p class="sub">Entre com o setor. Diretoria vê os valores. Almoxarifado vê só o estoque e o romaneio.</p>
+    <h2 id="hgi-gate-titulo">Entrar · Almoxarifado</h2>
+    <p class="sub">Digite o seu usuário (ex.: camila) e a senha.</p>
     <form id="hgi-gate-form">
-      <label>Usuário ou setor<input type="text" id="hgi-setor" autocomplete="username" required placeholder="Ex.: jose, marcio, almoxarifado"></label>
+      <label>Usuário<input type="text" id="hgi-setor" autocomplete="username" autocapitalize="none" required placeholder="Ex.: camila"></label>
       <label>Senha<input type="password" id="hgi-senha" autocomplete="current-password" required></label>
       <button type="submit">Entrar</button>
       <p id="hgi-gate-erro" class="hgi-erro" role="alert"></p>
@@ -27,7 +30,7 @@
       <img src="logo-grupo-hgi.png" alt="Grupo HGI">
       <div>
         <h1>Almoxarifado</h1>
-        <p>Grupo HGI · Estoque dos materiais dos kits</p>
+        <p>Grupo HGI · Entradas, retiradas e extrato do estoque</p>
       </div>
     </div>
     <div class="topo-lado">
@@ -36,12 +39,12 @@
     </div>
   </header>
   <main id="app"></main>
-  <footer class="rodape">Grupo HGI · uso interno</footer>
+  <footer class="rodape">Grupo HGI · uso interno · <span id="ax-versao"></span></footer>
 </div>
-<script src="js/firebase-config.js?v=20261203-1215"></script>
-<script src="js/calculos.js?v=20261203-1215"></script>
-<script src="js/sessao.js?v=20261203-1215"></script>
-<script src="js/dados.js?v=20261203-1215"></script>
-<script src="js/almoxarifado.js?v=20261203-1215"></script>
+<script src="js/firebase-config.js?v=20261204-0817"></script>
+<script src="js/calculos.js?v=20261204-0817"></script>
+<script src="js/sessao.js?v=20261204-0817"></script>
+<script src="js/almox-calc.js?v=20261204-0817"></script>
+<script src="js/almoxarifado.js?v=20261204-0817"></script>
 </body>
 </html>

@@ -211,3 +211,13 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - `painel-setores.html` (diretoria): uma linha por setor com barra de 12 segmentos, % da meta, tempo médio; tela cheia e modo TV (`?tv=1`).
 - Metas e tipos de erro: `/producaoSetores/config` (só diretoria). Fechamento continua em `lider.html` (`/producaoLideres`).
 - Cálculos: `js/setor-calc.js`, testes `node test/setor-calc.test.js`.
+
+## Almoxarifado novo (04/12/2026, v20261204-0817)
+- Pedido do Márcio: estoque zerado e começando do zero, lançamentos e retiradas pela Camila (usuário `camila`, papel `almoxarife`).
+- Botões **Incluir item** (entrada) e **Excluir item** (retirada/saída). Retirada só de item com saldo e nunca acima do saldo; a obra é obrigatória na retirada.
+- Item = produto + marca + unidade. Cada item novo recebe um código automático de 8 dígitos (único), reaproveitado nas próximas entradas e saídas.
+- Toda coluna de texto (código, produto, marca, fornecedor, categoria, unidade, obra, observação) tem menu suspenso com busca do que já foi lançado e "+ lançar novo". Categorias base: Elétrico, Hidráulico, Gás, QDC.
+- Extrato no modelo bancário: agrupado por dia (horário de Brasília), entrada em verde, saída em vermelho, saldo do item após cada movimento e quem lançou. Aba Saldo por item. Filtros por produto, marca, fornecedor, obra, categoria, responsável, tipo e período, busca livre e Exportar CSV.
+- Banco: `/almoxarifado/itens/{codigo}` e `/almoxarifado/movimentos/{id}`. Movimento só é acrescentado (almoxarife não edita nem apaga); data/hora é a do servidor; quem lançou = usuário logado. Correção de lançamento errado: lançar o movimento contrário (ou a diretoria apaga).
+- Exemplo visual sem gravar nada: `almoxarifado.html?exemplo=1` (vazio) e `?exemplo=1&demo=1` (com movimentos de exemplo).
+- Cálculos: `js/almox-calc.js`, testes `node test/almox-calc.test.js`.

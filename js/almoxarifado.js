@@ -1,148 +1,546 @@
+/* Almoxarifado novo (pedido do Márcio, 04/12/2026).
+   - Incluir item (entrada) e Excluir item (retirada/saída).
+   - Código automático de 8 dígitos por item (produto + marca + unidade), reaproveitado nos próximos lançamentos.
+   - Extrato no modelo de extrato bancário (data e hora de São Paulo, saldo após cada movimento) e saldo por item.
+   - Toda coluna de texto tem menu suspenso com o que já foi lançado e a opção "+ lançar novo".
+   Banco: /almoxarifado/itens/{codigo} e /almoxarifado/movimentos/{id} (só acrescenta; quem lançou fica gravado). */
 (function () {
-  var calc = HGICalc;
+  var A = window.HGIAlmox;
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
   var app = document.getElementById("app");
   var itens = null;
+  var movs = null;
+  var meuNome = "";
+  var aba = "extrato";
+  var limite = 200;
+  var filtro = { busca: "", produto: "", marca: "", fornecedor: "", obra: "", categoria: "", tipo: "", responsavelNome: "", de: "", ate: "" };
+  var montado = false;
+  var EXEMPLO = !!(window.HGI && HGI.exemplo);
+  var DEMO = EXEMPLO && /[?&]demo=1(?:&|$)/.test(location.search);
+  var mem = { itens: {}, movimentos: {} };
+  var vv = document.getElementById("ax-versao");
+  if (vv) vv.textContent = "v" + (document.querySelector('script[src*="almoxarifado.js"]').src.split("v=")[1] || "");
 
-  function catalogoMesclado() {
-    var db = itens || {};
-    var ordem = [];
-    var visto = {};
-    calc.CATALOGO_ALMOX.forEach(function (c) {
-      visto[c.id] = 1;
-      ordem.push(Object.assign({ exemplo: !db[c.id], codigo: "" }, c, db[c.id] || {}, { id: c.id }));
-    });
-    Object.keys(db).forEach(function (id) {
-      if (visto[id]) return;
-      ordem.push(Object.assign({ exemplo: false, id: id }, db[id]));
-    });
-    return ordem;
-  }
-  function campo(rot, html) {
-    return "<label>" + calc.esc(rot) + html + "</label>";
-  }
-  function render() {
-    var linhas = catalogoMesclado();
-    var html = "";
-    html += '<p class="aviso-exemplo">' + calc.esc(HGI.exemplo
-      ? "Exemplo visual — itens no padrão da planilha, quantidades em branco. Nada é gravado no banco."
-      : "Itens de exemplo no padrão da planilha. Código e quantidades começam em branco. Saldo = Entrada − Saída. Status fica Repor quando o saldo é menor que o estoque mínimo.") + "</p>";
-    html += '<div class="legenda"><span><i class="st st-ok">OK</i> saldo dentro do mínimo, ou mínimo ainda em branco</span><span><i class="st st-repor">Repor</i> saldo abaixo do estoque mínimo</span><span><i class="st st-vazio">—</i> sem entrada e sem saída</span></div>';
-    html += '<div class="grade-wrap"><table class="grade"><thead><tr>';
-    ["Código", "Item", "Categoria", "Unidade", "Estoque mínimo", "Entrada", "Saída", "Saldo", "Status", "Observação", ""].forEach(function (h) {
-      html += "<th>" + h + "</th>";
-    });
-    html += "</tr></thead><tbody>";
-    linhas.forEach(function (it) {
-      var sit = calc.situacaoEstoque(it.entrada, it.saida, it.estoqueMinimo);
-      var st = sit.status === "Repor" ? "st-repor" : (sit.status === "OK" ? "st-ok" : "st-vazio");
-      html += '<tr data-id="' + calc.esc(it.id) + '">';
-      html += "<td>" + input("codigo", it.codigo, "código") + "</td>";
-      html += '<td class="nome">' + calc.esc(it.item || "") + (it.exemplo ? '<span class="badge-ex">EXEMPLO</span>' : "") + "</td>";
-      html += "<td>" + select("categoria", calc.CATEGORIAS, it.categoria) + "</td>";
-      html += "<td>" + select("unidade", calc.UNIDADES, it.unidade) + "</td>";
-      html += "<td>" + input("estoqueMinimo", it.estoqueMinimo, "mín.", "num") + "</td>";
-      html += "<td>" + input("entrada", it.entrada, "entrada", "num") + "</td>";
-      html += "<td>" + input("saida", it.saida, "saída", "num") + "</td>";
-      html += '<td class="num saldo">' + calc.esc(calc.formatQtd(sit.saldo)) + "</td>";
-      html += '<td><span class="st ' + st + '">' + calc.esc(sit.status || "—") + "</span></td>";
-      html += "<td>" + input("observacao", it.observacao, "observação") + "</td>";
-      html += '<td><button type="button" class="btn" data-acao="salvar">Salvar</button></td>';
-      html += "</tr>";
-    });
-    html += "</tbody></table></div>";
-    html += '<div class="bloco"><h2>Novo item</h2><p class="nota">A linha entra em branco. Quem salvar aparece como lançado por: o setor que entrou.</p>';
-    html += '<div class="form-grid">';
-    html += campo("Item", '<input id="novo-item" maxlength="120" placeholder="Ex.: luva">');
-    html += campo("Categoria", selectHtml("novo-cat", calc.CATEGORIAS, "Elétrico"));
-    html += campo("Unidade", selectHtml("novo-un", calc.UNIDADES, "un"));
-    html += "</div><div class=\"form-acoes\"><button type=\"button\" class=\"btn lar\" id=\"novo-ok\">Incluir item</button><span class=\"hgi-okmsg\" id=\"msg\"></span><span class=\"hgi-erro\" id=\"erro\"></span></div></div>";
-    html += '<p class="quem">O saldo e o status são calculados na hora. Eles não são gravados, para ninguém alterar o resultado à mão.</p>';
-    app.innerHTML = html;
-    app.querySelectorAll("input[data-k]").forEach(function (inp) {
-      inp.addEventListener("input", function () { atualizarLinha(inp.closest("tr")); });
+  /* ---------- dados ---------- */
+  function semearDemo() {
+    // Exemplo visual: só na memória do navegador (?exemplo=1&demo=1). Nada vai para o banco.
+    var base = Date.now() - 3 * 864e5;
+    var it = [
+      ["10482733", "Fio flexível 2,5 mm", "Marca A", "Elétrico", "m"],
+      ["27716054", "Disjuntor 20 A", "Marca B", "QDC", "un"],
+      ["39025518", "Tubo PEX 16 mm", "Marca C", "Hidráulico", "m"],
+      ["58801240", "Registro de gás 1/2\"", "Marca D", "Gás", "un"]
+    ];
+    it.forEach(function (x, i) { mem.itens[x[0]] = { codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], criadoEm: base + i * 6e4, criadoPorNome: "Exemplo" }; });
+    var mv = [
+      ["entrada", 0, 500, "Fornecedor 1", "", 0],
+      ["entrada", 1, 40, "Fornecedor 2", "", 0.2],
+      ["entrada", 2, 300, "Fornecedor 3", "", 0.3],
+      ["saida", 0, 120, "", "Obra Exemplo 1", 1.1],
+      ["entrada", 3, 12, "Fornecedor 3", "", 1.2],
+      ["saida", 1, 16, "", "Obra Exemplo 1", 1.5],
+      ["saida", 2, 80, "", "Obra Exemplo 2", 2.1],
+      ["saida", 0, 60.5, "", "Obra Exemplo 2", 2.4],
+      ["saida", 3, 4, "", "Obra Exemplo 1", 2.9]
+    ];
+    mv.forEach(function (m, i) {
+      var x = it[m[1]];
+      mem.movimentos["demo" + i] = { tipo: m[0], codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], qtd: m[2], fornecedor: m[3], obra: m[4], observacao: "", em: base + m[5] * 864e5, responsavelNome: "Exemplo" };
     });
   }
-  function input(k, val, ph, tipo) {
-    var v = val === null || val === undefined ? "" : String(val);
-    return '<input data-k="' + k + '" ' + (tipo === "num" ? 'inputmode="decimal"' : "") + ' maxlength="80" placeholder="' + calc.esc(ph) + '" value="' + calc.esc(v) + '">';
+  function escutar(path, cb, onErro) {
+    if (EXEMPLO) { cb(mem[path.split("/")[1]]); return; }
+    firebase.database().ref(path).on("value", function (s) { cb(s.val()); }, function () { if (onErro) onErro(); });
   }
-  function select(k, ops, atual) {
-    var h = '<select data-k="' + k + '">';
-    ops.forEach(function (op) {
-      h += '<option' + (op === atual ? " selected" : "") + ">" + calc.esc(op) + "</option>";
+  function agora() { return EXEMPLO ? Date.now() : firebase.database.ServerValue.TIMESTAMP; }
+  function novaChave() {
+    if (EXEMPLO) return "ex" + Date.now() + Math.floor(Math.random() * 1e6);
+    return firebase.database().ref("almoxarifado/movimentos").push().key;
+  }
+  function gravar(obj) {
+    if (EXEMPLO) {
+      Object.keys(obj).forEach(function (k) {
+        var p = k.split("/");
+        mem[p[1]][p[2]] = obj[k];
+      });
+      itens = mem.itens; movs = mem.movimentos; pintar();
+      return Promise.resolve();
+    }
+    return firebase.database().ref().update(obj);
+  }
+  function quem() {
+    var s = HGI.sessao || {};
+    return { uid: EXEMPLO ? "exemplo" : s.uid, nome: meuNome || s.nome || s.email || "Usuário" };
+  }
+
+  /* ---------- combobox com busca ---------- */
+  var comboAberto = null;
+  function comboHtml(campo, rotulo, ph, extra) {
+    extra = extra || {};
+    return '<div class="cb' + (extra.cls ? " " + extra.cls : "") + '" data-campo="' + campo + '">' +
+      '<label for="cb-' + campo + '">' + esc(rotulo) + (extra.obrig ? ' <i class="obrig">*</i>' : "") + "</label>" +
+      '<div class="cb-caixa"><input id="cb-' + campo + '" autocomplete="off" autocapitalize="sentences" spellcheck="false" maxlength="' + (extra.max || 120) + '" placeholder="' + esc(ph || "") + '"' + (extra.mode ? ' inputmode="' + extra.mode + '"' : "") + ">" +
+      '<button type="button" class="cb-seta" tabindex="-1" aria-label="Abrir lista">▾</button></div>' +
+      '<ul class="cb-lista" role="listbox" hidden></ul></div>';
+  }
+  /* fonte(campo) devolve [{v, rot, sub}] e se aceita novo */
+  var fontes = {};
+  function abrirCombo(div, mostrarTudo) {
+    if (comboAberto && comboAberto !== div) fecharCombo(comboAberto);
+    comboAberto = div;
+    var inp = div.querySelector("input");
+    if (inp.disabled) return;
+    var f = fontes[div.getAttribute("data-campo")] || { opts: function () { return []; }, novo: true };
+    var todos = f.opts();
+    var q = mostrarTudo ? "" : A.norm(inp.value);
+    var lst = todos.filter(function (o) { return !q || A.norm(o.v + " " + (o.rot || "") + " " + (o.sub || "")).indexOf(q) >= 0; });
+    var ul = div.querySelector(".cb-lista");
+    var h = "";
+    lst.slice(0, 80).forEach(function (o, i) {
+      h += '<li role="option" data-i="' + i + '"' + (A.norm(o.v) === A.norm(inp.value) ? ' class="sel"' : "") + "><b>" + esc(o.rot || o.v) + "</b>" + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "") + "</li>";
     });
-    return h + "</select>";
+    if (!lst.length) h += '<li class="vazio">' + (todos.length ? "Nada encontrado com esse texto" : "Ainda não há nada lançado nesta coluna") + "</li>";
+    var txt = A.limpar(inp.value);
+    var existe = todos.some(function (o) { return A.norm(o.v) === A.norm(txt); });
+    if (f.novo) {
+      h += '<li class="novo" data-novo="1">' + (txt && !existe ? "+ lançar novo: <b>" + esc(txt) + "</b>" : "+ lançar novo (digite o nome)") + "</li>";
+    }
+    ul.innerHTML = h;
+    ul._lst = lst;
+    ul.hidden = false;
+    div.classList.add("aberto");
   }
-  function selectHtml(id, ops, atual) {
-    var h = '<select id="' + id + '">';
-    ops.forEach(function (op) {
-      h += '<option' + (op === atual ? " selected" : "") + ">" + calc.esc(op) + "</option>";
+  function fecharCombo(div) {
+    if (!div) return;
+    var ul = div.querySelector(".cb-lista");
+    ul.hidden = true;
+    div.classList.remove("aberto");
+    if (comboAberto === div) comboAberto = null;
+  }
+  function escolher(div, o) {
+    var inp = div.querySelector("input");
+    inp.value = o.v;
+    fecharCombo(div);
+    var f = fontes[div.getAttribute("data-campo")];
+    if (f && f.aoEscolher) f.aoEscolher(o);
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function ligarCombos(raiz) {
+    raiz.querySelectorAll(".cb").forEach(function (div) {
+      var inp = div.querySelector("input");
+      inp.addEventListener("focus", function () { abrirCombo(div, true); });
+      inp.addEventListener("input", function () { abrirCombo(div, false); });
+      inp.addEventListener("keydown", function (e) {
+        var ul = div.querySelector(".cb-lista");
+        var lis = Array.prototype.slice.call(ul.querySelectorAll("li[data-i],li.novo"));
+        var at = lis.findIndex(function (l) { return l.classList.contains("foco"); });
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (ul.hidden) { abrirCombo(div, true); return; }
+          if (at >= 0) lis[at].classList.remove("foco");
+          at = e.key === "ArrowDown" ? Math.min(lis.length - 1, at + 1) : Math.max(0, at - 1);
+          if (lis[at]) { lis[at].classList.add("foco"); lis[at].scrollIntoView({ block: "nearest" }); }
+        } else if (e.key === "Enter") {
+          if (!ul.hidden && at >= 0) { e.preventDefault(); clicarLi(div, lis[at]); }
+          else if (!ul.hidden) { e.preventDefault(); fecharCombo(div); }
+        } else if (e.key === "Escape") { if (!ul.hidden) { e.stopPropagation(); fecharCombo(div); } }
+        else if (e.key === "Tab") { fecharCombo(div); }
+      });
+      div.querySelector(".cb-seta").addEventListener("mousedown", function (e) {
+        e.preventDefault();
+        if (div.classList.contains("aberto")) fecharCombo(div); else { inp.focus(); abrirCombo(div, true); }
+      });
+      div.querySelector(".cb-lista").addEventListener("mousedown", function (e) {
+        e.preventDefault();
+        var li = e.target.closest("li");
+        if (li) clicarLi(div, li);
+      });
     });
-    return h + "</select>";
   }
-  function atualizarLinha(tr) {
-    if (!tr) return;
-    var e = tr.querySelector('[data-k="entrada"]').value;
-    var s = tr.querySelector('[data-k="saida"]').value;
-    var m = tr.querySelector('[data-k="estoqueMinimo"]').value;
-    var sit = calc.situacaoEstoque(e, s, m);
-    tr.querySelector(".saldo").textContent = calc.formatQtd(sit.saldo);
-    var badge = tr.querySelector(".st");
-    badge.textContent = sit.status || "—";
-    badge.className = "st " + (sit.status === "Repor" ? "st-repor" : (sit.status === "OK" ? "st-ok" : "st-vazio"));
-  }
-  function dadosDaLinha(tr) {
-    var id = tr.getAttribute("data-id");
-    var base = (itens && itens[id]) || {};
-    var cat = calc.CATALOGO_ALMOX.filter(function (c) { return c.id === id; })[0];
-    var o = { item: (base.item || (cat && cat.item) || "").trim(), criadoEm: base.criadoEm };
-    ["codigo", "categoria", "unidade", "estoqueMinimo", "entrada", "saida", "observacao"].forEach(function (k) {
-      o[k] = tr.querySelector('[data-k="' + k + '"]').value;
-    });
-    return { id: id, dados: o };
-  }
-  function msg(ok, texto) {
-    var a = document.getElementById(ok ? "msg" : "erro");
-    var b = document.getElementById(ok ? "erro" : "msg");
-    if (b) b.textContent = "";
-    if (a) a.textContent = texto;
-  }
-  app.addEventListener("click", function (ev) {
-    var btn = ev.target.closest("[data-acao]");
-    if (btn && btn.getAttribute("data-acao") === "salvar") {
-      var pacote = dadosDaLinha(btn.closest("tr"));
-      if (!pacote.dados.item) { msg(false, "Informe o item."); return; }
-      btn.disabled = true;
-      HGIDados.salvarItem(pacote.id, pacote.dados).then(function () {
-        btn.disabled = false;
-        msg(true, "Salvo. lançado por: " + (HGI.sessao.setor || HGI.sessao.nome || "") + ".");
-      }).catch(function (e) { btn.disabled = false; msg(false, HGIDados.falha(e)); });
+  function clicarLi(div, li) {
+    var inp = div.querySelector("input");
+    if (li.hasAttribute("data-novo")) {
+      var f = fontes[div.getAttribute("data-campo")];
+      fecharCombo(div);
+      if (f && f.aoNovo) f.aoNovo();
+      inp.focus();
+      if (!A.limpar(inp.value)) { inp.placeholder = "Digite o novo nome"; }
+      setTimeout(function () { fecharCombo(div); }, 0);
       return;
     }
-    if (ev.target.id === "novo-ok") {
-      var nome = document.getElementById("novo-item").value.trim();
-      if (!nome) { msg(false, "Informe o nome do item."); return; }
-      var id = HGIDados.novoId("almoxarifado/itens");
-      ev.target.disabled = true;
-      HGIDados.salvarItem(id, {
-        item: nome,
-        categoria: document.getElementById("novo-cat").value,
-        unidade: document.getElementById("novo-un").value
-      }).then(function () {
-        ev.target.disabled = false;
-        msg(true, "Item incluído.");
-      }).catch(function (e) { ev.target.disabled = false; msg(false, HGIDados.falha(e)); });
-    }
+    if (li.hasAttribute("data-i")) escolher(div, div.querySelector(".cb-lista")._lst[+li.getAttribute("data-i")]);
+  }
+  document.addEventListener("mousedown", function (e) {
+    if (comboAberto && !comboAberto.contains(e.target)) fecharCombo(comboAberto);
   });
+  document.addEventListener("focusin", function (e) {
+    if (comboAberto && !comboAberto.contains(e.target)) fecharCombo(comboAberto);
+  });
+
+  function opcoesCampo(campo, base) {
+    return A.opcoes(itens, movs, campo, base).map(function (v) { return { v: v }; });
+  }
+  function opcoesItens(soComSaldo) {
+    var s = A.saldos(itens, movs);
+    return Object.keys(s).map(function (c) { return s[c]; })
+      .filter(function (o) { return !soComSaldo || o.saldo > 0; })
+      .sort(function (a, b) { return A.norm(a.produto) < A.norm(b.produto) ? -1 : 1; })
+      .map(function (o) {
+        return { v: o.codigo, rot: o.codigo + " · " + o.produto + (o.marca ? " · " + o.marca : ""), sub: "Saldo " + A.fmtQtd(o.saldo) + " " + (o.unidade || "") + (o.categoria ? " · " + o.categoria : ""), item: o };
+      });
+  }
+
+  /* ---------- formulário (folha) ---------- */
+  var folha = null;
+  function abrirForm(tipo, codigo) {
+    if (folha) folha.remove();
+    var entrada = tipo === "entrada";
+    folha = document.createElement("div");
+    folha.className = "ax-folha";
+    folha.setAttribute("role", "dialog");
+    folha.setAttribute("aria-modal", "true");
+    var h = '<form class="ax-form ' + (entrada ? "f-entrada" : "f-saida") + '" novalidate>';
+    h += '<div class="ax-form-cab"><h2>' + (entrada ? "Incluir item <span>entrada no estoque</span>" : "Excluir item <span>retirada / saída do estoque</span>") + '</h2><button type="button" class="ax-x" data-fechar aria-label="Fechar">×</button></div>';
+    h += '<div class="ax-form-corpo">';
+    if (entrada) {
+      h += comboHtml("codigo", "Código (8 dígitos)", "Automático no item novo", { mode: "numeric", max: 8, cls: "meio" });
+      h += '<p class="ax-cod-info" id="ax-cod-info">Item novo: o código de 8 dígitos é criado ao salvar.</p>';
+      h += comboHtml("produto", "Produto", "Ex.: fio flexível 2,5 mm", { obrig: true });
+      h += comboHtml("marca", "Marca", "Marca do produto", { cls: "meio", max: 80 });
+      h += comboHtml("fornecedor", "Fornecedor", "Quem forneceu", { cls: "meio" });
+      h += comboHtml("categoria", "Categoria", "Elétrico, hidráulico, gás, QDC", { obrig: true, cls: "meio", max: 40 });
+      h += comboHtml("unidade", "Unidade", "un, m, rolo…", { obrig: true, cls: "meio", max: 12 });
+    } else {
+      h += comboHtml("item", "Item (código ou produto)", "Digite o código ou o nome", { obrig: true });
+      h += '<p class="ax-cod-info" id="ax-cod-info">Escolha o item na lista. Só aparecem itens com saldo.</p>';
+    }
+    h += '<label class="meio ax-qtd"><span>Quantidade <i class="obrig">*</i></span><input id="ax-qtd" inputmode="decimal" autocomplete="off" placeholder="0"></label>';
+    h += comboHtml("obra", "Obra", entrada ? "Opcional na entrada" : "Para qual obra vai", { obrig: !entrada, cls: "meio" });
+    h += comboHtml("observacao", "Observação", "Opcional", { max: 300 });
+    h += '<p class="ax-resp">Responsável: <b>' + esc(quem().nome) + "</b> · data e hora gravadas na hora de salvar (horário de Brasília)</p>";
+    h += "</div>";
+    h += '<div class="ax-form-pe"><p class="hgi-erro" id="ax-erro" role="alert"></p><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn ' + (entrada ? "ok" : "sai") + '">' + (entrada ? "Salvar entrada" : "Salvar retirada") + "</button></div>";
+    h += "</form>";
+    folha.innerHTML = h;
+    document.body.appendChild(folha);
+    document.body.classList.add("ax-travado");
+    var form = folha.querySelector("form");
+    var info = folha.querySelector("#ax-cod-info");
+    var val = function (c) { var i = folha.querySelector('.cb[data-campo="' + c + '"] input'); return i ? A.limpar(i.value) : ""; };
+    var setv = function (c, v, travar) {
+      var i = folha.querySelector('.cb[data-campo="' + c + '"] input');
+      if (!i) return;
+      i.value = v || "";
+      if (travar !== undefined) { i.disabled = !!travar; i.closest(".cb").classList.toggle("travado", !!travar); }
+    };
+    var itemSaida = null;
+
+    function conferirItem() {
+      if (!entrada) return;
+      var it = A.acharItem(itens, val("produto"), val("marca"), val("unidade"));
+      var s = A.saldos(itens, movs);
+      if (it) {
+        setv("codigo", it.codigo, true);
+        setv("categoria", it.categoria, true);
+        info.innerHTML = "Item já cadastrado · código <b>" + esc(it.codigo) + "</b> · saldo atual " + A.fmtQtd((s[it.codigo] || {}).saldo || 0) + " " + esc(it.unidade || "");
+        info.className = "ax-cod-info existe";
+      } else {
+        var ci = folha.querySelector('.cb[data-campo="codigo"] input');
+        if (ci.disabled) { setv("codigo", "", false); setv("categoria", val("categoria"), false); }
+        info.textContent = val("produto") ? "Item novo (produto + marca + unidade). O código de 8 dígitos é criado ao salvar." : "Item novo: o código de 8 dígitos é criado ao salvar.";
+        info.className = "ax-cod-info";
+      }
+    }
+    fontes = {
+      codigo: { novo: false, opts: function () { return opcoesItens(false); }, aoEscolher: function (o) {
+        var it = o.item; setv("produto", it.produto); setv("marca", it.marca); setv("unidade", it.unidade); conferirItem();
+      } },
+      item: { novo: false, opts: function () { return opcoesItens(true); }, aoEscolher: function (o) {
+        itemSaida = o.item;
+        info.innerHTML = "<b>" + esc(o.item.produto) + "</b>" + (o.item.marca ? " · " + esc(o.item.marca) : "") + " · código " + esc(o.item.codigo) + " · saldo <b>" + A.fmtQtd(o.item.saldo) + " " + esc(o.item.unidade || "") + "</b>";
+        info.className = "ax-cod-info existe";
+      } },
+      produto: { novo: true, opts: function () { return opcoesCampo("produto"); }, aoEscolher: conferirItem },
+      marca: { novo: true, opts: function () { return opcoesCampo("marca"); }, aoEscolher: conferirItem },
+      fornecedor: { novo: true, opts: function () { return opcoesCampo("fornecedor"); } },
+      categoria: { novo: true, opts: function () { return opcoesCampo("categoria", A.CATEGORIAS_BASE); } },
+      unidade: { novo: true, opts: function () { return opcoesCampo("unidade", A.UNIDADES_BASE); }, aoEscolher: conferirItem },
+      obra: { novo: true, opts: function () { return opcoesCampo("obra"); } },
+      observacao: { novo: true, opts: function () { return opcoesCampo("observacao"); } }
+    };
+    ligarCombos(folha);
+    ["produto", "marca", "unidade"].forEach(function (c) {
+      var i = folha.querySelector('.cb[data-campo="' + c + '"] input');
+      if (i) i.addEventListener("input", conferirItem);
+    });
+    var itemInp = folha.querySelector('.cb[data-campo="item"] input');
+    if (itemInp) itemInp.addEventListener("input", function () { itemSaida = null; info.textContent = "Escolha o item na lista. Só aparecem itens com saldo."; info.className = "ax-cod-info"; });
+
+    if (codigo && itens && itens[codigo]) {
+      var it0 = A.saldos(itens, movs)[codigo];
+      if (entrada) { setv("produto", it0.produto); setv("marca", it0.marca); setv("unidade", it0.unidade); conferirItem(); }
+      else if (it0.saldo > 0) { fontes.item.aoEscolher({ item: it0 }); setv("item", it0.codigo + " · " + it0.produto + (it0.marca ? " · " + it0.marca : "")); }
+    }
+    folha.addEventListener("click", function (e) {
+      if (e.target === folha || e.target.closest("[data-fechar]")) fecharForm();
+    });
+    folha.addEventListener("keydown", function (e) { if (e.key === "Escape" && !comboAberto) fecharForm(); });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      salvar(entrada, val, itemSaida, form);
+    });
+    setTimeout(function () {
+      var primeiro = folha.querySelector(codigo ? "#ax-qtd" : (entrada ? '.cb[data-campo="produto"] input' : '.cb[data-campo="item"] input'));
+      if (primeiro && window.innerWidth > 700) primeiro.focus();
+    }, 30);
+  }
+  function fecharForm() {
+    if (folha) folha.remove();
+    folha = null;
+    comboAberto = null;
+    document.body.classList.remove("ax-travado");
+  }
+  function salvar(entrada, val, itemSaida, form) {
+    var erro = form.querySelector("#ax-erro");
+    var botao = form.querySelector('button[type="submit"]');
+    erro.textContent = "";
+    var qtd = A.num(form.querySelector("#ax-qtd").value);
+    var eu = quem();
+    var falhar = function (m) { erro.textContent = m; };
+    if (qtd === null || qtd <= 0) return falhar("Informe a quantidade (maior que zero).");
+    qtd = Math.round(qtd * 1000) / 1000;
+    var mov = { qtd: qtd, obra: val("obra"), observacao: val("observacao"), em: agora(), responsavelUid: eu.uid, responsavelNome: eu.nome };
+    var up = {};
+    var tentar;
+    if (entrada) {
+      var produto = val("produto"), marca = val("marca"), unidade = val("unidade"), categoria = val("categoria");
+      if (!produto) return falhar("Informe o produto.");
+      if (!categoria) return falhar("Informe a categoria.");
+      if (!unidade) return falhar("Informe a unidade.");
+      var it = A.acharItem(itens, produto, marca, unidade);
+      tentar = function (n) {
+        up = {};
+        var cod;
+        if (it) { cod = it.codigo; categoria = it.categoria || categoria; produto = it.produto; marca = it.marca || ""; unidade = it.unidade; }
+        else {
+          cod = A.gerarCodigo(itens);
+          up["almoxarifado/itens/" + cod] = { codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade, criadoEm: agora(), criadoPorUid: eu.uid, criadoPorNome: eu.nome };
+        }
+        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "entrada", codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade, fornecedor: val("fornecedor") }, mov);
+        return gravar(up).then(function () { return cod; }, function (e) {
+          if (!it && n < 3 && String(e && (e.code || e.message)).indexOf("PERMISSION") >= 0) return tentar(n + 1);
+          throw e;
+        });
+      };
+    } else {
+      if (!itemSaida) return falhar("Escolha o item na lista (pelo código ou pelo nome).");
+      var atual = A.saldos(itens, movs)[itemSaida.codigo];
+      if (!atual) return falhar("Item não encontrado.");
+      if (qtd > atual.saldo + 1e-9) return falhar("Saldo de " + atual.produto + " é " + A.fmtQtd(atual.saldo) + " " + (atual.unidade || "") + ". Não dá para retirar " + A.fmtQtd(qtd) + ".");
+      if (!mov.obra) return falhar("Informe a obra da retirada.");
+      tentar = function () {
+        up = {};
+        up["almoxarifado/movimentos/" + novaChave()] = Object.assign({ tipo: "saida", codigo: atual.codigo, produto: atual.produto, marca: atual.marca || "", categoria: atual.categoria || "", unidade: atual.unidade || "", fornecedor: "" }, mov);
+        return gravar(up).then(function () { return atual.codigo; });
+      };
+    }
+    botao.disabled = true;
+    botao.textContent = "Salvando…";
+    tentar(0).then(function (cod) {
+      fecharForm();
+      aviso((entrada ? "Entrada salva" : "Retirada salva") + " · código " + cod);
+    }).catch(function (e) {
+      botao.disabled = false;
+      botao.textContent = entrada ? "Salvar entrada" : "Salvar retirada";
+      var c = String(e && (e.code || e.message) || "");
+      falhar(c.indexOf("PERMISSION") >= 0 ? "Sem permissão para gravar com este usuário." : "Não foi possível salvar. Confira a internet e tente de novo.");
+    });
+  }
+  var avisoT = null;
+  function aviso(msg) {
+    var el = document.getElementById("ax-toast");
+    if (!el) { el = document.createElement("div"); el.id = "ax-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(avisoT);
+    avisoT = setTimeout(function () { el.classList.remove("on"); }, 3200);
+  }
+
+  /* ---------- página ---------- */
+  function montar() {
+    montado = true;
+    var h = "";
+    if (EXEMPLO) h += '<p class="aviso-exemplo">Exemplo visual: os lançamentos ficam só nesta tela e nada é gravado no banco.' + (DEMO ? " Itens, fornecedores e obras de exemplo." : "") + "</p>";
+    h += '<section class="ax-acoes">';
+    h += '<button type="button" class="ax-btn ok" data-acao="entrada"><span>+</span>Incluir item<small>entrada no estoque</small></button>';
+    h += '<button type="button" class="ax-btn sai" data-acao="saida"><span>−</span>Excluir item<small>retirada / saída</small></button>';
+    h += "</section>";
+    h += '<section class="ax-cartoes" id="ax-cartoes"></section>';
+    h += '<section class="ax-filtros"><details id="ax-det"' + (window.innerWidth > 800 ? " open" : "") + '><summary>Filtros <span id="ax-nf"></span></summary><div class="ax-fgrid">';
+    h += '<label class="ax-busca">Busca livre<input id="f-busca" type="search" placeholder="Código, produto, marca, obra…" autocomplete="off"></label>';
+    [["produto", "Produto"], ["marca", "Marca"], ["fornecedor", "Fornecedor"], ["obra", "Obra"], ["categoria", "Categoria"], ["responsavelNome", "Responsável"]].forEach(function (c) {
+      h += "<label>" + c[1] + '<select id="f-' + c[0] + '"><option value="">Todos</option></select></label>';
+    });
+    h += '<label>Tipo<select id="f-tipo"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select></label>';
+    h += '<label>De<input id="f-de" type="date"></label><label>Até<input id="f-ate" type="date"></label>';
+    h += '<div class="ax-fbot"><button type="button" class="btn sec" id="f-limpar">Limpar filtros</button><button type="button" class="btn sec" id="f-csv">Exportar CSV</button></div>';
+    h += "</div></details></section>";
+    h += '<nav class="ax-abas" role="tablist"><button type="button" role="tab" data-aba="extrato">Extrato</button><button type="button" role="tab" data-aba="saldo">Saldo por item</button></nav>';
+    h += '<section id="ax-conteudo"></section>';
+    app.innerHTML = h;
+    app.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-acao]");
+      if (b) { abrirForm(b.getAttribute("data-acao"), b.getAttribute("data-cod")); return; }
+      var t = e.target.closest("[data-aba]");
+      if (t) { aba = t.getAttribute("data-aba"); limite = 200; pintar(); return; }
+      if (e.target.id === "ax-mais") { limite += 300; pintar(); return; }
+      if (e.target.id === "f-limpar") {
+        Object.keys(filtro).forEach(function (k) { filtro[k] = ""; var el = document.getElementById("f-" + k); if (el) el.value = ""; });
+        pintar(); return;
+      }
+      if (e.target.id === "f-csv") baixarCsv();
+    });
+    Object.keys(filtro).forEach(function (k) {
+      var el = document.getElementById("f-" + k);
+      if (!el) return;
+      el.addEventListener(el.tagName === "SELECT" || el.type === "date" ? "change" : "input", function () { filtro[k] = el.value; limite = 200; pintar(); });
+    });
+  }
+  function preencherSelect(id, valores) {
+    var sel = document.getElementById("f-" + id);
+    if (!sel) return;
+    var atual = filtro[id];
+    var h = '<option value="">Todos</option>';
+    valores.forEach(function (v) { h += '<option' + (A.norm(v) === A.norm(atual) ? " selected" : "") + ">" + esc(v) + "</option>"; });
+    sel.innerHTML = h;
+  }
+  function linhasFiltradas() {
+    return A.filtrar(A.extrato(itens, movs), filtro);
+  }
+  function pintar() {
+    if (itens === null || movs === null) return;
+    if (!montado) montar();
+    ["produto", "marca", "fornecedor", "obra", "categoria", "responsavelNome"].forEach(function (c) { preencherSelect(c, A.opcoes(itens, movs, c)); });
+    var todas = A.extrato(itens, movs);
+    var lin = A.filtrar(todas, filtro);
+    var sal = A.saldos(itens, movs);
+    var nItens = Object.keys(sal).length;
+    var comSaldo = Object.keys(sal).filter(function (c) { return sal[c].saldo > 0; }).length;
+    var ent = 0, sai = 0, ne = 0, ns = 0;
+    lin.forEach(function (m) { if (m.tipo === "entrada") { ent += m.qtd; ne++; } else { sai += m.qtd; ns++; } });
+    var nf = Object.keys(filtro).filter(function (k) { return filtro[k]; }).length;
+    document.getElementById("ax-nf").textContent = nf ? "(" + nf + " ativo" + (nf > 1 ? "s" : "") + ")" : "";
+    var c = "";
+    c += '<div class="ax-cartao"><span>Itens cadastrados</span><b>' + nItens + "</b><small>" + comSaldo + " com saldo</small></div>";
+    c += '<div class="ax-cartao"><span>Movimentos' + (nf ? " no filtro" : "") + "</span><b>" + lin.length + "</b><small>de " + todas.length + " no total</small></div>";
+    c += '<div class="ax-cartao ent"><span>Entradas' + (nf ? " no filtro" : "") + "</span><b>" + ne + "</b><small>" + A.fmtQtd(ent) + " unidades somadas</small></div>";
+    c += '<div class="ax-cartao sai"><span>Saídas' + (nf ? " no filtro" : "") + "</span><b>" + ns + "</b><small>" + A.fmtQtd(sai) + " unidades somadas</small></div>";
+    document.getElementById("ax-cartoes").innerHTML = c;
+    app.querySelectorAll("[data-aba]").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-aba") === aba ? "true" : "false"); });
+    var alvo = document.getElementById("ax-conteudo");
+    alvo.innerHTML = aba === "extrato" ? htmlExtrato(lin, todas.length) : htmlSaldo(sal, lin);
+  }
+  function diaLongo(ms) {
+    var t = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function horaSP(ms) {
+    return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
+  }
+  function vazio(total) {
+    if (!total) return '<div class="ax-vazio"><b>Estoque zerado.</b><p>Ainda não há nenhuma movimentação. Comece por <b>Incluir item</b> para dar entrada no primeiro material. Cada item novo recebe um código de 8 dígitos.</p></div>';
+    return '<div class="ax-vazio"><b>Nada com esses filtros.</b><p>Mude ou limpe os filtros para ver os movimentos.</p></div>';
+  }
+  function htmlExtrato(lin, total) {
+    if (!lin.length) return vazio(total);
+    var rev = lin.slice().reverse();
+    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Marca</th><th>Fornecedor</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Saldo após</th></tr></thead><tbody>';
+    var diaAt = "";
+    rev.slice(0, limite).forEach(function (m) {
+      var d = A.diaSP(m.em);
+      if (d !== diaAt) {
+        diaAt = d;
+        var doDia = rev.filter(function (x) { return A.diaSP(x.em) === d; });
+        var ne = doDia.filter(function (x) { return x.tipo === "entrada"; }).length;
+        h += '<tr class="ax-dia"><td colspan="9"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + "</span></td></tr>";
+      }
+      var e = m.tipo === "entrada";
+      h += '<tr class="' + (e ? "mv-e" : "mv-s") + '">';
+      h += '<td class="hora" data-l="Hora"><i class="tipo">' + (e ? "Entrada" : "Saída") + "</i>" + esc(horaSP(m.em)) + "</td>";
+      h += '<td class="cod" data-l="Código">' + esc(m.codigo) + "</td>";
+      h += '<td class="prod" data-l="Produto"><b>' + esc(m.produto) + "</b>" + (m.categoria ? "<small>" + esc(m.categoria) + "</small>" : "") + (m.observacao ? '<small class="obs">' + esc(m.observacao) + "</small>" : "") + "</td>";
+      h += '<td data-l="Marca">' + esc(m.marca || "—") + "</td>";
+      h += '<td data-l="Fornecedor">' + esc(m.fornecedor || "—") + "</td>";
+      h += '<td data-l="Obra">' + esc(m.obra || "—") + "</td>";
+      h += '<td data-l="Responsável">' + esc(m.responsavelNome || "—") + "</td>";
+      h += '<td class="n qtd" data-l="Quantidade">' + (e ? "+" : "−") + A.fmtQtd(m.qtd) + " <small>" + esc(m.unidade) + "</small></td>";
+      h += '<td class="n saldo" data-l="Saldo após">' + A.fmtQtd(m.saldoApos) + " <small>" + esc(m.unidade) + "</small></td>";
+      h += "</tr>";
+    });
+    h += "</tbody></table></div>";
+    if (rev.length > limite) h += '<p class="ax-mais"><button type="button" class="btn sec" id="ax-mais">Mostrar mais (' + (rev.length - limite) + " restantes)</button></p>";
+    return h;
+  }
+  function htmlSaldo(sal, lin) {
+    var nf = Object.keys(filtro).filter(function (k) { return filtro[k]; }).length;
+    var lista = Object.keys(sal).map(function (c) { return sal[c]; });
+    if (nf) {
+      var cods = {};
+      lin.forEach(function (m) { cods[m.codigo] = 1; });
+      lista = lista.filter(function (o) { return cods[o.codigo]; });
+    }
+    if (!lista.length) return vazio(Object.keys(sal).length);
+    lista.sort(function (a, b) { return A.norm(a.produto) < A.norm(b.produto) ? -1 : A.norm(a.produto) > A.norm(b.produto) ? 1 : 0; });
+    var h = '<div class="ax-extrato ax-saldo"><table><thead><tr><th>Código</th><th>Produto</th><th>Marca</th><th>Categoria</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo atual</th><th>Última movimentação</th><th></th></tr></thead><tbody>';
+    lista.forEach(function (o) {
+      h += '<tr class="' + (o.saldo > 0 ? "" : "zero") + '">';
+      h += '<td class="cod" data-l="Código">' + esc(o.codigo) + "</td>";
+      h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b>" + (o.fornecedores.length ? "<small>" + esc(o.fornecedores.join(", ")) + "</small>" : "") + "</td>";
+      h += '<td data-l="Marca">' + esc(o.marca || "—") + "</td>";
+      h += '<td data-l="Categoria">' + esc(o.categoria || "—") + "</td>";
+      h += '<td class="n ent" data-l="Entradas">+' + A.fmtQtd(o.entradas) + "</td>";
+      h += '<td class="n sai" data-l="Saídas">−' + A.fmtQtd(o.saidas) + "</td>";
+      h += '<td class="n saldo" data-l="Saldo atual"><b>' + A.fmtQtd(o.saldo) + "</b> <small>" + esc(o.unidade) + "</small></td>";
+      h += '<td data-l="Última mov.">' + (o.ultimaEm ? esc(A.dataHoraSP(o.ultimaEm)) : "—") + "</td>";
+      h += '<td class="acoes"><button type="button" class="mini ok" data-acao="entrada" data-cod="' + esc(o.codigo) + '" title="Entrada">+ Entrada</button>' + (o.saldo > 0 ? '<button type="button" class="mini sai" data-acao="saida" data-cod="' + esc(o.codigo) + '" title="Retirada">− Saída</button>' : "") + "</td>";
+      h += "</tr>";
+    });
+    return h + "</tbody></table></div>";
+  }
+  function baixarCsv() {
+    var lin = linhasFiltradas().slice().reverse();
+    var blob = new Blob([A.csvExtrato(lin)], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "almoxarifado-extrato-" + A.diaSP(Date.now()) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
 
   HGI.aoEntrar(function (s) {
     if (s.papel !== "total" && s.papel !== "almoxarife") { HGI.mostrarSemPapel(); return; }
     document.body.classList.add("hgi-ok");
     HGI.montarChrome("almoxarifado");
-    app.textContent = "Carregando…";
-    var pintar = HGI.agendarRender(app, render);
-    HGIDados.escutar("almoxarifado/itens", function (v) { itens = v || {}; pintar(); }, function () {
-      app.textContent = "Sem permissão para ler o almoxarifado.";
-    });
+    app.innerHTML = '<p class="ax-carregando">Carregando o estoque…</p>';
+    var negou = function () { app.innerHTML = '<div class="ax-vazio"><b>Sem permissão para ler o almoxarifado.</b></div>'; };
+    if (EXEMPLO) {
+      meuNome = "Exemplo";
+      if (DEMO) semearDemo();
+      itens = mem.itens; movs = mem.movimentos; pintar();
+      if (/[?&]abrir=(entrada|saida)/.test(location.search)) abrirForm(RegExp.$1);
+      return;
+    }
+    firebase.database().ref("usuarios/" + s.uid + "/nome").once("value").then(function (sn) {
+      meuNome = sn.val() || "";
+      var span = document.querySelector("#hgi-quem span");
+      if (meuNome && span) span.textContent = meuNome + (s.papel === "almoxarife" ? " · Almoxarifado" : " · Diretoria");
+    }).catch(function () {});
+    escutar("almoxarifado/itens", function (v) { itens = v || {}; pintar(); }, negou);
+    escutar("almoxarifado/movimentos", function (v) { movs = v || {}; pintar(); }, negou);
   });
 })();
