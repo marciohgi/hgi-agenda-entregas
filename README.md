@@ -212,7 +212,7 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - Metas e tipos de erro: `/producaoSetores/config` (só diretoria). Fechamento continua em `lider.html` (`/producaoLideres`).
 - Cálculos: `js/setor-calc.js`, testes `node test/setor-calc.test.js`.
 
-## Almoxarifado novo (04/12/2026, v20261204-0828)
+## Almoxarifado novo (04/12/2026, v20261204-0830)
 - Pedido do Márcio: estoque zerado e começando do zero, lançamentos e retiradas pela Camila (usuário `camila`, papel `almoxarife`).
 - Botões **Incluir item** (entrada) e **Excluir item** (retirada/saída). Retirada só de item com saldo e nunca acima do saldo; a obra é obrigatória na retirada.
 - Item = produto + marca + unidade. Cada item novo recebe um código automático de 8 dígitos (único), reaproveitado nas próximas entradas e saídas.

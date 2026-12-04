@@ -113,6 +113,12 @@
     ul._lst = lst;
     ul.hidden = false;
     div.classList.add("aberto");
+    var corpo = div.closest(".ax-form-corpo");
+    if (corpo) {
+      var lr = ul.getBoundingClientRect();
+      var cr = corpo.getBoundingClientRect();
+      if (lr.bottom > cr.bottom - 8) corpo.scrollTop += (lr.bottom - cr.bottom + 16);
+    }
   }
   function fecharCombo(div) {
     if (!div) return;
@@ -220,9 +226,11 @@
     }
     h += '<label class="meio ax-qtd"><span>Quantidade <i class="obrig">*</i></span><input id="ax-qtd" inputmode="decimal" autocomplete="off" placeholder="0"></label>';
     h += comboHtml("obra", "Obra", entrada ? "Opcional na entrada" : "Para qual obra vai", { obrig: !entrada, cls: "meio" });
-    h += comboHtml("nf", "Nota fiscal", "Número da NF", { cls: "meio", max: 20 });
-    h += comboHtml("nfSerie", "Série", "Série da NF", { cls: "terco", max: 8 });
-    h += '<label class="terco"><span>Emissão da NF</span><input id="ax-nf-emissao" type="date" autocomplete="off"></label>';
+    h += '<div class="ax-nf-linha">';
+    h += comboHtml("nf", "Nota fiscal", "Número da NF", { max: 20 });
+    h += comboHtml("nfSerie", "Série", "Série da NF", { max: 8 });
+    h += '<label><span>Emissão da NF</span><input id="ax-nf-emissao" type="date" autocomplete="off"></label>';
+    h += '</div>';
     h += '<label class="meio ax-qtd"><span>Valor unitário (R$)' + (entrada ? ' <i class="obrig">*</i>' : "") + '</span><input id="ax-vu" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>';
     h += '<p class="ax-total meio" id="ax-total">Total: —</p>';
     h += comboHtml("observacao", "Observação", "Opcional", { max: 300 });
