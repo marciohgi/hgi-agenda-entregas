@@ -82,6 +82,7 @@
     st.uid = user.uid;
     db("usuarios/" + user.uid + "/papel").once("value").then(function (s) {
       if (s.val() === "setor") { location.replace("setor.html"); return; }
+      if (s.val() === "almoxarife") { location.replace("almoxarifado.html"); return; }
       if (s.val() !== "lider") {
         $("ld-sem-acesso-txt").textContent = "Este usuário não é de líder de produção. A diretoria usa o painel normal.";
         mostrar("ld-sem-acesso"); return;

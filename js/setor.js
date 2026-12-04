@@ -98,6 +98,7 @@
     db("usuarios/" + user.uid + "/papel").once("value").then(function (s) {
       var p = s.val();
       if (p === "lider") { location.replace("lider.html"); return; }
+      if (p === "almoxarife") { location.replace("almoxarifado.html"); return; }
       if (p !== "setor") {
         $("sx-sem-acesso-txt").textContent = "Este usuário não é de um setor da produção. A diretoria usa o painel normal.";
         mostrar("sx-sem-acesso"); return;

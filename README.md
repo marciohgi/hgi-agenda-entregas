@@ -224,3 +224,8 @@ Esse teste cobre saldo, status Repor, o número do romaneio (sem repetir e dentr
 - O extrato ganha colunas NF, unitário, total e saldo em R$ após o movimento. O saldo por item mostra custo médio e valor em estoque. Os cartões do topo somam entradas, saídas e saldo em R$ do recorte (filtro). Há filtro por NF; o CSV inclui os campos novos.
 - Exemplo visual sem gravar nada: `almoxarifado.html?exemplo=1` (vazio) e `?exemplo=1&demo=1` (com movimentos de exemplo).
 - Cálculos: `js/almox-calc.js`, testes `node test/almox-calc.test.js`.
+
+## Acesso do almoxarifado (04/12/2026, v20261204-0847)
+- Camila e Matheus entram com o usuário (`camila`, `matheus`) e só veem as abas **Almoxarifado** e **Romaneio**. As outras abas e botões não aparecem.
+- Se abrirem a URL de outra página (Agenda, Painel, Fábrica, produção do líder/setor etc.), o sistema manda para o Almoxarifado.
+- Senhas só nos arquivos em `/workspace/hgi-credenciais/` (não ficam no repositório).

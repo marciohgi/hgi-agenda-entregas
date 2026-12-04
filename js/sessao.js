@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261204-0830";
+  var VERSAO = "20261204-0847";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -73,6 +73,19 @@
     // Equipe escondida da barra por enquanto (pedido do Márcio, 24/11). Para voltar: oculto: false.
     { id: "equipe", href: "equipe.html", rot: "Equipe", papeis: ["total"], oculto: EQUIPE_OCULTA }
   ];
+  /* Páginas que o almoxarife pode ver. Qualquer outra URL cai no almoxarifado. */
+  var PAGINAS_ALMOX = { "almoxarifado.html": 1, "romaneio.html": 1 };
+  function arquivoPagina() {
+    var p = (location.pathname || "").split("/").pop() || "index.html";
+    if (!/\.html$/i.test(p)) p = "index.html";
+    return p.toLowerCase();
+  }
+  function ehPaginaAlmox() { return !!PAGINAS_ALMOX[arquivoPagina()]; }
+  function irParaAlmox() {
+    if (ehPaginaAlmox()) return false;
+    location.replace("almoxarifado.html");
+    return true;
+  }
   function montarChrome(pagina) {
     var nav = document.getElementById("hgi-nav");
     if (nav) {
@@ -101,6 +114,21 @@
       quem.appendChild(nome);
       quem.appendChild(sair);
     }
+    if (state.papel === "almoxarife") esconderAtalhosAlheios();
+  }
+  function esconderAtalhosAlheios() {
+    var permitidos = { "almoxarifado.html": 1, "romaneio.html": 1 };
+    document.querySelectorAll("a[href]").forEach(function (a) {
+      var href = a.getAttribute("href") || "";
+      if (/^(https?:|mailto:|tel:|#)/i.test(href)) return;
+      var arq = href.split("?")[0].split("#")[0].split("/").pop().toLowerCase();
+      if (!arq || arq === "." || arq === "..") return;
+      if (!/\.html$/i.test(arq)) return;
+      if (permitidos[arq]) return;
+      a.hidden = true;
+      a.setAttribute("aria-hidden", "true");
+      a.style.display = "none";
+    });
   }
   function mostrarSemPapel() {
     mostrarGate();
@@ -244,6 +272,8 @@
       if (state.papel === "lider") { location.replace("lider.html"); return; }
       // Setores da fábrica (corte, integração, acabamento, qualidade) só usam setor.html.
       if (state.papel === "setor") { location.replace("setor.html"); return; }
+      // Camila e Matheus (almoxarife): só Almoxarifado e Romaneio. Qualquer outra URL cai no almoxarifado.
+      if (state.papel === "almoxarife" && irParaAlmox()) return;
       publicar();
     }).catch(function () {
       if (g !== geracao) return;
