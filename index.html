@@ -495,6 +495,46 @@
     #relatorio-print{border:0;padding:0;margin:0;border-radius:0}
   }
   @media (prefers-reduced-motion:reduce){.item .alerta-mini.lote-vencido,.alerta-lote-vencido.alerta{animation:none}}
+
+  /* Agenda escala com a tela (como o painel da fábrica). Só o palco; modais ficam no viewport. */
+  :root{--ag-escala:1}
+  #ag-palco-wrap{width:100%}
+  body.ag-escala #ag-palco-wrap{overflow:hidden;margin:0 auto}
+  body.ag-escala #ag-palco.wrap,
+  body.ag-escala #ag-palco{
+    max-width:none;width:1280px;margin:0;
+    transform:scale(var(--ag-escala,1));transform-origin:top left
+  }
+  @media print{
+    body.ag-escala #ag-palco-wrap,body.ag-escala #ag-palco.wrap,body.ag-escala #ag-palco{
+      transform:none!important;width:auto!important;height:auto!important;max-width:none!important;overflow:visible!important
+    }
+  }
+  /* Números (qtd, aptos, valores, datas, horas, códigos) não quebram linha */
+  .val,.box-apto .val,.tot-tipo .n,.num,
+  .dest-qtd,.dest-data,.dest-cerca,.dest-lote,.dest-parc,
+  .vs-val,.vs-sec,.vs-qtds2 b,.vs-qtds b,.vs-pe b,.vs-meta-ref,
+  .dia-totais b,.dia-totais span,.badge-atraso-dia,.aw-n,
+  .pk-n,.pk-saldo,.fk-tot b,.kit-rs b,.destaque-ficha .val2,
+  .alerta-carry .dias,.ldata{
+    white-space:nowrap;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1
+  }
+  .dest-etapa{white-space:nowrap;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .vs-val{word-break:normal;overflow-wrap:normal;line-height:1.15}
+  .valor-semana{flex-basis:440px;width:440px}
+  .vs-linhas{grid-template-columns:1fr 1fr;gap:10px}
+  .valor-semana .vs-linha .vs-val,.vs-linha .vs-val{font-size:20px}
+  .box-apto .val{letter-spacing:0}
+  .dia-totais{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+  @media (max-width:899px){
+    .valor-semana{flex-basis:auto;width:auto;max-width:100%}
+    .vs-linhas{grid-template-columns:1fr}
+    .box-apto .val{font-size:clamp(22px,8vw,34px)}
+    .vs-val,.valor-semana .vs-linha .vs-val,.vs-linha .vs-val{font-size:clamp(16px,5.2vw,22px)}
+    header,.valor-semana{max-width:100%;min-width:0}
+    .vs-dep{width:100%!important;max-width:100%;table-layout:fixed;font-size:10px}
+    .vs-dep th,.vs-dep td{padding:3px 1px;font-size:10px}
+  }
 </style>
 <link rel="stylesheet" href="css/modulos.css?v=20261203-1215">
 </head>
@@ -512,7 +552,7 @@
     </form>
   </div>
 </div>
-<div class="wrap">
+<div id="ag-palco-wrap"><div class="wrap" id="ag-palco">
   <header>
     <div class="htopo">
       <nav id="hgi-nav" class="hgi-modnav" aria-label="Módulos"></nav>
@@ -577,8 +617,8 @@
 
   <div class="outras" id="outras"><div class="rot" id="outras-rot">Sem data definida</div><div class="lista" id="outras-lista"></div></div>
 
-  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261203-1215</span></footer>
-</div>
+  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261204-1645</span></footer>
+</div></div>
 
 <div class="ov" id="ov">
   <div class="modal" role="dialog" aria-labelledby="mt">
@@ -763,7 +803,7 @@
 
 <script src="js/firebase-config.js?v=20261203-1215"></script>
 <script src="js/calculos.js?v=20261203-1215"></script>
-<script src="js/sessao.js?v=20261204-0952"></script>
+<script src="js/sessao.js?v=20261204-1645"></script>
 <script src="js/kits-resumo.js?v=20261203-1215"></script>
 <script src="js/relatorio-pdf.js?v=20261203-1215"></script>
 <script src="js/checklist.js?v=20261203-1215"></script>
@@ -1556,6 +1596,7 @@
     renderLembretesCarry();
     contaAlertas();
     if(cur){var o=fonte()[cur];if(o){preencheTopo(cur,o)}else{atual.textContent="Esta entrega foi removida.";}}
+    if(typeof agEscalaDepoisPintar==="function")agEscalaDepoisPintar();
   }
 
 
@@ -3016,6 +3057,37 @@
     window.HGI_FECHAR=window.HGI_FECHAR||[];window.HGI_FECHAR.push(fechar);
     abrir();
   }
+
+  /* Escala o palco 1280px com a largura da janela (desktop). No celular o calendário empilha, sem scale. */
+  var AG_PALCO_W=1280,agEscTimer=0;
+  function ajustarEscalaAgenda(){
+    var wrap=document.getElementById("ag-palco-wrap"),palco=document.getElementById("ag-palco");
+    if(!wrap||!palco)return;
+    var vw=window.innerWidth||document.documentElement.clientWidth||AG_PALCO_W;
+    if(window.visualViewport&&visualViewport.width)vw=visualViewport.width;
+    var mobile=vw<900;
+    document.body.classList.toggle("ag-escala",!mobile);
+    if(mobile){
+      document.documentElement.style.setProperty("--ag-escala","1");
+      palco.style.width="";wrap.style.width="";wrap.style.height="";
+      return;
+    }
+    var s=(vw-24)/AG_PALCO_W;if(!(s>0))s=1;
+    document.documentElement.style.setProperty("--ag-escala",String(s));
+    palco.style.width=AG_PALCO_W+"px";
+    wrap.style.width=(AG_PALCO_W*s)+"px";
+    wrap.style.height="";
+    var h=palco.scrollHeight||palco.offsetHeight||0;
+    wrap.style.height=(h*s)+"px";
+  }
+  function agEscalaDepoisPintar(){
+    if(agEscTimer)clearTimeout(agEscTimer);
+    agEscTimer=setTimeout(function(){ajustarEscalaAgenda();requestAnimationFrame(ajustarEscalaAgenda)},0);
+  }
+  window.addEventListener("resize",agEscalaDepoisPintar);
+  if(window.visualViewport)visualViewport.addEventListener("resize",agEscalaDepoisPintar);
+  window.__agEscala=ajustarEscalaAgenda;
+
   if(!window.HGI){
     var erGate=document.getElementById("hgi-gate-erro");
     if(erGate)erGate.textContent="Não foi possível carregar o acesso. Atualize a página.";

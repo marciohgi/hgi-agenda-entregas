@@ -2,6 +2,8 @@
 
 Site estático do Grupo HGI. A agenda de entregas continua no `index.html`. Os módulos novos ficam ao lado: almoxarifado, romaneio, financeiro dos kits, painel executivo e equipe.
 
+A Agenda (`index.html`, v20261204-1645) escala com a largura da tela no desktop (palco 1280 px, como o painel da fábrica), incluindo os textos. Quantidades, aptos, valores, datas, horas e códigos ficam com `white-space: nowrap` e `tabular-nums`, sem quebra de linha no meio do número. No celular o calendário continua empilhado, também sem quebrar números.
+
 Nada aqui é publicado sozinho. Quem publica é o dono do projeto, depois do `firebase login` na própria máquina. Este repositório não tem senha, token nem chave secreta.
 
 ## Antes de publicar as regras
