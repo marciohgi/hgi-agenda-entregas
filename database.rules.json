@@ -31,7 +31,7 @@
       }
     },
     "entregas": {
-      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'",
+      ".read": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || (root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && root.child('setores').child(auth.uid).child('ativo').val() == true && (root.child('setores').child(auth.uid).child('setores').child('acabamento').val() == true || root.child('setores').child(auth.uid).child('setores').child('qualidade').val() == true)))",
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('papel').val() == 'total'"
     },
     "lembretes": {

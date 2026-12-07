@@ -7,7 +7,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261207-1130";
+  var VERSAO = "20261207-1600";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
@@ -141,6 +141,7 @@
       pintar();
     }, function () { $("sx-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro."; mostrar("sx-sem-acesso"); });
     ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (st.cadeiaLigada) recalcCadeia(); if (st.perfil) pintar(); }, function () { st.obras = {}; });
+    ouvir(db("entregas"), "value", function (s) { st.agenda = s.val() || {}; if (st.cadeiaLigada) recalcCadeia(); if (st.perfil) pintar(); }, function () { st.agenda = st.agenda || {}; if (st.cadeiaLigada) recalcCadeia(); });
     ouvir(db("producaoSetores/config/errosQualidade"), "value", function (s) { st.erros = s.val() || null; }, function () {});
     ouvirDia();
     setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); if (st.cadeiaLigada) { pintarCadeia(); } }, 5000);
@@ -272,9 +273,9 @@
 
 
   /* ---------- cadeia fechado → acabado → revisado ----------
-     Acabamento e qualidade não produzem: trabalham sobre o que a etapa anterior fez. O acumulado por obra e tipo (apto/laje ou hall) do acabamento não passa do
-     fechado; o da qualidade não passa do acabado. A conferência lê os últimos 90 dias (fechamento em /producaoLideres, acabamento e avaliações em /producaoSetores).
-     Sem conseguir ler (sem sinal ou sem permissão), o lançamento é liberado e o aviso aparece, para não parar a produção. */
+     Imóvel no acabamento: ≤ min(fechado, planejado). Hall no acabamento: sempre liberado (pode ser direto, sem passar pelo fechamento).
+     Halls até o fechado da obra são etapa (não somam); o excedente é hall direto (acabamento) e conta como produzido.
+     Qualidade: revisado ≤ acabado (halls incluem os diretos). Janela de 90 dias. Sem leitura do fechado, imóvel bloqueia; hall direto permanece liberado. */
   var JANELA_CADEIA_DIAS = 90;
   function ligarCadeia(p) {
     if (st.cadeiaLigada || !(p && p.setores && (p.setores.acabamento === true || p.setores.qualidade === true))) return;
@@ -309,13 +310,17 @@
     });
   }
   function recalcCadeia() {
-    if (st.cadOk.f && st.cadOk.s) { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obras }); detectarNovos(); }
+    if (st.cadOk.f && st.cadOk.s) { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obras, agenda: st.agenda }); detectarNovos(); }
     pintarCadeia();
     if (etapaAtual() && !$("sx-escolher").hidden) pintarObras();
   }
   function checarCadeia(unidade) {
     var et = etapaAtual();
     if (!et) return { ok: true };
+    if (et === "acabamento" && unidade === "hall") {
+      if (!st.cadeia) return { ok: true, livre: true, hallDiretoPrev: true };
+      return S.validarEtapa(st.cadeia, et, st.atual.obra, unidade, 1, st.atual.obraId);
+    }
     if (!st.cadeia) return { ok: false, msg: "Não consegui ler o " + (et === "qualidade" ? "acabado" : "fechamento") + " agora (sem sinal ou sem permissão). Lançamento BLOQUEADO. Confira o sinal e tente de novo; se continuar, avise o Márcio." };
     return S.validarEtapa(st.cadeia, et, st.atual.obra, unidade, 1, st.atual.obraId);
   }
@@ -330,7 +335,9 @@
   function pintarFaixaAviso() {
     var et = etapaAtual();
     var falha = et && falhaLeitura();
-    var msgF = "Não consegui ler o " + (et === "qualidade" ? "acabado" : "fechamento") + " (sem sinal ou sem permissão). Os lançamentos estão BLOQUEADOS até voltar. Feche e abra o app; se continuar, avise o Márcio.";
+    var msgF = et === "qualidade"
+      ? "Não consegui ler o acabado (sem sinal ou sem permissão). Os lançamentos estão BLOQUEADOS até voltar. Feche e abra o app; se continuar, avise o Márcio."
+      : "Não consegui ler o fechamento (sem sinal ou sem permissão). Lançamentos de imóvel estão BLOQUEADOS até voltar. Hall direto continua liberado. Feche e abra o app; se continuar, avise o Márcio.";
     ["sx-falha-leitura", "sx-falha-leitura-2"].forEach(function (id) { var el = $(id); if (!el) return; el.hidden = !falha; el.textContent = falha ? msgF : ""; });
     var nv = st.novoFech && Date.now() - st.novoFech.ts < 60000 ? st.novoFech.txt : "";
     ["sx-novo-fech-1", "sx-novo-fech-2"].forEach(function (id) { var el = $(id); if (!el) return; el.hidden = !(et && nv); el.textContent = et && nv ? nv : ""; });
@@ -339,64 +346,87 @@
     pintarFaixaAviso();
     var box = $("sx-cadeia"); if (!box) return;
     var et = etapaAtual();
+    var regra = $("sx-hall-regra");
+    if (regra) regra.hidden = et !== "acabamento";
     if (!et || !st.atual || !st.atual.obraId) { box.hidden = true; return; }
     var qual = et === "qualidade";
     var botoes = [["laje", "sx-mais-laje"], ["hall", "sx-mais-hall"]];
     if (!st.cadeia) {
       box.hidden = false; $("sx-cadeia-tit").textContent = falhaLeitura() ? "Sem leitura do " + (qual ? "acabado" : "fechamento") : "Conferindo o " + (qual ? "acabado" : "fechamento") + " da obra…"; $("sx-cadeia-grade").innerHTML = "";
-      botoes.forEach(function (b) { $(b[1]).disabled = true; });
+      $("sx-mais-laje").disabled = true; $("sx-mais-laje").classList.add("esgotado");
+      if (qual) { $("sx-mais-hall").disabled = true; $("sx-mais-hall").classList.add("esgotado"); }
+      else { $("sx-mais-hall").disabled = false; $("sx-mais-hall").classList.remove("esgotado"); var avh = $("sx-mais-hall-aviso"); if (avh) { avh.hidden = false; avh.textContent = "Hall direto liberado"; } }
       return;
     }
     var a = S.validarEtapa(st.cadeia, et, st.atual.obra, "laje", 1, st.atual.obraId), h = S.validarEtapa(st.cadeia, et, st.atual.obra, "hall", 1, st.atual.obraId);
-    var nomeEt = qual ? "qualidade" : "acabamento";
     $("sx-cadeia-tit").textContent = qual ? "Acabado → avaliado nesta obra" : "Fechado → acabado nesta obra" + (a.planejado ? " · " + a.planejado + " planejados" : "");
-    var cab = qual ? ["Acabados", "Avaliados", "Falta"] : ["Fechados", "Acabados", "Falta"];
-    function lin(rot, r) { return "<b>" + rot + "</b>" + "<b>" + r.limite + "</b><b>" + r.usado + "</b><b class=\"disp" + (r.disponivel === 0 ? " zero" : "") + "\">" + r.disponivel + "</b>"; }
-    $("sx-cadeia-grade").innerHTML = "<span></span><span>" + cab.join("</span><span>") + "</span>" + lin("Imóveis", a) + lin("Halls", h);
+    var cab = qual ? ["Acabados", "Avaliados", "Falta"] : ["Fechados", "Acabados", "Falta / direto"];
+    function lin(rot, c1, c2, c3, zero) { return "<b>" + rot + "</b><b>" + c1 + "</b><b>" + c2 + "</b><b class=\"disp" + (zero ? " zero" : "") + "\">" + c3 + "</b>"; }
+    var linIm = lin("Imóveis", a.limite, a.usado, a.disponivel, a.disponivel === 0);
+    var linH;
+    if (qual) linH = lin("Halls", h.limite, h.usado, h.disponivel, h.disponivel === 0);
+    else linH = lin("Halls", h.fechado, h.usado, (h.hallDireto ? h.hallDireto + " direto" + (h.hallDireto === 1 ? "" : "s") : "livre"), false);
+    $("sx-cadeia-grade").innerHTML = "<span></span><span>" + cab.join("</span><span>") + "</span>" + linIm + linH;
     box.hidden = false;
-    var completa = a.disponivel === 0 && h.disponivel === 0;
-    [[a, "sx-mais-laje", "Imóveis completos", "Mais um imóvel"], [h, "sx-mais-hall", qual ? "Halls completos" : (h.limite === 0 ? "Sem hall fechado" : "Halls completos"), "Mais um hall"]].forEach(function (x) {
-      var btn = $(x[1]), av = $(x[1] + "-aviso"), zero = x[0].disponivel === 0;
-      btn.disabled = zero;
-      btn.classList.toggle("esgotado", zero);
-      if (av) { av.hidden = !zero; av.textContent = completa ? (qual ? "Obra completa na qualidade" : "Obra completa no acabamento") + ((!qual && a.planejado && a.usado < a.planejado) ? " · aguardando novo fechamento" : (qual && a.planejado && a.limite < a.planejado ? " · aguardando novo acabamento" : "")) : (zero ? x[2] : ""); }
-    });
+    var btnA = $("sx-mais-laje"), avA = $("sx-mais-laje-aviso");
+    btnA.disabled = a.disponivel === 0; btnA.classList.toggle("esgotado", a.disponivel === 0);
+    if (avA) {
+      avA.hidden = a.disponivel !== 0;
+      avA.textContent = a.disponivel === 0 ? (qual ? "Obra completa na qualidade" : (a.limite === 0 ? "Sem imóvel fechado" : "Obra completa no acabamento")) + ((!qual && a.limite > 0 && a.planejado && a.usado < a.planejado) ? " · aguardando novo fechamento" : (qual && a.planejado && a.limite < a.planejado ? " · aguardando novo acabamento" : "")) : "";
+    }
+    var btnH = $("sx-mais-hall"), avH = $("sx-mais-hall-aviso");
+    if (qual) {
+      btnH.disabled = h.disponivel === 0; btnH.classList.toggle("esgotado", h.disponivel === 0);
+      if (avH) { avH.hidden = h.disponivel !== 0; avH.textContent = h.disponivel === 0 ? (h.limite === 0 ? "Sem hall acabado" : "Halls completos") : ""; }
+    } else {
+      btnH.disabled = false; btnH.classList.remove("esgotado");
+      if (avH) { avH.hidden = false; avH.textContent = h.hallDireto || (h.fechado === 0) ? "Hall direto (não passa pelo fechamento)" : "Hall liberado"; }
+    }
   }
   function pintarObrasGuiadas() {
     var et = etapaAtual(), qual = et === "qualidade", box = $("sx-obras"); box.innerHTML = "";
     $("sx-esc-titulo").textContent = qual ? "O que o acabamento já acabou" : "O que o fechamento já fechou";
-    $("sx-esc-sub").textContent = qual ? "Toque na obra para avaliar. Atualiza sozinho quando o acabamento lança mais." : "Toque na obra para dar baixa. Atualiza sozinho quando uma equipe fecha mais imóveis.";
+    $("sx-esc-sub").textContent = qual ? "Toque na obra para avaliar. Atualiza sozinho quando o acabamento lança mais." : "Toque na obra para dar baixa nos imóveis ou lançar hall direto. A lista inclui obras ativas da Agenda, mesmo sem fechamento.";
     $("sx-outra-box").hidden = true;
+    var rl = $("sx-hall-regra-lista"); if (rl) rl.hidden = !!qual;
     pintarFaixaAviso();
-    if (!st.cadeia) { var p0 = document.createElement("p"); p0.className = "vazio"; p0.textContent = falhaLeitura() ? "Sem leitura do " + (qual ? "acabado" : "fechamento") + ". Veja o aviso vermelho acima." : "Carregando o " + (qual ? "acabado" : "fechamento") + "…"; box.appendChild(p0); }
+    var cadeiaLista = st.cadeia || (!qual ? S.cadeiaPorObra({ fechamento: {}, setores: {}, cadastro: st.obras, agenda: st.agenda }) : null);
+    if (!cadeiaLista) { var p0 = document.createElement("p"); p0.className = "vazio"; p0.textContent = falhaLeitura() ? "Sem leitura do acabado. Veja o aviso vermelho acima." : "Carregando o acabado…"; box.appendChild(p0); }
     else {
-      var lst = S.listaGuiada(st.cadeia, et), ativas = lst.filter(function (x) { return !x.completo; }), feitas = lst.filter(function (x) { return x.completo; });
-      if (!lst.length) { var p1 = document.createElement("p"); p1.className = "vazio"; p1.textContent = qual ? "O acabamento ainda não lançou nada nos últimos 90 dias." : "O fechamento ainda não lançou nada nos últimos 90 dias."; box.appendChild(p1); }
+      var lst = S.listaGuiada(cadeiaLista, et), pend = lst.filter(function (x) { return !x.completo && !x.semFechamento; }), soHall = lst.filter(function (x) { return !x.completo && x.semFechamento; }), feitas = lst.filter(function (x) { return x.completo; });
+      if (!lst.length) { var p1 = document.createElement("p"); p1.className = "vazio"; p1.textContent = qual ? "O acabamento ainda não lançou nada nos últimos 90 dias." : "Nenhuma obra na Agenda/cadastro nem no fechamento."; box.appendChild(p1); }
       var item = function (x) {
         var b = document.createElement("button"); b.type = "button";
         var novo = st.obraNova && st.obraNova[x.chave] && Date.now() - st.obraNova[x.chave] < 60000;
-        b.className = "sx-guia" + (x.completo ? " completo" : "") + (novo ? " novo" : "") + (st.atual.obraId && S.chaveObra(st.atual.obra) === x.chave ? " atual" : "");
+        b.className = "sx-guia" + (x.completo ? " completo" : "") + (x.semFechamento ? " so-hall" : "") + (novo ? " novo" : "") + (st.atual.obraId && S.chaveObra(st.atual.obra) === x.chave ? " atual" : "");
         var nome = document.createElement("b"); nome.className = "sx-guia-nome"; nome.textContent = x.obra;
         if (novo) { var tg = document.createElement("span"); tg.className = "sx-guia-tag"; tg.textContent = "NOVO"; nome.appendChild(tg); }
+        if (!qual && x.semFechamento) { var td = document.createElement("span"); td.className = "sx-guia-tag sx-guia-tag-dir"; td.textContent = "HALL DIRETO"; nome.appendChild(td); }
         b.appendChild(nome);
         var n1 = document.createElement("span"); n1.className = "sx-guia-num";
-        var de = qual ? "acabados" : "fechados", fe = qual ? "Avaliados " : "Acabados ";
-        n1.innerHTML = fe + "<em>" + x.usado.apto + "</em> de " + x.base.apto + " imóveis · falta <em>" + x.saldo.apto + "</em>" + ((x.bruto.hall || x.usado.hall) ? " · halls " + x.usado.hall + " de " + x.base.hall + " (falta " + x.saldo.hall + ")" : "");
+        var fe = qual ? "Avaliados " : "Acabados ";
+        var hallsTxt = "";
+        if (qual) hallsTxt = (x.bruto.hall || x.usado.hall) ? " · halls " + x.usado.hall + " de " + x.base.hall + " (falta " + x.saldo.hall + ")" : "";
+        else if (x.usado.hall || x.bruto.hall) hallsTxt = " · halls " + x.usado.hall + (x.bruto.hall ? " (fechados " + x.bruto.hall + (x.hallDireto ? ", " + x.hallDireto + " direto" + (x.hallDireto === 1 ? "" : "s") : "") + ")" : " direto" + (x.usado.hall === 1 ? "" : "s"));
+        else if (x.semFechamento) hallsTxt = " · sem fechamento · hall direto liberado";
+        if (!qual && x.semFechamento && !x.usado.apto && !x.base.apto) n1.textContent = "Sem imóveis fechados · hall direto liberado";
+        else n1.innerHTML = fe + "<em>" + x.usado.apto + "</em> de " + x.base.apto + " imóveis · falta <em>" + x.saldo.apto + "</em>" + hallsTxt;
         b.appendChild(n1);
         var sm = document.createElement("small");
         var bits = [];
         if (x.planejado) bits.push(x.planejado + " planejados");
-        if (!qual && x.bruto.apto !== x.base.apto) bits.push("fechados " + x.bruto.apto + " (acima do planejado)");
+        if (!qual && x.bruto.apto !== x.base.apto && x.bruto.apto) bits.push("fechados " + x.bruto.apto + " (acima do planejado)");
         if (x.ultimoPorTs) bits.push((qual ? "último acabado: " : "último fechamento: ") + (x.ultimoPor || "equipe") + " " + hora(x.ultimoPorTs));
-        if (x.completo) bits.unshift(qual ? "obra completa na qualidade" : "obra completa no acabamento");
+        if (x.completo) bits.unshift(qual ? "obra completa na qualidade" : "imóveis completos · hall direto liberado");
         sm.textContent = bits.join(" · ");
         b.appendChild(sm);
-        if (!x.completo) b.onclick = function () { escolherObra(x.obraId || ("digitada-" + x.chave), x.obra); };
+        if (x.clicavel !== false) b.onclick = function () { escolherObra(x.obraId || ("digitada-" + x.chave), x.obra); };
         else b.disabled = true;
         box.appendChild(b);
       };
-      ativas.forEach(item);
-      if (feitas.length) { var sep = document.createElement("p"); sep.className = "sx-guia-sep"; sep.textContent = "Completas"; box.appendChild(sep); feitas.forEach(item); }
+      pend.forEach(item);
+      if (soHall.length) { var sepH = document.createElement("p"); sepH.className = "sx-guia-sep"; sepH.textContent = "Obras ativas (hall direto)"; box.appendChild(sepH); soHall.forEach(item); }
+      if (feitas.length) { var sep = document.createElement("p"); sep.className = "sx-guia-sep"; sep.textContent = qual ? "Completas" : "Imóveis completos (hall direto liberado)"; box.appendChild(sep); feitas.forEach(item); }
     }
     $("sx-cancelar-troca").hidden = !st.atual.obraId;
     if ($("sx-ronda-obras")) $("sx-ronda-obras").hidden = !qual;
@@ -553,7 +583,8 @@
   function lancarUnidade(unidade, botao) {
     var d = def();
     if (!st.atual.obraId || !d) return;
-    if (d.etapa) { var vc = checarCadeia(unidade); if (!vc.ok) { bloquear(vc.msg); return; } limparBloqueio(); }
+    var vc = null;
+    if (d.etapa) { vc = checarCadeia(unidade); if (!vc.ok) { bloquear(vc.msg); return; } limparBloqueio(); }
     if (d.tipo === "qualidade") { abrirInspecao(unidade); return; }
     if (d.id === "acabamento" && !String(st.atual.finais || "").trim()) {
       status("Informe o final ou os finais antes de lançar.", "off");
@@ -567,7 +598,8 @@
     ev.tipo = "unidade"; ev.unidade = unidade; ev.qtd = 1;
     var ini = inicioItem(ts); if (ini) ev.inicio = ini;
     if (d.id === "acabamento") ev.finais = String(st.atual.finais).trim().replace(/\s+/g, " ").slice(0, 120);
-    gravar(dia, ref.key, ev, undefined, null, (unidade === "hall" ? "1 hall" : (d.etapa ? "1 imóvel" : "1 laje")) + (ev.finais ? " · finais " + ev.finais : ""));
+    var rotLanc = unidade === "hall" ? (d.id === "acabamento" && vc && vc.hallDiretoPrev ? "1 hall direto (acabamento)" : "1 hall") : (d.etapa ? "1 imóvel" : "1 laje");
+    gravar(dia, ref.key, ev, undefined, null, rotLanc + (ev.finais ? " · finais " + ev.finais : ""));
   }
   ["sx-mais-hall", "sx-mais-laje"].forEach(function (id) {
     var b = $(id);
@@ -776,7 +808,13 @@
     } else {
       var u = S.resumoUnidades(meus, d.id), naObra = 0;
       Object.keys(meus).forEach(function (k) { if (meus[k].obraId === st.atual.obraId) naObra++; });
-      if (d.etapa) txt = "Acabados hoje: " + u.principal + (u.principal === 1 ? " imóvel" : " imóveis") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
+      if (d.etapa) {
+        var hd = S.hallsDiretoNoDia({ cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet }, hoje());
+        txt = "Acabados hoje: " + u.principal + (u.principal === 1 ? " imóvel" : " imóveis");
+        if (hd.etapa) txt += " · " + hd.etapa + (hd.etapa === 1 ? " hall (etapa)" : " halls (etapa)");
+        if (hd.direto) txt += " · " + hd.direto + (hd.direto === 1 ? " hall direto" : " halls direto");
+        if (!hd.etapa && !hd.direto) txt += " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
+      }
       else txt = "Hoje: " + u.principal + (u.principal === 1 ? " laje" : " lajes") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
       if (naObra !== u.total) txt += " · " + naObra + " nesta obra";
       $("sx-hoje-un").innerHTML = destacar(txt);

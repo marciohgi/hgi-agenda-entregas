@@ -31,8 +31,15 @@
       var r = db(path), fn = r.on("value", cb, errCb || function () {});
       st.off.push(function () { r.off("value", fn); });
     }
+    function ligaJanela(path, ini, cb) {
+      var r = db(path).orderByKey().startAt(ini), fn = r.on("value", cb, function () {});
+      st.off.push(function () { r.off("value", fn); });
+    }
     liga("producaoSetores/eventos/" + st.dia, function (x) { st.setorEv = x.val() || {}; st.erro = false; st.upd = Date.now(); st.pronto.s = true; pintar(); }, function () { st.erro = true; st.pronto.s = true; pintar(); });
     liga("producaoLideres/eventos/" + st.dia, function (x) { st.lidEv = x.val() || {}; st.upd = Date.now(); st.pronto.l = true; pintar(); }, function () { st.pronto.l = true; pintar(); });
+    var ini = S.diaSP(Date.now() - 90 * 86400000);
+    ligaJanela("producaoSetores/eventos", ini, function (x) { st.cadSet = x.val() || {}; pintar(); });
+    ligaJanela("producaoLideres/eventos", ini, function (x) { st.cadFech = x.val() || {}; pintar(); });
     liga("producaoLideres/correcoes/" + st.dia, function (x) { st.corr = x.val() || {}; pintar(); }, function () { st.corr = {}; pintar(); });
   }
   function ouvirFixos() {
@@ -46,6 +53,7 @@
   /* ---------- linhas do feed ---------- */
   function nomeSetor(id) { var d = S.setorDef(id); return d ? d.nome : id; }
   function linhas() {
+    st._clHalls = S.classificarHallsAcabamento({ fechamento: st.cadFech || st.lidEv, setores: st.cadSet || { t: st.setorEv } });
     var rows = [];
     var manual = {}, apagados = [];
     Object.keys(st.corr || {}).forEach(function (k) {
@@ -61,7 +69,13 @@
       else if (e.tipo === "pagina") { r.tipo = "página"; r.cat = "corte"; r.qtd = 1; r.detalhe.push("pág " + e.pagina + " de " + e.paginas + (e.finais ? " · finais " + e.finais : "")); }
       else if (e.tipo === "fim") { r.tipo = "fim da planilha"; r.cat = "corte"; r.qtd = 1; r.detalhe.push("pág " + e.pagina + " de " + e.paginas + (e.finais ? " · finais " + e.finais : "")); }
       else if (e.tipo === "inspecao") { r.tipo = e.unidade === "hall" ? "hall (avaliação)" : "imóvel (avaliação)"; r.cat = "avaliacao"; r.detalhe.push(e.retrabalho ? "com retrabalho" : "sem retrabalho", e.erros ? plural(e.erros, "erro", "erros") : "sem erro"); if (e.peso != null) r.detalhe.push(String(e.peso).replace(".", ",") + " kg"); }
-      else { var acab = e.setor === "acabamento"; r.tipo = e.unidade === "hall" ? "hall" : (acab ? "imóvel" : "laje"); r.cat = e.unidade === "hall" ? "hall" : (acab ? "imovel" : "laje"); if (e.finais) r.detalhe.push("finais " + e.finais); }
+      else {
+        var acab = e.setor === "acabamento";
+        var cl = st._clHalls && e.unidade === "hall" && acab ? st._clHalls.porId[k] : "";
+        if (acab && e.unidade === "hall" && cl === "direto") { r.tipo = "hall direto (acabamento)"; r.cat = "hall-direto"; }
+        else { r.tipo = e.unidade === "hall" ? "hall" : (acab ? "imóvel" : "laje"); r.cat = e.unidade === "hall" ? "hall" : (acab ? "imovel" : "laje"); }
+        if (e.finais) r.detalhe.push("finais " + e.finais);
+      }
       rows.push(r);
     });
     Object.keys(st.lidEv || {}).forEach(function (k) {
@@ -80,7 +94,7 @@
     rows.sort(function (a, b) { return b.ts - a.ts || (a.id < b.id ? 1 : -1); });
     return rows;
   }
-  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["imovel", "Imóveis (acabamento)"], ["laje", "Lajes (integração)"], ["hall", "Halls"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"]];
+  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["imovel", "Imóveis (acabamento)"], ["laje", "Lajes (integração)"], ["hall", "Halls (fechamento e etapa)"], ["hall-direto", "Halls direto (acabamento)"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"]];
   function filtrar(rows) {
     var f = st.f;
     return rows.filter(function (r) {
@@ -110,7 +124,7 @@
       '<section class="tr-sec"><h2>Resumo do dia <small id="tr-res-sub"></small></h2><div id="tr-resumo" class="tr-chips"></div></section>' +
       '<section class="tr-sec"><h2>Feed <small id="tr-n"></small></h2><div id="tr-feed" class="tr-tab-wrap"></div>' +
       '<p class="tr-regra">Mais recente primeiro, data e hora de Brasília. <b>Quem</b> é o nome do login que fez o toque no celular (setor ou líder); os lançamentos do fechamento sem nome gravado aparecem pelo cadastro do líder ou pela equipe. ' +
-      'Produção = fechamento; acabamento e qualidade são etapas e aparecem aqui como lançamentos do setor, sem somar na produção. Lançamentos apagados pela diretoria ficam riscados. Este relatório é interno e não entra no Modo TV.</p></section>';
+      'Produção = fechamento + hall direto (acabamento). Imóveis do acabamento e halls até o número fechado na obra são etapa e não somam. O excedente é marcado como hall direto (acabamento) e conta como produzido, sem dupla contagem. Lançamentos apagados pela diretoria ficam riscados. Este relatório é interno e não entra no Modo TV.</p></section>';
     var inp = document.getElementById("tr-dia"); inp.value = st.dia; inp.max = hoje();
     inp.onchange = function () { if (/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { st.dia = inp.value; st.seguirHoje = st.dia === hoje(); ouvirDia(); pintar(); } };
     document.getElementById("tr-hoje").onclick = function () { st.dia = hoje(); st.seguirHoje = true; inp.value = st.dia; ouvirDia(); pintar(); };

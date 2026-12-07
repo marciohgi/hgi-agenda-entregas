@@ -153,7 +153,15 @@
   /* fechamento: eventos dos líderes ({equipe, unidade: apartamento|hall, qtd}); setores: eventos de /producaoSetores (acabamento "unidade", qualidade "inspecao");
      cadastro: /producaoLideres/obras ({id: {nome, qtd}}) = imóveis planejados. A obra é a do fechamento; os lançamentos das etapas casam pelo obraId do fechamento
      ou, se não houver, pelo nome da obra (sem acento ou maiúscula).
-     Limite do acabamento = min(fechado, planejado) para imóveis (o planejado só vale se estiver no cadastro) e fechado para halls; o da qualidade = acabado. */
+     Limite do acabamento de IMÓVEIS = min(fechado, planejado) (o planejado só vale se estiver no cadastro).
+     HALL no acabamento não trava: pode lançar direto, mesmo sem fechamento na obra (pedido do Márcio, 07/12 15h51).
+     Halls acabados até o número fechado naquela obra são etapa (não somam); o excedente é "hall direto (acabamento)" e conta como produzido, sem dupla contagem.
+     Qualidade: revisado de hall ≤ halls acabados (inclui os diretos). */
+  function obraAtivaAgenda(c) {
+    if (!c) return false;
+    var stt = String(c.statusCodigo || "").toLowerCase(), st2 = String(c.status || "").toLowerCase();
+    return stt === "andamento" || st2 === "em andamento" || /(^|\s)andamento/.test(st2);
+  }
   function cadeiaPorObra(opts) {
     opts = opts || {};
     var fech = achatar(opts.fechamento), sets = achatar(opts.setores), cad = opts.cadastro || {};
@@ -184,7 +192,28 @@
     soma(sets, "acabado", function (e) { return e.setor === "acabamento" && e.tipo === "unidade"; }, "ultimoAcab", "ultimoAcabPor");
     soma(sets, "revisado", function (e) { return e.setor === "qualidade" && e.tipo === "inspecao"; }, "ultimoRev");
     var cadPorChave = {};
-    Object.keys(cad).forEach(function (id) { var c = cad[id]; if (c && c.nome) cadPorChave[chaveObra(c.nome)] = c; });
+    Object.keys(cad).forEach(function (id) {
+      var c = cad[id]; if (!c || !c.nome) return;
+      var ch = chaveObra(c.nome); if (!ch) return;
+      cadPorChave[ch] = c;
+      if (!obras[ch]) {
+        obras[ch] = { chave: ch, obra: String(c.nome), obraId: String(id), nomeFech: "", planejado: null, fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(),
+          ultimoTs: 0, ultimoFech: 0, ultimoFechPor: "", ultimoAcab: 0, ultimoAcabPor: "", ultimoRev: 0, ativa: true, origem: "cadastro" };
+        ordem.push(ch);
+      } else if (!obras[ch].obraId) obras[ch].obraId = String(id);
+    });
+    Object.keys(opts.agenda || {}).forEach(function (id) {
+      var c = opts.agenda[id]; if (!c || !c.nome || !obraAtivaAgenda(c)) return;
+      var ch = chaveObra(c.nome); if (!ch) return;
+      if (!obras[ch]) {
+        obras[ch] = { chave: ch, obra: String(c.nome), obraId: String(id), nomeFech: "", planejado: null, fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(),
+          ultimoTs: 0, ultimoFech: 0, ultimoFechPor: "", ultimoAcab: 0, ultimoAcabPor: "", ultimoRev: 0, ativa: true, origem: "agenda" };
+        ordem.push(ch);
+      } else {
+        obras[ch].ativa = true;
+        if (!obras[ch].obraId) obras[ch].obraId = String(id);
+      }
+    });
     var lista = ordem.map(function (ch) {
       var o = obras[ch];
       if (o.nomeFech) o.obra = o.nomeFech;
@@ -192,24 +221,29 @@
       o.planejado = c && Number(c.qtd) > 0 ? Number(c.qtd) : null;
       o.limite = { apto: o.planejado ? Math.min(o.fechado.apto, o.planejado) : o.fechado.apto, hall: o.fechado.hall };
       o.fechadoAcimaPlanejado = o.planejado ? Math.max(0, o.fechado.apto - o.planejado) : 0;
+      o.hallEtapa = Math.min(o.acabado.hall, o.fechado.hall);
+      o.hallDireto = Math.max(0, o.acabado.hall - o.fechado.hall);
       o.saldoAcabar = zeroTipos(); o.saldoRevisar = zeroTipos(); o.excedeAcabado = zeroTipos(); o.excedeRevisado = zeroTipos(); o.excedeFechado = zeroTipos();
       TIPOS_CADEIA.forEach(function (t) {
         o.saldoAcabar[t] = Math.max(0, o.limite[t] - o.acabado[t]);
         o.saldoRevisar[t] = Math.max(0, o.acabado[t] - o.revisado[t]);
-        o.excedeAcabado[t] = Math.max(0, o.acabado[t] - o.limite[t]);
-        o.excedeFechado[t] = Math.max(0, o.acabado[t] - o.fechado[t]);
+        o.excedeAcabado[t] = t === "hall" ? 0 : Math.max(0, o.acabado[t] - o.limite[t]);
+        o.excedeFechado[t] = t === "hall" ? 0 : Math.max(0, o.acabado[t] - o.fechado[t]);
         o.excedeRevisado[t] = Math.max(0, o.revisado[t] - o.acabado[t]);
       });
       return o;
     });
     lista.sort(function (a, b) { return b.ultimoTs - a.ultimoTs || (a.obra < b.obra ? -1 : 1); });
-    var tot = { fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(), saldoAcabar: zeroTipos(), saldoRevisar: zeroTipos() };
-    lista.forEach(function (o) { TIPOS_CADEIA.forEach(function (t) { ["fechado", "acabado", "revisado", "saldoAcabar", "saldoRevisar"].forEach(function (c) { tot[c][t] += o[c][t]; }); }); });
-    return { obras: lista, porChave: obras, totais: tot, excedentes: lista.filter(function (o) { return o.excedeAcabado.apto || o.excedeAcabado.hall || o.excedeRevisado.apto || o.excedeRevisado.hall; }) };
+    var tot = { fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(), saldoAcabar: zeroTipos(), saldoRevisar: zeroTipos(), hallEtapa: 0, hallDireto: 0 };
+    lista.forEach(function (o) {
+      TIPOS_CADEIA.forEach(function (t) { ["fechado", "acabado", "revisado", "saldoAcabar", "saldoRevisar"].forEach(function (c) { tot[c][t] += o[c][t]; }); });
+      tot.hallEtapa += o.hallEtapa; tot.hallDireto += o.hallDireto;
+    });
+    return { obras: lista, porChave: obras, totais: tot, excedentes: lista.filter(function (o) { return o.excedeAcabado.apto || o.excedeRevisado.apto || o.excedeRevisado.hall; }) };
   }
   var ROT_TIPO = { apto: ["imóvel", "imóveis"], hall: ["hall", "halls"] };
   function rotTipo(t, n) { return ROT_TIPO[t][n === 1 ? 0 : 1]; }
-  /* Pode lançar `qtd` de `unidade` na obra? etapa: "acabamento" (limite = min(fechado, planejado)) ou "qualidade" (limite = acabado). */
+  /* Pode lançar `qtd` de `unidade` na obra? etapa: "acabamento" (imóvel ≤ min(fechado, planejado); hall sempre liberado) ou "qualidade" (limite = acabado, halls inclusive os diretos). */
   function validarEtapa(cadeia, etapa, obraNome, unidade, qtd, obraId) {
     qtd = Number(qtd) > 0 ? Number(qtd) : 1;
     var t = unidade === "hall" ? "hall" : "apto";
@@ -222,7 +256,12 @@
     var limite = o ? (qual ? o.acabado[t] : o.limite[t]) : 0, usado = o ? (qual ? o.revisado[t] : o.acabado[t]) : 0;
     var disponivel = Math.max(0, limite - usado);
     var r = { ok: qtd <= disponivel, tipo: t, limite: limite, usado: usado, disponivel: disponivel, obra: o ? o.obra : String(obraNome || ""), achouObra: !!o,
-      planejado: o ? o.planejado : null, fechado: o ? o.fechado[t] : 0, completo: !!o && disponivel === 0 };
+      planejado: o ? o.planejado : null, fechado: o ? o.fechado[t] : 0, completo: !!o && disponivel === 0,
+      hallEtapa: o ? o.hallEtapa : 0, hallDireto: o ? o.hallDireto : 0, livre: false };
+    if (!qual && t === "hall") {
+      r.ok = true; r.livre = true; r.completo = false; r.disponivel = disponivel; r.hallDiretoPrev = (o ? o.acabado.hall : 0) + qtd > (o ? o.fechado.hall : 0);
+      return r;
+    }
     if (!r.ok) {
       var verbo = qual ? "avaliados" : "acabados", de = qual ? "acabados" : "fechados";
       var porPlan = !qual && t === "apto" && o && o.planejado && o.planejado < o.fechado.apto;
@@ -232,18 +271,68 @@
     }
     return r;
   }
-  /* Lista guiada pela etapa anterior (tela de escolha da obra no celular): acabamento vê o que o fechamento fechou; qualidade vê o que o acabamento acabou. */
+  /* Lista guiada: acabamento vê o fechado + obras ativas da Agenda/cadastro (para hall direto, mesmo sem fechamento); qualidade vê o acabado (inclui halls diretos). */
   function listaGuiada(cadeia, etapa) {
     var qual = etapa === "qualidade", r = [];
     ((cadeia && cadeia.obras) || []).forEach(function (o) {
       var base = qual ? o.acabado : o.limite, usado = qual ? o.revisado : o.acabado, bruto = qual ? o.acabado : o.fechado;
-      if (!(bruto.apto + bruto.hall > 0)) return;
+      var temMovimento = bruto.apto + bruto.hall + usado.apto + usado.hall > 0;
+      var semFechamento = !qual && (o.fechado.apto + o.fechado.hall === 0);
+      if (qual && !(bruto.apto + bruto.hall > 0)) return;
+      if (!qual && !temMovimento && !o.ativa) return;
       var saldo = { apto: Math.max(0, base.apto - usado.apto), hall: Math.max(0, base.hall - usado.hall) };
-      r.push({ chave: o.chave, obra: o.obra, obraId: o.obraId, planejado: o.planejado, base: base, bruto: bruto, usado: usado, saldo: saldo, completo: saldo.apto + saldo.hall === 0,
+      var completo = qual ? (saldo.apto + saldo.hall === 0 && bruto.apto + bruto.hall > 0) : (base.apto > 0 && saldo.apto === 0);
+      r.push({ chave: o.chave, obra: o.obra, obraId: o.obraId, planejado: o.planejado, base: base, bruto: bruto, usado: usado, saldo: saldo, completo: completo,
+        semFechamento: semFechamento, hallDireto: o.hallDireto || 0, hallEtapa: o.hallEtapa || 0, ativa: !!o.ativa, clicavel: !qual || !completo,
         ultimoPorTs: qual ? o.ultimoAcab : o.ultimoFech, ultimoPor: qual ? o.ultimoAcabPor : o.ultimoFechPor });
     });
-    r.sort(function (a, b) { return (a.completo ? 1 : 0) - (b.completo ? 1 : 0) || b.ultimoPorTs - a.ultimoPorTs || (a.obra < b.obra ? -1 : 1); });
+    r.sort(function (a, b) {
+      var ga = a.completo ? 2 : (a.semFechamento ? 1 : 0), gb = b.completo ? 2 : (b.semFechamento ? 1 : 0);
+      return ga - gb || b.ultimoPorTs - a.ultimoPorTs || (a.obra < b.obra ? -1 : 1);
+    });
     return r;
+  }
+
+  /* Marca cada lançamento de hall do acabamento como "etapa" (até o fechado da obra) ou "direto" (excedente). Ordem: ts, depois id. */
+  function classificarHallsAcabamento(opts) {
+    opts = opts || {};
+    var c = opts.cadeia || cadeiaPorObra(opts);
+    var sets = achatar(opts.setores != null ? opts.setores : {});
+    var idChave = {};
+    (c.obras || []).forEach(function (o) { if (o.obraId) idChave[o.obraId] = o.chave; });
+    function chEv(e) { return (e.obraId && idChave[e.obraId]) || chaveObra(e.obra) || chaveObra(e.obraId); }
+    var grupos = {};
+    sets.forEach(function (e) {
+      if (!(+e.ts > 0) || !(Number(e.qtd) > 0) || ehTesteEv(e) || e.setor !== "acabamento" || e.tipo !== "unidade" || e.unidade !== "hall") return;
+      var ch = chEv(e); if (!ch) return;
+      (grupos[ch] = grupos[ch] || []).push(e);
+    });
+    var porId = {}, porDia = {}, porObra = {};
+    Object.keys(grupos).forEach(function (ch) {
+      var o = c.porChave[ch], limite = o ? o.fechado.hall : 0;
+      grupos[ch].sort(function (a, b) { return a.ts - b.ts || (String(a.id) < String(b.id) ? -1 : 1); });
+      var n = 0, etapa = 0, direto = 0;
+      grupos[ch].forEach(function (e) {
+        var q = Math.max(1, Math.round(Number(e.qtd) || 1)), tipoEv = "etapa";
+        for (var i = 0; i < q; i++) {
+          n++;
+          var tipo = n <= limite ? "etapa" : "direto";
+          if (tipo === "direto") tipoEv = "direto";
+          var d = e.dia || diaSP(e.ts);
+          if (!porDia[d]) porDia[d] = { etapa: 0, direto: 0 };
+          porDia[d][tipo]++;
+          if (tipo === "etapa") etapa++; else direto++;
+        }
+        porId[e.id] = tipoEv;
+      });
+      porObra[ch] = { etapa: etapa, direto: direto, fechado: limite };
+    });
+    return { porId: porId, porDia: porDia, porObra: porObra };
+  }
+  /* No dia, quantos halls do acabamento são etapa e quantos são direto (sem dupla contagem com o fechamento). */
+  function hallsDiretoNoDia(opts, dia) {
+    var cl = classificarHallsAcabamento(opts);
+    return cl.porDia[dia] || { etapa: 0, direto: 0 };
   }
 
   /* ---------- qualidade: peso, retrabalho e erros ---------- */
@@ -284,9 +373,12 @@
   }
 
   /* Linha do painel para cada setor. evsSetores: eventos do dia em /producaoSetores; evsLideres: eventos do dia em /producaoLideres. */
-  function linhasPainel(evsSetores, evsLideres, cfgMetas) {
+  function linhasPainel(evsSetores, evsLideres, cfgMetas, extra) {
+    extra = extra || {};
+    var clHalls = extra.cadeia || extra.fechamento || extra.setores ? classificarHallsAcabamento({ cadeia: extra.cadeia, fechamento: extra.fechamento, setores: extra.setores || evsSetores }) : null;
+    var diaHall = extra.dia || null;
     return SETORES.map(function (s) {
-      var l = { id: s.id, nome: s.nome, tipo: s.tipo, un: s.un, unPl: s.unPl, meta: metaDe(s.id, cfgMetas), realizado: 0, halls: 0, tempos: [], pessoas: {}, ultimoTs: 0 };
+      var l = { id: s.id, nome: s.nome, tipo: s.tipo, un: s.un, unPl: s.unPl, meta: metaDe(s.id, cfgMetas), realizado: 0, halls: 0, hallsEtapa: 0, hallsDireto: 0, tempos: [], pessoas: {}, ultimoTs: 0 };
       if (s.tipo === "corte") {
         var c = resumoCorte(evsSetores, s.id);
         l.realizado = c.paginas; l.planilhasFim = c.planilhasFim; l.pessoas = c.pessoas; l.ultimoTs = c.ultimoTs;
@@ -302,6 +394,10 @@
         l.pessoas = u.pessoas; l.ultimoTs = u.ultimoTs;
       }
       if (s.etapa) { l.etapa = s.etapa; l.etapaRot = s.etapaRot; l.etapaDe = s.etapaDe; l.meta = null; }
+      if (s.id === "acabamento" && clHalls && diaHall && clHalls.porDia[diaHall]) {
+        l.hallsEtapa = clHalls.porDia[diaHall].etapa || 0;
+        l.hallsDireto = clHalls.porDia[diaHall].direto || 0;
+      } else if (s.id === "acabamento") { l.hallsEtapa = l.halls; l.hallsDireto = 0; }
       l.pct = percentual(l.realizado, l.meta);
       l.seg = segmentos(l.pct);
       return l;
@@ -1036,7 +1132,7 @@
     return bits[0] + " " + (corpo.length ? corpo.join(" · ") : "sem lançamentos ainda");
   }
 
-  var api = { SETORES: SETORES, ehEtapa: ehEtapa, chaveObra: chaveObra, achatar: achatar, cadeiaPorObra: cadeiaPorObra, validarEtapa: validarEtapa, listaGuiada: listaGuiada, rotTipo: rotTipo, TIPOS_CADEIA: TIPOS_CADEIA, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
+  var api = { SETORES: SETORES, ehEtapa: ehEtapa, chaveObra: chaveObra, achatar: achatar, cadeiaPorObra: cadeiaPorObra, validarEtapa: validarEtapa, listaGuiada: listaGuiada, classificarHallsAcabamento: classificarHallsAcabamento, hallsDiretoNoDia: hallsDiretoNoDia, obraAtivaAgenda: obraAtivaAgenda, rotTipo: rotTipo, TIPOS_CADEIA: TIPOS_CADEIA, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, dur: dur, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,

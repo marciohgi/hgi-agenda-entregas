@@ -628,12 +628,50 @@ console.log("setor-calc: ok");
   var c4 = S.cadeiaPorObra({ fechamento: f2, setores: s2, cadastro: { "halsten-x": { nome: "HALSTEN VALIDAÇÃO", qtd: 4 } } });
   var v4 = S.validarEtapa(c4, "acabamento", "HALSTEN VALIDAÇÃO", "laje", 1, "halsten-x");
   assert.strictEqual(v4.ok, false); assert.ok(/planejado de HALSTEN VALIDAÇÃO é 4 imóveis/.test(v4.msg), v4.msg); assert.strictEqual(v4.completo, true);
-  assert.strictEqual(S.validarEtapa(c4, "acabamento", "HALSTEN VALIDAÇÃO", "hall", 1).ok, false, "sem hall fechado");
+  assert.strictEqual(S.validarEtapa(c4, "acabamento", "HALSTEN VALIDAÇÃO", "hall", 1).ok, true, "hall no acabamento é sempre liberado");
+  assert.strictEqual(S.validarEtapa(c4, "acabamento", "HALSTEN VALIDAÇÃO", "hall", 1).livre, true);
+  assert.strictEqual(S.validarEtapa(c4, "qualidade", "HALSTEN VALIDAÇÃO", "hall", 1).ok, false, "qualidade não tem hall acabado ainda");
   /* lista guiada: completas por último; quem acabou mais recente de fechar sobe */
   var g = S.listaGuiada(c4, "acabamento");
   assert.strictEqual(g.length, 1); assert.strictEqual(g[0].completo, true); assert.strictEqual(g[0].base.apto, 4); assert.strictEqual(g[0].usado.apto, 4); assert.strictEqual(g[0].ultimoPor, "Abiner");
   var g2 = S.listaGuiada(c, "qualidade");
   assert.strictEqual(g2.length, 1); assert.strictEqual(g2[0].saldo.apto, 1, "qualidade vê o acabado (2) menos o avaliado (1)");
   assert.strictEqual(S.setorDef("acabamento").un, "imóvel");
+
+  /* hall direto: acabamento lança halls além (ou na ausência) do fechamento; excedente produz; qualidade limita pelo acabado */
+  var f3 = {}; f3[D] = {
+    f0: { uid: "a", equipe: "Abiner", obra: "TERRAL SERRANO", obraId: "terral-serrano-37jh8b", ts: t, qtd: 1, unidade: "hall" }
+  };
+  var s3 = {}; s3[D] = {
+    h0: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "hall", qtd: 1, ts: t + 1, obra: "TERRAL SERRANO", obraId: "terral-serrano-37jh8b" },
+    h1: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "hall", qtd: 1, ts: t + 2, obra: "TERRAL SERRANO", obraId: "terral-serrano-37jh8b" },
+    h2: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "hall", qtd: 1, ts: t + 3, obra: "ADN HORIZON", obraId: "adn-horizon-c11fk8" }
+  };
+  var cad3 = { "terral-serrano-37jh8b": { nome: "TERRAL SERRANO", qtd: 24 }, "adn-horizon-c11fk8": { nome: "ADN HORIZON", qtd: 115 }, "cba": { nome: "CBA VIVA SERENITA", qtd: 160 } };
+  var ag3 = { cba: { nome: "CBA VIVA SERENITA", status: "em andamento", statusCodigo: "andamento", qtd: 160 }, morta: { nome: "OBRA MORTA", status: "concluído", statusCodigo: "concluido", qtd: 3 } };
+  var c5 = S.cadeiaPorObra({ fechamento: f3, setores: s3, cadastro: cad3, agenda: ag3 });
+  var serr = c5.porChave[S.chaveObra("TERRAL SERRANO")], hor = c5.porChave[S.chaveObra("ADN HORIZON")], cba = c5.porChave[S.chaveObra("CBA VIVA SERENITA")];
+  assert.strictEqual(serr.fechado.hall, 1); assert.strictEqual(serr.acabado.hall, 2); assert.strictEqual(serr.hallEtapa, 1); assert.strictEqual(serr.hallDireto, 1);
+  assert.strictEqual(hor.fechado.hall, 0); assert.strictEqual(hor.hallDireto, 1); assert.strictEqual(hor.hallEtapa, 0);
+  assert.ok(cba && cba.ativa, "obra ativa da Agenda entra mesmo sem lançamento");
+  assert.strictEqual(!!c5.porChave[S.chaveObra("OBRA MORTA")], false, "concluída sem movimento não entra");
+  assert.strictEqual(c5.excedentes.length, 0, "hall direto não é excedente");
+  assert.strictEqual(S.validarEtapa(c5, "acabamento", "TERRAL SERRANO", "hall", 1).ok, true);
+  assert.strictEqual(S.validarEtapa(c5, "qualidade", "TERRAL SERRANO", "hall", 2).ok, true, "qualidade pode revisar os 2 halls acabados (1 etapa + 1 direto)");
+  assert.strictEqual(S.validarEtapa(c5, "qualidade", "TERRAL SERRANO", "hall", 3).ok, false);
+  assert.strictEqual(S.validarEtapa(c5, "acabamento", "ADN HORIZON", "laje", 1).ok, false, "imóvel continua travado sem fechamento");
+  var gA = S.listaGuiada(c5, "acabamento");
+  assert.ok(gA.some(function (x) { return x.obra === "CBA VIVA SERENITA" && x.semFechamento && x.clicavel; }));
+  assert.ok(gA.some(function (x) { return x.obra === "ADN HORIZON"; }));
+  var gQ = S.listaGuiada(c5, "qualidade");
+  assert.ok(gQ.some(function (x) { return x.obra === "ADN HORIZON" && x.base.hall === 1; }), "qualidade vê hall direto");
+  assert.ok(!gQ.some(function (x) { return x.obra === "CBA VIVA SERENITA"; }), "qualidade não lista obra sem acabado");
+  var cl = S.classificarHallsAcabamento({ cadeia: c5, setores: s3 });
+  assert.strictEqual(cl.porId.h0, "etapa"); assert.strictEqual(cl.porId.h1, "direto"); assert.strictEqual(cl.porId.h2, "direto");
+  var hd = S.hallsDiretoNoDia({ cadeia: c5, setores: s3 }, D);
+  assert.strictEqual(hd.etapa, 1); assert.strictEqual(hd.direto, 2);
+  var lin = S.linhasPainel(s3[D], f3[D], {}, { cadeia: c5, fechamento: f3, setores: s3, dia: D });
+  var la = lin.filter(function (x) { return x.id === "acabamento"; })[0], lf = lin.filter(function (x) { return x.id === "fechamento"; })[0];
+  assert.strictEqual(la.hallsDireto, 2); assert.strictEqual(la.hallsEtapa, 1); assert.strictEqual(lf.halls, 1);
   console.log("setor-calc (cadeia fechado → acabado → revisado): ok");
 })();

@@ -115,7 +115,7 @@
       '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia. No fechamento, na integração e no acabamento a produção também aparece agrupada por obra (nome e quantidade só como estão no cadastro ou no lançamento), com o que cada pessoa fez naquela obra, finais quando houver, tempo médio e o status do turno na coluna da equipe. Obra que não foi lançada nem marcada no cadastro não é inventada.<br>' +
       '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
-      '<b>Cadeia da produção:</b> o que conta como produzido é o <b>fechamento</b> (lançamentos dos líderes, meta de 50 apartamentos/dia). O <b>acabamento</b> trabalha sobre o que foi fechado e a <b>qualidade</b> sobre o que foi acabado: os lançamentos dessas duas etapas <b>não somam</b> na produção e não têm meta própria. Por obra e tipo (imóvel ou hall), o acumulado acabado não passa do menor valor entre o fechado e o planejado no cadastro da obra, e o revisado não passa do acabado (o celular bloqueia o lançamento que passar). “Saldo” = o que ainda falta para a etapa seguinte.<br>' +
+      '<b>Cadeia da produção:</b> o que conta como produzido é o <b>fechamento</b> (lançamentos dos líderes, meta de 50 apartamentos/dia) mais o <b>hall direto (acabamento)</b>: hall que o acabamento lança sem passar pelo fechamento. Imóveis do acabamento e halls até o número fechado naquela obra são etapa e <b>não somam</b>. A qualidade revisa o acabado, inclusive os halls diretos, e não soma. Imóvel acabado não passa do menor valor entre o fechado e o planejado; hall no acabamento é sempre liberado; revisado de hall não passa dos halls acabados. “Saldo” = o que ainda falta para a etapa seguinte.<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
       '<b>Tela sempre acesa:</b> no Modo TV e na tela cheia o painel pede ao navegador para não apagar a tela (aparece “Tela sempre acesa”). Se o navegador não aceitar, usa um vídeo mudo e minúsculo em loop. A política do Windows (domínio/TI) e as opções de energia podem prevalecer; nesse caso, em Configurações > Sistema > Energia > Tela e suspensão, escolha Nunca.<br>' +
@@ -151,7 +151,7 @@
       a.setAttribute("title", "Toque para ver o detalhe do dia de cada pessoa");
       var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
       a.setAttribute("data-etapa", String(i + 1));
-      a.innerHTML = '<div class="ps-cab-setor"><span class="ps-cab-n">' + (i + 1) + '</span><h4 class="ps-cab-nome">' + esc(sd.nome) + '</h4>' + (sd.etapa ? '<span class="ps-etapa">etapa do ' + esc(sd.etapaDe) + ' · não soma</span>' : "") + '</div>' +
+      a.innerHTML = '<div class="ps-cab-setor"><span class="ps-cab-n">' + (i + 1) + '</span><h4 class="ps-cab-nome">' + esc(sd.nome) + '</h4>' + (sd.etapa ? '<span class="ps-etapa">' + (sd.id === 'acabamento' ? 'etapa do fechado · hall direto soma' : 'etapa do ' + esc(sd.etapaDe) + ' · não soma') + '</span>' : "") + '</div>' +
         '<div class="ps-card"><div class="ps-card-txt">' +
         '<p class="ps-real"></p><p class="ps-tempo"></p><p class="ps-rondas" hidden></p></div>' +
         '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div></div>' +
@@ -488,6 +488,7 @@
     var t = l.realizado + " " + (l.realizado === 1 ? l.un : l.unPl);
     if (l.tipo === "corte") t += " · " + plural(l.planilhasFim || 0, "planilha concluída", "planilhas concluídas");
     else if (l.tipo === "qualidade") t = plural(l.realizado, "avaliação", "avaliações") + " · " + (l.lajes || 0) + " imóveis · " + (l.halls || 0) + " halls";
+    else if (l.id === "acabamento") { t += " · " + plural(l.halls, "hall", "halls"); if (l.hallsDireto) t += " (" + l.hallsEtapa + " etapa · " + l.hallsDireto + " hall direto)"; }
     else if (l.halls) t += " · " + plural(l.halls, "hall", "halls");
     return t;
   }
@@ -501,17 +502,18 @@
     if (!c) return '<p class="ps-regra">Carregando…</p>';
     var obras = c.obras.filter(function (o) {
       var sa = o.saldoAcabar.apto + o.saldoAcabar.hall, sr = o.saldoRevisar.apto + o.saldoRevisar.hall;
-      var temExc = o.excedeAcabado.apto + o.excedeAcabado.hall + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
-      if (modo === "acabamento") return (o.fechado.apto + o.fechado.hall) > 0 && (sa > 0 || ehDiaSel(o.ultimoAcab) || temExc);
+      var temExc = o.excedeAcabado.apto + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
+      var temDir = (o.hallDireto || 0) > 0;
+      if (modo === "acabamento") return ((o.fechado.apto + o.fechado.hall) > 0 || temDir || o.acabado.hall > 0) && (sa > 0 || temDir || ehDiaSel(o.ultimoAcab) || temExc);
       if (modo === "qualidade") return (o.acabado.apto + o.acabado.hall) > 0 && (sr > 0 || ehDiaSel(o.ultimoRev) || temExc);
-      return sa > 0 || sr > 0 || ehDiaSel(o.ultimoTs) || temExc;
+      return sa > 0 || sr > 0 || temDir || ehDiaSel(o.ultimoTs) || temExc;
     });
     if (!obras.length) return '<p class="ps-regra">Nenhuma obra com saldo ou lançamento neste dia.</p>';
     var cols = modo === "acabamento" ? [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo", "saldoAcabar"]]
       : modo === "qualidade" ? [["Acabado", "acabado"], ["Revisado", "revisado"], ["Saldo", "saldoRevisar"]]
       : [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo a acabar", "saldoAcabar"], ["Revisado", "revisado"], ["Saldo a revisar", "saldoRevisar"]];
     var tipos = [["apto", "Imóveis"], ["hall", "Halls"]];
-    var temHall = obras.some(function (o) { return cols.some(function (k) { return o[k[1]].hall > 0; }); });
+    var temHall = obras.some(function (o) { return (o.hallDireto || 0) > 0 || cols.some(function (k) { return o[k[1]] && o[k[1]].hall > 0; }); });
     if (!temHall) tipos = [tipos[0]];
     var h = '<div class="ps-tab-wrap"><table class="ps-tab ps-cadtab"><thead><tr><th rowspan="2">Obra</th>';
     tipos.forEach(function (t) { h += '<th colspan="' + cols.length + '" class="ps-cad-grp">' + t[1] + "</th>"; });
@@ -519,12 +521,14 @@
     tipos.forEach(function () { cols.forEach(function (k) { h += '<th class="ps-cad-n">' + k[0] + "</th>"; }); });
     h += "</tr></thead><tbody>";
     obras.forEach(function (o) {
-      var exc = o.excedeAcabado.apto + o.excedeAcabado.hall + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
-      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto + o.excedeAcabado.hall ? (o.excedeFechado.apto + o.excedeFechado.hall ? "fechado" : "planejado") : "acabado") + "</span>" : "") + "</td>";
+      var exc = o.excedeAcabado.apto + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
+      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (o.hallDireto ? ' <small class="ps-cad-plan">' + o.hallDireto + (o.hallDireto === 1 ? " hall direto" : " halls direto") + "</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto ? (o.excedeFechado.apto ? "fechado" : "planejado") : "acabado") + "</span>" : "") + "</td>";
       tipos.forEach(function (t) {
         cols.forEach(function (k) {
           var v = o[k[1]][t[0]];
-          h += celCad(v, /saldo/i.test(k[0]) ? (v > 0 ? "ps-cad-saldo" : "ps-cad-zero") : "");
+          var cell = celCad(v, /saldo/i.test(k[0]) ? (v > 0 ? "ps-cad-saldo" : "ps-cad-zero") : "");
+          if (t[0] === "hall" && k[1] === "acabado" && o.hallDireto) cell = cell.replace("</td>", " <small class=\"ps-cad-plan\">" + o.hallEtapa + " etapa + " + o.hallDireto + " direto</small></td>");
+          h += cell;
         });
       });
       h += "</tr>";
@@ -537,17 +541,22 @@
   }
   function pintarCadeiaSecao() {
     var el = document.getElementById("ps-cadeia"); if (!el) return;
-    el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento. Acabamento e qualidade são etapas dos mesmos imóveis/halls: o acabado não passa do fechado e o revisado não passa do acabado. Casamento por nome da obra (sem acento ou maiúscula).</p>';
+    el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento + hall direto (acabamento). Imóveis acabados e halls até o número fechado na obra são etapa e não somam. O excedente de hall é hall direto (acabamento) e conta como produzido, sem dupla contagem. A qualidade revisa o acabado (incluindo halls diretos) e não soma. Imóvel acabado não passa do menor entre fechado e planejado.</p>';
   }
 
   function pintar() {
     if (!document.getElementById("ps-linhas")) return;
     var cad = cadastro();
-    var linhas = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {});
+    var linhas = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia });
     var agora = Date.now();
     var sub = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade · tempo médio de produção por setor";
     var fechL = null; linhas.forEach(function (x) { if (x.id === "fechamento") fechL = x; });
-    var prodTxt = fechL ? " · produção do dia (fechamento): " + plural(fechL.realizado, "apto", "aptos") + (fechL.halls ? " e " + plural(fechL.halls, "hall", "halls") : "") : "";
+    var acabL = null; linhas.forEach(function (x) { if (x.id === "acabamento") acabL = x; });
+    var prodTxt = "";
+    if (fechL) {
+      prodTxt = " · produção do dia: " + plural(fechL.realizado, "apto", "aptos") + (fechL.halls ? " e " + plural(fechL.halls, "hall", "halls") : "") + " (fechamento)";
+      if (acabL && acabL.hallsDireto) prodTxt += " + " + plural(acabL.hallsDireto, "hall direto", "halls direto") + " (acabamento)";
+    }
     document.getElementById("ps-sub").textContent = sub + prodTxt;
     document.getElementById("ps-tvsub").textContent = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade" + prodTxt;
     var pronto = st.pronto.s && st.pronto.l;
@@ -762,7 +771,7 @@
       if (!cadBox) { cadBox = document.createElement("div"); cadBox.className = "ps-cadeia"; porObraBox.parentNode.insertBefore(cadBox, porObraBox.nextSibling); }
       cadBox.innerHTML = htmlCadeia(l.id === "qualidade" ? "qualidade" : "acabamento");
     }
-    a.querySelector(".ps-meta").textContent = l.etapa ? (ev.total ? ev.total + " " + l.etapaRot + " no dia · etapa do " + l.etapaDe + ", não soma na produção · cada cor é uma pessoa" : "etapa do " + l.etapaDe + " · não soma na produção · aguardando lançamentos") : l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
+    a.querySelector(".ps-meta").textContent = l.etapa ? (ev.total ? ev.total + " " + l.etapaRot + " no dia · " + (l.id === "acabamento" ? "imóveis e halls até o fechado não somam; hall direto conta como produzido" : "etapa do " + l.etapaDe + ", não soma na produção") + " · cada cor é uma pessoa" : (l.id === "acabamento" ? "imóveis e halls até o fechado não somam; hall direto conta como produzido" : "etapa do " + l.etapaDe + " · não soma na produção") + " · aguardando lançamentos") : l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
     var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
     a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
     if (l.etapa) { contar(num, l.realizado, ""); sm.textContent = l.etapaRot + " hoje"; }
@@ -775,7 +784,7 @@
     var el = document.getElementById("ps-corte-detalhe"); if (!el) return;
     if (modoTV() || !st.aberto) { el.hidden = true; el.innerHTML = ""; return; }
     var def = S.setorDef(st.aberto);
-    var linha = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}).filter(function (x) { return x.id === st.aberto; })[0];
+    var linha = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia }).filter(function (x) { return x.id === st.aberto; })[0];
     var ev = evolucao(linha, cadastro(), Date.now());
     var h = "<h3>" + esc(def ? def.nome : st.aberto) + ' <small>detalhe do dia · toque de novo na linha para fechar</small></h3><div class="ps-det-eqs">';
     ev.equipes.forEach(function (e) {
