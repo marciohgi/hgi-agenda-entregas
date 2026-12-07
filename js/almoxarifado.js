@@ -3,7 +3,9 @@
    - Código automático de 8 dígitos por item (produto + marca + unidade), reaproveitado nos próximos lançamentos.
    - Extrato no modelo de extrato bancário (data e hora de São Paulo, saldo após cada movimento) e saldo por item.
    - Toda coluna de texto tem menu suspenso com o que já foi lançado e a opção "+ lançar novo".
-   Banco: /almoxarifado/itens/{codigo} e /almoxarifado/movimentos/{id} (só acrescenta; quem lançou fica gravado). */
+   - Modo caixa (câmera do celular) e etiquetas: js/almox-caixa.js e js/almox-etiquetas.js usam HGIAlmoxInterno, exposto no fim deste arquivo.
+   Banco: /almoxarifado/itens/{codigo}, /almoxarifado/movimentos/{id} e /almoxarifado/eans/{ean} -> {codigo} (EAN de fábrica ligado ao código de 8 dígitos).
+   Só acrescenta; quem lançou fica gravado. */
 (function () {
   var A = window.HGIAlmox;
   var esc = function (s) {
@@ -14,6 +16,7 @@
   var app = document.getElementById("app");
   var itens = null;
   var movs = null;
+  var eans = {};
   var meuNome = "";
   var aba = "extrato";
   var limite = 200;
@@ -21,7 +24,7 @@
   var montado = false;
   var EXEMPLO = !!(window.HGI && HGI.exemplo);
   var DEMO = EXEMPLO && /[?&]demo=1(?:&|$)/.test(location.search);
-  var mem = { itens: {}, movimentos: {} };
+  var mem = { itens: {}, movimentos: {}, eans: {} };
   var vv = document.getElementById("ax-versao");
   if (vv) vv.textContent = "v" + (document.querySelector('script[src*="almoxarifado.js"]').src.split("v=")[1] || "");
 
@@ -36,6 +39,9 @@
       ["58801240", "Registro de gás 1/2\"", "Marca D", "Gás", "un"]
     ];
     it.forEach(function (x, i) { mem.itens[x[0]] = { codigo: x[0], produto: x[1], marca: x[2], categoria: x[3], unidade: x[4], criadoEm: base + i * 6e4, criadoPorNome: "Exemplo" }; });
+    [["7891000100103", 0], ["7891000200209", 1], ["7891000300305", 2]].forEach(function (x, i) {
+      mem.eans[x[0]] = { codigo: it[x[1]][0], em: base + i * 6e4, porNome: "Exemplo" };
+    });
     var mv = [
       ["entrada", 0, 500, "", 0, 1.80, "45100", "1", "2026-11-28"],
       ["entrada", 1, 40, "", 0.2, 18.90, "45100", "1", "2026-11-28"],
@@ -434,6 +440,8 @@
     h += '<section class="ax-acoes">';
     h += '<button type="button" class="ax-btn ok" data-acao="entrada"><span>+</span>Incluir item<small>entrada no estoque</small></button>';
     h += '<button type="button" class="ax-btn sai" data-acao="saida"><span>−</span>Excluir item<small>retirada / saída</small></button>';
+    h += '<button type="button" class="ax-btn cxb" data-acao="caixa"><span>📷</span>Modo caixa<small>bipar pela câmera do celular</small></button>';
+    h += '<button type="button" class="ax-btn etb" data-acao="etiquetas"><span>▮▯▮</span>Etiquetas<small>código de barras para colar</small></button>';
     h += "</section>";
     h += '<section class="ax-cartoes" id="ax-cartoes"></section>';
     h += '<section class="ax-filtros"><details id="ax-det"' + (window.innerWidth > 800 ? " open" : "") + '><summary>Filtros <span id="ax-nf"></span></summary><div class="ax-fgrid">';
@@ -450,7 +458,12 @@
     app.innerHTML = h;
     app.addEventListener("click", function (e) {
       var b = e.target.closest("[data-acao]");
-      if (b) { abrirForm(b.getAttribute("data-acao"), b.getAttribute("data-cod")); return; }
+      if (b) {
+        var ac = b.getAttribute("data-acao");
+        if (ac === "caixa") { if (window.HGIAlmoxCaixa) HGIAlmoxCaixa.abrir(); return; }
+        if (ac === "etiquetas") { if (window.HGIAlmoxEtiquetas) HGIAlmoxEtiquetas.abrir(b.getAttribute("data-cod")); return; }
+        abrirForm(ac, b.getAttribute("data-cod")); return;
+      }
       var t = e.target.closest("[data-aba]");
       if (t) { aba = t.getAttribute("data-aba"); limite = 200; pintar(); return; }
       if (e.target.id === "ax-mais") { limite += 300; pintar(); return; }
@@ -560,7 +573,8 @@
     lista.forEach(function (o) {
       h += '<tr class="' + (o.saldo > 0 ? "" : "zero") + '">';
       h += '<td class="cod" data-l="Código">' + esc(o.codigo) + "</td>";
-      h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b></td>";
+      var ee = window.HGICaixa ? HGICaixa.eansDoItem(o.codigo, eans) : [];
+      h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b>" + (ee.length ? "<small>EAN: " + esc(ee.join(", ")) + "</small>" : "") + "</td>";
       h += '<td data-l="Marca">' + esc(o.marca || "—") + "</td>";
       h += '<td data-l="Categoria">' + esc(o.categoria || "—") + "</td>";
       h += '<td class="n ent" data-l="Entradas">+' + A.fmtQtd(o.entradas) + "</td>";
@@ -569,7 +583,7 @@
       h += '<td class="n" data-l="Custo médio">' + (o.custoMedio == null ? "—" : A.fmtMoeda(o.custoMedio)) + "</td>";
       h += '<td class="n saldo-r" data-l="Valor em estoque"><b>' + A.fmtMoeda(o.valorEstoque || 0) + "</b></td>";
       h += '<td data-l="Última mov.">' + (o.ultimaEm ? esc(A.dataHoraSP(o.ultimaEm)) : "—") + "</td>";
-      h += '<td class="acoes"><button type="button" class="mini ok" data-acao="entrada" data-cod="' + esc(o.codigo) + '" title="Entrada">+ Entrada</button>' + (o.saldo > 0 ? '<button type="button" class="mini sai" data-acao="saida" data-cod="' + esc(o.codigo) + '" title="Retirada">− Saída</button>' : "") + "</td>";
+      h += '<td class="acoes"><button type="button" class="mini ok" data-acao="entrada" data-cod="' + esc(o.codigo) + '" title="Entrada">+ Entrada</button>' + (o.saldo > 0 ? '<button type="button" class="mini sai" data-acao="saida" data-cod="' + esc(o.codigo) + '" title="Retirada">− Saída</button>' : "") + '<button type="button" class="mini etb" data-acao="etiquetas" data-cod="' + esc(o.codigo) + '" title="Etiqueta com código de barras">Etiqueta</button></td>';
       h += "</tr>";
     });
     return h + "</tbody></table></div>";
@@ -594,8 +608,10 @@
     if (EXEMPLO) {
       meuNome = "Exemplo";
       if (DEMO) semearDemo();
-      itens = mem.itens; movs = mem.movimentos; pintar();
+      eans = mem.eans; itens = mem.itens; movs = mem.movimentos; pintar();
       if (/[?&]abrir=(entrada|saida)/.test(location.search)) abrirForm(RegExp.$1);
+      if (/[?&]abrir=caixa/.test(location.search)) setTimeout(function () { if (window.HGIAlmoxCaixa) HGIAlmoxCaixa.abrir(); }, 150);
+      if (/[?&]abrir=etiquetas/.test(location.search)) setTimeout(function () { if (window.HGIAlmoxEtiquetas) HGIAlmoxEtiquetas.abrir(); }, 150);
       return;
     }
     firebase.database().ref("usuarios/" + s.uid + "/nome").once("value").then(function (sn) {
@@ -605,5 +621,33 @@
     }).catch(function () {});
     escutar("almoxarifado/itens", function (v) { itens = v || {}; pintar(); }, negou);
     escutar("almoxarifado/movimentos", function (v) { movs = v || {}; pintar(); }, negou);
+    escutar("almoxarifado/eans", function (v) { eans = v || {}; pintar(); }, function () { eans = {}; });
   });
+
+  /* Pontes para o modo caixa e as etiquetas (arquivos separados). */
+  window.HGIAlmoxInterno = {
+    esc: esc,
+    exemplo: EXEMPLO,
+    itens: function () { return itens || {}; },
+    movs: function () { return movs || {}; },
+    eans: function () { return eans || {}; },
+    quem: quem,
+    agora: agora,
+    novaChave: novaChave,
+    gravar: gravar,
+    aviso: aviso,
+    comboHtml: comboHtml,
+    ligarCombos: ligarCombos,
+    setFontes: function (f) { fontes = f; },
+    opcoesCampo: opcoesCampo,
+    opcoesItens: opcoesItens,
+    fecharCombos: function () { if (comboAberto) fecharCombo(comboAberto); comboAberto = null; },
+    conectado: function () {
+      if (EXEMPLO) return Promise.resolve(true);
+      return new Promise(function (ok) {
+        var ref = firebase.database().ref(".info/connected");
+        ref.once("value", function (sn) { ok(sn.val() === true); }, function () { ok(false); });
+      });
+    }
+  };
 })();
