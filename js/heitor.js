@@ -15,7 +15,7 @@
   var META = 200000, MARCA = 150000;
   var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   var MES3 = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
-  var ents = null, emps = null;
+  var ents = null, emps = null, fretesLanc = {};
   var hoje = calc.hojeSP();
   var mesSel = lerMes();
   var semSel = null;
@@ -108,6 +108,12 @@
     return t;
   }
   function temDados(md) { return md.semanas.some(function (p) { return p.obras.length; }); }
+  function totaisFretesMes(ym) {
+    var Fr = window.HGIFretes;
+    if (!Fr || !fretesLanc) return { n: 0, valor: 0 };
+    var u = ultimoDia(ym), ate = ym + "-" + (u < 10 ? "0" : "") + u;
+    return Fr.totais(Fr.filtrar(Fr.lista(fretesLanc), { de: ym + "-01", ate: ate }));
+  }
 
   /* ---------- formatos ---------- */
   function brl(n) { return calc.formatBRL(n || 0); }
@@ -242,6 +248,12 @@
     h += '<div class="hz-acum-l"><div class="hz-acum-rot">Faturado no mês <b>' + esc(brl(tm.total)) + "</b><em>" + pct(tm.total, META * 4) + "%</em></div>" + barra(tm.total, META * 4, tm.real) + '<div class="hz-acum-sub">real ' + esc(brl(tm.real)) + " · previsto " + esc(brl(tm.prev)) + " · " + tm.obras + " obra(s)</div></div>";
     h += '<div class="hz-acum-l"><div class="hz-acum-rot">Recebido no mês <b>' + (semAnt ? "sem dados" : esc(brl(ta.total))) + "</b><em>" + (semAnt ? "" : pct(ta.total, META * 4) + "%") + "</em></div>" + barra(ta.total, META * 4, ta.real) + '<div class="hz-acum-sub">' + (semAnt ? "nada faturado em " + esc(nomeMes(ant)) + " no banco" : "faturado em " + esc(nomeMes(ant))) + "</div></div>";
     h += '<div class="hz-acum-l"><div class="hz-acum-rot">Previsão de recebimento em ' + esc(MESES[+prox.slice(5, 7) - 1]) + " <b>" + esc(brl(tm.total)) + "</b><em>" + pct(tm.total, META * 4) + "%</em></div>" + barra(tm.total, META * 4, tm.real) + '<div class="hz-acum-sub">vem do faturado em ' + esc(mes3(mesSel)) + "; o previsto só entra se a entrega e a NF-e acontecerem</div></div>";
+    var ft = totaisFretesMes(mesSel);
+    var ftPct = tm.total ? pct(ft.valor, tm.total) : null;
+    h += '<div class="hz-acum-l hz-acum-frete"><div class="hz-acum-rot">Fretes contratados no mês <b>' + esc(brl(ft.valor)) + "</b>" + (ftPct != null ? "<em>" + ftPct + "%</em>" : "") + "</div>";
+    var fp = tm.total ? Math.min(100, (ft.valor / tm.total) * 100) : 0;
+    h += '<div class="hz-barra">' + (tm.total ? '<i class="hz-barra-real" data-w="' + fp + '"></i>' : "") + "</div>";
+    h += '<div class="hz-acum-sub">' + ft.n + " frete" + (ft.n === 1 ? "" : "s") + " lançado" + (ft.n === 1 ? "" : "s") + " neste mês" + (ftPct != null ? " · " + ftPct + "% do faturado do mês" : (tm.total ? "" : " · sem faturado no mês para comparar")) + "</div></div>";
     h += '<div class="hz-mini">' + M.semanas.map(function (p, i) {
       return '<div class="hz-mini-c"><span>S' + p.s.n + "</span><b>" + esc(k(p.total)) + "</b><small>recebe " + esc(mes3(prox)) + " S" + p.s.n + "</small></div>";
     }).join("") + "</div>";
@@ -355,5 +367,11 @@
     var pintar = HGI.agendarRender(app, render);
     HGIDados.escutar("entregas", function (v) { ents = v || {}; pintar(); }, negou);
     HGIDados.escutar("empreendimentos", function (v) { emps = v || {}; pintar(); }, function () { emps = {}; pintar(); });
+    function aplicarFretes(v) { fretesLanc = v || {}; pintar(); }
+    if (HGI.exemplo && window.HGIFretes) aplicarFretes(HGIFretes.semearDemo(calc.hojeSP()));
+    else if (!HGI.exemplo && window.firebase) {
+      firebase.database().ref("fretes/lancamentos").on("value", function (s) { aplicarFretes(s.val()); }, function () { aplicarFretes({}); });
+    }
+    document.addEventListener("hgi-fretes-mudou", function (ev) { aplicarFretes(ev.detail); });
   });
 })();

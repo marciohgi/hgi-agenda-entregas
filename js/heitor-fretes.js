@@ -1,0 +1,556 @@
+/* Aba Fretes no botão Heitor (pedido do Márcio, 07/12/2026).
+   Lançamento de cada frete contratado, extrato tipo bancário, edição e exclusão com registro.
+   Banco: /fretes/lancamentos/{id} e /fretes/auditoria/{id}. Só papel total. /entregas e romaneios só leitura. */
+(function () {
+  var F = window.HGIFretes, calc = window.HGICalc;
+  if (!F) return;
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var EXEMPLO = !!(window.HGI && HGI.exemplo);
+  var app = document.getElementById("app-fretes");
+  var nav = document.getElementById("hz-modabas");
+  var appDash = document.getElementById("app");
+  if (!app) return;
+
+  var lancs = {};
+  var ents = {};
+  var fila = {};
+  var roms = {};
+  var meuNome = "";
+  var montado = false;
+  var limite = 200;
+  var filtro = { busca: "", obra: "", transportadora: "", de: "", ate: "" };
+  var aba = lerAba();
+  var folha = null;
+  var toastEl = null, toastT = 0;
+
+  function lerAba() {
+    var q = /(?:\?|&)aba=([a-z]+)(?:&|$)/.exec(location.search);
+    if (q && (q[1] === "fretes" || q[1] === "acompanhamento")) return q[1];
+    if ((location.hash || "").replace("#", "") === "fretes") return "fretes";
+    try { var s = sessionStorage.getItem("hgi-heitor-aba"); if (s === "fretes" || s === "acompanhamento") return s; } catch (e) {}
+    return "acompanhamento";
+  }
+  function gravarAba(id) {
+    aba = id;
+    try { sessionStorage.setItem("hgi-heitor-aba", id); } catch (e) {}
+    var hash = id === "fretes" ? "#fretes" : "#acompanhamento";
+    if (location.hash !== hash) {
+      try { history.replaceState(null, "", location.pathname + location.search + hash); } catch (e) { location.hash = hash; }
+    }
+  }
+  function mostrarAba(id) {
+    gravarAba(id);
+    document.body.classList.toggle("hz-aba-fretes", id === "fretes");
+    if (appDash) appDash.hidden = id === "fretes";
+    app.hidden = id !== "fretes";
+    if (nav) {
+      nav.querySelectorAll("[data-hz-aba]").forEach(function (b) {
+        b.setAttribute("aria-selected", b.getAttribute("data-hz-aba") === id ? "true" : "false");
+      });
+    }
+    if (id === "fretes") pintar();
+  }
+
+  function quem() {
+    var s = HGI.sessao || {};
+    return { uid: EXEMPLO ? "exemplo" : s.uid, nome: meuNome || s.nome || s.email || "Usuário" };
+  }
+  function agora() { return EXEMPLO ? Date.now() : firebase.database.ServerValue.TIMESTAMP; }
+  function novaChave(path) {
+    if (EXEMPLO) return "ex" + Date.now() + Math.floor(Math.random() * 1e6);
+    return firebase.database().ref(path).push().key;
+  }
+  function avisarDash() {
+    try { document.dispatchEvent(new CustomEvent("hgi-fretes-mudou", { detail: lancs })); } catch (e) {}
+  }
+  function gravar(obj) {
+    if (EXEMPLO) {
+      Object.keys(obj).forEach(function (k) {
+        var p = k.split("/"), cur = { fretes: { lancamentos: lancs, auditoria: (gravar._aud || (gravar._aud = {})) } };
+        if (p[0] === "fretes" && p[1] === "lancamentos") {
+          if (obj[k] === null) delete lancs[p[2]];
+          else lancs[p[2]] = obj[k];
+        }
+      });
+      avisarDash();
+      pintar();
+      return Promise.resolve();
+    }
+    return firebase.database().ref().update(obj);
+  }
+
+  /* ---------- combobox ---------- */
+  var comboAberto = null, fontes = {};
+  function comboHtml(campo, rotulo, ph, extra) {
+    extra = extra || {};
+    return '<div class="ft-cb' + (extra.cls ? " " + extra.cls : "") + '" data-campo="' + campo + '">' +
+      '<label for="ft-cb-' + campo + '">' + esc(rotulo) + (extra.obrig ? ' <i class="obrig">*</i>' : "") + "</label>" +
+      '<div class="ft-cb-caixa"><input id="ft-cb-' + campo + '" autocomplete="off" autocapitalize="sentences" spellcheck="false" maxlength="' + (extra.max || 120) + '" placeholder="' + esc(ph || "") + '"' + (extra.mode ? ' inputmode="' + extra.mode + '"' : "") + ">" +
+      '<button type="button" class="ft-cb-seta" tabindex="-1" aria-label="Abrir lista">▾</button></div>' +
+      '<ul class="ft-cb-lista" role="listbox" hidden></ul></div>';
+  }
+  function abrirCombo(div, mostrarTudo) {
+    if (comboAberto && comboAberto !== div) fecharCombo(comboAberto);
+    comboAberto = div;
+    var inp = div.querySelector("input");
+    if (!inp || inp.disabled) return;
+    var f = fontes[div.getAttribute("data-campo")] || { opts: function () { return []; }, novo: true };
+    var todos = f.opts();
+    var q = mostrarTudo ? "" : F.norm(inp.value);
+    var lst = todos.filter(function (o) { return !q || F.norm(o.v + " " + (o.rot || "") + " " + (o.sub || "")).indexOf(q) >= 0; });
+    var ul = div.querySelector(".ft-cb-lista");
+    var h = "";
+    lst.slice(0, 80).forEach(function (o, i) {
+      h += '<li role="option" data-i="' + i + '"' + (F.norm(o.v) === F.norm(inp.value) ? ' class="sel"' : "") + "><b>" + esc(o.rot || o.v) + "</b>" + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "") + "</li>";
+    });
+    if (!lst.length) h += '<li class="vazio">' + (todos.length ? "Nada encontrado com esse texto" : "Ainda não há nada lançado nesta coluna") + "</li>";
+    var txt = F.limpar(inp.value);
+    var existe = todos.some(function (o) { return F.norm(o.v) === F.norm(txt); });
+    if (f.novo !== false) h += '<li class="novo" data-novo="1">' + (txt && !existe ? "+ lançar novo: <b>" + esc(txt) + "</b>" : "+ lançar novo (digite o nome)") + "</li>";
+    ul.innerHTML = h;
+    ul._lst = lst;
+    ul.hidden = false;
+    div.classList.add("aberto");
+  }
+  function fecharCombo(div) {
+    if (!div) return;
+    var ul = div.querySelector(".ft-cb-lista");
+    if (ul) ul.hidden = true;
+    div.classList.remove("aberto");
+    if (comboAberto === div) comboAberto = null;
+  }
+  function clicarLi(div, li) {
+    var inp = div.querySelector("input");
+    if (li.hasAttribute("data-novo")) {
+      fecharCombo(div);
+      inp.focus();
+      if (!F.limpar(inp.value)) inp.placeholder = "Digite o novo nome";
+      setTimeout(function () { fecharCombo(div); }, 0);
+      return;
+    }
+    if (li.hasAttribute("data-i")) {
+      var o = div.querySelector(".ft-cb-lista")._lst[+li.getAttribute("data-i")];
+      if (o) { inp.value = o.v; fecharCombo(div); inp.dispatchEvent(new Event("change", { bubbles: true })); }
+    }
+  }
+  function ligarCombos(raiz) {
+    raiz.querySelectorAll(".ft-cb").forEach(function (div) {
+      var inp = div.querySelector("input");
+      inp.addEventListener("focus", function () { abrirCombo(div, true); });
+      inp.addEventListener("input", function () { abrirCombo(div, false); });
+      inp.addEventListener("keydown", function (e) {
+        var ul = div.querySelector(".ft-cb-lista");
+        var lis = Array.prototype.slice.call(ul.querySelectorAll("li[data-i],li.novo"));
+        var at = lis.findIndex(function (l) { return l.classList.contains("foco"); });
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (ul.hidden) { abrirCombo(div, true); return; }
+          if (at >= 0) lis[at].classList.remove("foco");
+          at = e.key === "ArrowDown" ? Math.min(lis.length - 1, at + 1) : Math.max(0, at - 1);
+          if (lis[at]) { lis[at].classList.add("foco"); lis[at].scrollIntoView({ block: "nearest" }); }
+        } else if (e.key === "Enter") {
+          if (!ul.hidden && at >= 0) { e.preventDefault(); clicarLi(div, lis[at]); }
+          else if (!ul.hidden) { e.preventDefault(); fecharCombo(div); }
+        } else if (e.key === "Escape") { if (!ul.hidden) { e.stopPropagation(); fecharCombo(div); } }
+        else if (e.key === "Tab") { fecharCombo(div); }
+      });
+      div.querySelector(".ft-cb-seta").addEventListener("mousedown", function (e) {
+        e.preventDefault();
+        if (div.classList.contains("aberto")) fecharCombo(div); else { inp.focus(); abrirCombo(div, true); }
+      });
+      div.querySelector(".ft-cb-lista").addEventListener("mousedown", function (e) {
+        e.preventDefault();
+        var li = e.target.closest("li");
+        if (li) clicarLi(div, li);
+      });
+    });
+  }
+  document.addEventListener("mousedown", function (e) {
+    if (comboAberto && !comboAberto.contains(e.target)) fecharCombo(comboAberto);
+  });
+  document.addEventListener("focusin", function (e) {
+    if (comboAberto && !comboAberto.contains(e.target)) fecharCombo(comboAberto);
+  });
+
+  function opcoesMap(arr) { return arr.map(function (v) { return { v: v }; }); }
+  function fontesForm() {
+    fontes = {
+      obra: { novo: true, opts: function () { return opcoesMap(F.obrasDe(ents, fila, roms, lancs)); } },
+      transportadora: { novo: true, opts: function () { return opcoesMap(F.opcoes(lancs, "transportadora")); } },
+      placa: { novo: true, opts: function () { return opcoesMap(F.opcoes(lancs, "placa")); } },
+      romaneio: { novo: true, opts: function () { return opcoesMap(F.romaneiosDe(roms, lancs)); } },
+      nf: { novo: true, opts: function () { return opcoesMap(F.opcoes(lancs, "nf")); } },
+      observacao: { novo: true, opts: function () { return opcoesMap(F.opcoes(lancs, "observacao")); } }
+    };
+  }
+
+  /* ---------- toast / form ---------- */
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "ft-toast";
+      toastEl.setAttribute("role", "status");
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { toastEl.classList.remove("on"); }, 3200);
+  }
+  function fecharFolha() {
+    if (!folha) return;
+    folha.remove();
+    folha = null;
+    document.body.classList.remove("ft-travado");
+  }
+  function abrirForm(id) {
+    fecharFolha();
+    var edit = id ? (lancs[id] || null) : null;
+    if (id && !edit) { toast("Este lançamento não foi encontrado."); return; }
+    fontesForm();
+    folha = document.createElement("div");
+    folha.className = "ft-folha";
+    folha.setAttribute("role", "dialog");
+    folha.setAttribute("aria-modal", "true");
+    var h = '<form class="ft-form" novalidate>';
+    h += '<div class="ft-form-cab"><h2>' + (edit ? "Editar frete <span>o original fica no registro de quem alterou</span>" : "Lançar frete <span>valor de cada frete contratado</span>") + '</h2><button type="button" class="ft-x" data-fechar aria-label="Fechar">×</button></div>';
+    h += '<div class="ft-form-corpo">';
+    h += '<label class="meio"><span>Data do frete <i class="obrig">*</i></span><input id="ft-data" type="date" required></label>';
+    h += '<label class="meio"><span>Valor do frete (R$) <i class="obrig">*</i></span><input id="ft-valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>';
+    h += comboHtml("obra", "Obra / destino", "Obra da Agenda ou um destino novo", { obrig: true });
+    h += comboHtml("transportadora", "Transportadora / motorista", "Quem fez o frete", { obrig: true });
+    h += comboHtml("placa", "Placa", "Opcional", { cls: "meio", max: 12 });
+    h += comboHtml("romaneio", "Romaneio vinculado", "Opcional · número do romaneio", { cls: "meio", max: 20 });
+    h += comboHtml("nf", "NF vinculada", "Opcional · número da nota", { cls: "meio", max: 20 });
+    h += comboHtml("observacao", "Observação", "Opcional", { max: 300 });
+    h += '<p class="ft-resp">Lançado por: <b>' + esc(edit ? (edit.lancadoPorNome || "—") : quem().nome) + "</b>" +
+      (edit && edit.em ? " em " + esc(F.dataHoraSP(edit.em)) : " · data e hora gravadas na hora de salvar (horário de Brasília)") +
+      (edit && edit.atualizadoEm ? "<br>Última alteração: <b>" + esc(edit.atualizadoPorNome || "—") + "</b> em " + esc(F.dataHoraSP(edit.atualizadoEm)) : "") +
+      "</p>";
+    h += "</div>";
+    h += '<div class="ft-form-pe"><p class="ft-erro" id="ft-erro" role="alert"></p><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn ok">' + (edit ? "Salvar alteração" : "Salvar frete") + "</button></div>";
+    h += "</form>";
+    folha.innerHTML = h;
+    document.body.appendChild(folha);
+    document.body.classList.add("ft-travado");
+    var form = folha.querySelector("form");
+    var val = function (c) { var i = folha.querySelector('.ft-cb[data-campo="' + c + '"] input'); return i ? F.limpar(i.value) : ""; };
+    var setv = function (c, v) { var i = folha.querySelector('.ft-cb[data-campo="' + c + '"] input'); if (i) i.value = v || ""; };
+    var hoje = (calc && calc.hojeSP) ? calc.hojeSP() : F.diaSP(Date.now());
+    form.querySelector("#ft-data").value = edit ? (edit.data || hoje) : hoje;
+    if (edit) {
+      setv("obra", edit.obra);
+      setv("transportadora", edit.transportadora);
+      setv("placa", edit.placa);
+      setv("romaneio", edit.romaneio);
+      setv("nf", edit.nf);
+      setv("observacao", edit.observacao);
+      form.querySelector("#ft-valor").value = edit.valor != null ? String(edit.valor).replace(".", ",") : "";
+    }
+    ligarCombos(folha);
+    folha.addEventListener("click", function (e) { if (e.target === folha || e.target.closest("[data-fechar]")) { e.preventDefault(); fecharFolha(); } });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var err = folha.querySelector("#ft-erro");
+      err.textContent = "";
+      var data = form.querySelector("#ft-data").value;
+      var obra = val("obra");
+      var trans = val("transportadora");
+      var placa = F.limparPlaca(val("placa"));
+      var romaneio = val("romaneio");
+      var nf = val("nf");
+      var obs = val("observacao");
+      var valor = F.moeda(form.querySelector("#ft-valor").value);
+      if (!F.dataOk(data)) { err.textContent = "Informe a data do frete."; return; }
+      if (!obra) { err.textContent = "Informe a obra ou o destino."; return; }
+      if (obra.length > 120) { err.textContent = "A obra pode ter no máximo 120 caracteres."; return; }
+      if (!trans) { err.textContent = "Informe a transportadora ou o motorista."; return; }
+      if (trans.length > 120) { err.textContent = "A transportadora pode ter no máximo 120 caracteres."; return; }
+      if (placa.length > 12) { err.textContent = "A placa pode ter no máximo 12 caracteres."; return; }
+      if (romaneio.length > 20) { err.textContent = "O romaneio pode ter no máximo 20 caracteres."; return; }
+      if (nf.length > 20) { err.textContent = "A NF pode ter no máximo 20 caracteres."; return; }
+      if (obs.length > 300) { err.textContent = "A observação pode ter no máximo 300 caracteres."; return; }
+      if (valor == null || valor <= 0) { err.textContent = "Informe o valor do frete, maior que zero."; return; }
+      if (valor > 100000000) { err.textContent = "O valor do frete está acima do limite."; return; }
+      var q = quem();
+      var rec = {
+        data: data,
+        obra: obra,
+        transportadora: trans,
+        placa: placa,
+        romaneio: romaneio,
+        nf: nf,
+        valor: valor,
+        observacao: obs,
+        em: edit ? (edit.em || agora()) : agora(),
+        lancadoPorUid: edit ? (edit.lancadoPorUid || q.uid) : q.uid,
+        lancadoPorNome: edit ? (edit.lancadoPorNome || q.nome) : q.nome
+      };
+      if (edit) {
+        rec.atualizadoEm = agora();
+        rec.atualizadoPorUid = q.uid;
+        rec.atualizadoPorNome = q.nome;
+        if (edit.excluido) rec.excluido = false;
+      }
+      var kid = edit ? id : novaChave("fretes/lancamentos");
+      var aid = novaChave("fretes/auditoria");
+      var o = {};
+      o["fretes/lancamentos/" + kid] = rec;
+      o["fretes/auditoria/" + aid] = {
+        tipo: edit ? "editar" : "criar",
+        lancamentoId: kid,
+        em: agora(),
+        porUid: q.uid,
+        porNome: q.nome,
+        antes: edit ? JSON.stringify(F.snapshot(edit)) : "",
+        depois: JSON.stringify(F.snapshot(rec))
+      };
+      var btn = form.querySelector('[type="submit"]');
+      btn.disabled = true;
+      gravar(o).then(function () {
+        fecharFolha();
+        toast(edit ? "Frete alterado · " + F.fmtMoeda(valor) : "Frete lançado · " + F.fmtMoeda(valor) + " · " + obra);
+      }).catch(function (er) {
+        btn.disabled = false;
+        var c = er && (er.code || er.message) || "";
+        err.textContent = String(c).indexOf("PERMISSION_DENIED") >= 0 ? "Sem permissão para gravar este frete." : "Não foi possível gravar. Confira a conexão.";
+      });
+    });
+    setTimeout(function () { var i = form.querySelector("#ft-valor"); if (i) i.focus(); }, 50);
+  }
+  function confirmarExcluir(id) {
+    var l = lancs[id];
+    if (!l) return;
+    fecharFolha();
+    folha = document.createElement("div");
+    folha.className = "ft-folha";
+    folha.setAttribute("role", "dialog");
+    folha.setAttribute("aria-modal", "true");
+    var h = '<form class="ft-form ft-confirm">';
+    h += '<div class="ft-form-cab"><h2>Excluir frete <span>o registro de quem excluiu fica gravado</span></h2><button type="button" class="ft-x" data-fechar aria-label="Fechar">×</button></div>';
+    h += '<div class="ft-form-corpo"><p>Excluir o frete de <b>' + esc(F.fmtMoeda(l.valor)) + "</b> para <b>" + esc(l.obra) + "</b> em <b>" + esc(F.formatDataBR(l.data)) + "</b>" + (l.transportadora ? " (" + esc(l.transportadora) + ")" : "") + '?</p><p class="ft-resp">Isso tira o lançamento do extrato. A exclusão fica registrada com o seu nome e o horário.</p></div>';
+    h += '<div class="ft-form-pe"><p class="ft-erro" id="ft-erro" role="alert"></p><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn perigo">Excluir lançamento</button></div></form>';
+    folha.innerHTML = h;
+    document.body.appendChild(folha);
+    document.body.classList.add("ft-travado");
+    folha.addEventListener("click", function (e) { if (e.target === folha || e.target.closest("[data-fechar]")) { e.preventDefault(); fecharFolha(); } });
+    folha.querySelector("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var err = folha.querySelector("#ft-erro");
+      var q = quem();
+      var rec = Object.assign({}, l);
+      delete rec.id;
+      rec.excluido = true;
+      rec.excluidoEm = agora();
+      rec.excluidoPorUid = q.uid;
+      rec.excluidoPorNome = q.nome;
+      rec.atualizadoEm = agora();
+      rec.atualizadoPorUid = q.uid;
+      rec.atualizadoPorNome = q.nome;
+      var aid = novaChave("fretes/auditoria");
+      var o = {};
+      o["fretes/lancamentos/" + id] = rec;
+      o["fretes/auditoria/" + aid] = {
+        tipo: "excluir",
+        lancamentoId: id,
+        em: agora(),
+        porUid: q.uid,
+        porNome: q.nome,
+        antes: JSON.stringify(F.snapshot(l)),
+        depois: JSON.stringify(F.snapshot(rec))
+      };
+      var btn = folha.querySelector('[type="submit"]');
+      btn.disabled = true;
+      gravar(o).then(function () {
+        fecharFolha();
+        toast("Frete excluído · " + F.fmtMoeda(l.valor) + " · " + (l.obra || ""));
+      }).catch(function (er) {
+        btn.disabled = false;
+        var c = er && (er.code || er.message) || "";
+        err.textContent = String(c).indexOf("PERMISSION_DENIED") >= 0 ? "Sem permissão para excluir este frete." : "Não foi possível excluir. Confira a conexão.";
+      });
+    });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && folha) { e.preventDefault(); fecharFolha(); }
+  });
+
+  /* ---------- página ---------- */
+  function preencherSelect(id, vals) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var atual = el.value;
+    var h = '<option value="">Todos</option>';
+    vals.forEach(function (v) { h += '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + ">" + esc(v) + "</option>"; });
+    el.innerHTML = h;
+    if (atual && vals.indexOf(atual) < 0) { el.value = ""; filtro[id.replace("ft-f-", "")] = ""; }
+    else el.value = atual;
+  }
+  function montar() {
+    montado = true;
+    var h = "";
+    if (EXEMPLO) h += '<p class="ft-aviso">Exemplo visual: os lançamentos ficam só nesta tela e nada é gravado no banco.</p>';
+    h += '<section class="ft-acoes">';
+    h += '<button type="button" class="ft-btn" data-ft="novo"><span>+</span><span>Lançar frete<small>valor de cada frete contratado</small></span></button>';
+    h += "</section>";
+    h += '<section class="ft-cartoes" id="ft-cartoes"></section>';
+    h += '<section class="ft-grupos" id="ft-grupos"></section>';
+    h += '<section class="ft-filtros"><details id="ft-det"' + (window.innerWidth > 800 ? " open" : "") + '><summary>Filtros <span id="ft-nf"></span></summary><div class="ft-fgrid">';
+    h += '<label class="ft-busca">Busca livre<input id="ft-f-busca" type="search" placeholder="Obra, transportadora, placa, NF, romaneio…" autocomplete="off"></label>';
+    h += '<label>Obra<select id="ft-f-obra"><option value="">Todas</option></select></label>';
+    h += '<label>Transportadora<select id="ft-f-transportadora"><option value="">Todas</option></select></label>';
+    h += '<label>De<input id="ft-f-de" type="date"></label><label>Até<input id="ft-f-ate" type="date"></label>';
+    h += '<div class="ft-fbot"><button type="button" class="btn" id="ft-limpar">Limpar filtros</button><button type="button" class="btn" id="ft-csv">Exportar CSV</button></div>';
+    h += "</div></details></section>";
+    h += '<section id="ft-conteudo"></section>';
+    app.innerHTML = h;
+    app.addEventListener("click", function (e) {
+      if (e.target.closest("[data-ft='novo']")) { abrirForm(null); return; }
+      var ed = e.target.closest("[data-ft-editar]");
+      if (ed) { abrirForm(ed.getAttribute("data-ft-editar")); return; }
+      var ex = e.target.closest("[data-ft-excluir]");
+      if (ex) { confirmarExcluir(ex.getAttribute("data-ft-excluir")); return; }
+      if (e.target.id === "ft-limpar") {
+        Object.keys(filtro).forEach(function (k) { filtro[k] = ""; var el = document.getElementById("ft-f-" + k); if (el) el.value = ""; });
+        pintar(); return;
+      }
+      if (e.target.id === "ft-csv") baixarCsv();
+      if (e.target.id === "ft-mais") { limite += 300; pintar(); }
+    });
+    ["busca", "obra", "transportadora", "de", "ate"].forEach(function (k) {
+      var el = document.getElementById("ft-f-" + k);
+      if (!el) return;
+      el.addEventListener("input", function () { filtro[k] = el.value; pintar(); });
+      el.addEventListener("change", function () { filtro[k] = el.value; pintar(); });
+    });
+  }
+  function htmlGrupo(titulo, arr) {
+    var h = '<div class="ft-grupo"><h3>' + esc(titulo) + "</h3>";
+    if (!arr.length) return h + '<p class="vazio">Nenhum lançamento neste recorte.</p></div>';
+    h += '<table><thead><tr><th>Nome</th><th class="n">Fretes</th><th class="n">Total</th></tr></thead><tbody>';
+    arr.forEach(function (g) {
+      h += "<tr><td>" + esc(g.nome) + '</td><td class="n">' + g.n + '</td><td class="n">' + esc(F.fmtMoeda(g.valor)) + "</td></tr>";
+    });
+    return h + "</tbody></table></div>";
+  }
+  function diaLongo(iso) {
+    if (!F.dataOk(iso)) return iso || "";
+    var t = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso + "T12:00:00-03:00"));
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function htmlExtrato(lin, total) {
+    if (!lin.length) {
+      if (!total) return '<div class="ft-vazio"><b>Nenhum frete lançado.</b><p>Use <b>Lançar frete</b> para registrar o valor de cada frete contratado. A obra pode vir da Agenda ou ser um destino novo.</p></div>';
+      return '<div class="ft-vazio"><b>Nada com esses filtros.</b><p>Mude ou limpe os filtros para ver os lançamentos.</p></div>';
+    }
+    var rev = lin.slice().reverse();
+    var h = '<div class="ft-extrato"><table><thead><tr><th>Lançado</th><th>Obra / destino</th><th>Transportadora</th><th>Placa</th><th>Romaneio</th><th>NF</th><th class="n">Valor</th><th>Responsável</th><th></th></tr></thead><tbody>';
+    var diaAt = "";
+    rev.slice(0, limite).forEach(function (l) {
+      if (l.data !== diaAt) {
+        diaAt = l.data;
+        var doDia = rev.filter(function (x) { return x.data === l.data; });
+        var t = F.totais(doDia);
+        h += '<tr class="ft-dia"><td colspan="9"><b>' + esc(diaLongo(l.data)) + "</b><span>" + t.n + " frete" + (t.n === 1 ? "" : "s") + " · " + esc(F.fmtMoeda(t.valor)) + "</span></td></tr>";
+      }
+      h += "<tr class=\"ft-linha\">";
+      h += '<td class="hora" data-l="Lançado">' + esc(l.em ? F.horaSP(l.em) : "—") + (l.atualizadoEm ? "<small>alt. " + esc(F.dataHoraSP(l.atualizadoEm)) + "</small>" : "") + "</td>";
+      h += '<td class="obra" data-l="Obra"><b>' + esc(l.obra) + "</b>" + (l.observacao ? '<small class="obs">' + esc(l.observacao) + "</small>" : "") + "</td>";
+      h += '<td data-l="Transportadora">' + esc(l.transportadora || "—") + "</td>";
+      h += '<td data-l="Placa">' + esc(l.placa || "—") + "</td>";
+      h += '<td data-l="Romaneio">' + esc(l.romaneio || "—") + "</td>";
+      h += '<td data-l="NF">' + esc(l.nf || "—") + "</td>";
+      h += '<td class="n valor" data-l="Valor">' + esc(F.fmtMoeda(l.valor)) + "</td>";
+      h += '<td data-l="Responsável">' + esc(l.lancadoPorNome || "—") + "</td>";
+      h += '<td class="acoes ft-acoes-lin"><button type="button" class="mini ed" data-ft-editar="' + esc(l.id) + '">Editar</button><button type="button" class="mini ex" data-ft-excluir="' + esc(l.id) + '">Excluir</button></td>';
+      h += "</tr>";
+    });
+    h += "</tbody></table></div>";
+    if (rev.length > limite) h += '<p class="ft-mais"><button type="button" class="btn" id="ft-mais">Mostrar mais (' + (rev.length - limite) + " restantes)</button></p>";
+    return h;
+  }
+  function pintar() {
+    if (!app || app.hidden && montado) {
+      /* ainda atualiza o dashboard via evento; a aba só desenha quando visível, exceto na 1ª vez */
+    }
+    if (app.hidden) return;
+    if (!montado) montar();
+    var todas = F.lista(lancs);
+    var lin = F.filtrar(todas, filtro);
+    var t = F.totais(lin);
+    var tGeral = F.totais(todas);
+    var nfAtivos = Object.keys(filtro).filter(function (k) { return filtro[k]; }).length;
+    var recorte = nfAtivos ? " no filtro" : "";
+    preencherSelect("ft-f-obra", F.opcoes(lancs, "obra"));
+    preencherSelect("ft-f-transportadora", F.opcoes(lancs, "transportadora"));
+    var nf = document.getElementById("ft-nf");
+    if (nf) nf.textContent = nfAtivos ? "(" + nfAtivos + " ativo" + (nfAtivos > 1 ? "s" : "") + ")" : "";
+    var c = "";
+    c += '<div class="ft-cartao lar"><span>Total em fretes' + recorte + "</span><b>" + esc(F.fmtMoeda(t.valor)) + "</b><small>" + (nfAtivos ? "de " + F.fmtMoeda(tGeral.valor) + " no geral" : "soma dos lançamentos") + "</small></div>";
+    c += '<div class="ft-cartao"><span>Quantidade' + recorte + "</span><b>" + t.n + "</b><small>frete" + (t.n === 1 ? "" : "s") + (nfAtivos ? " de " + tGeral.n : "") + "</small></div>";
+    c += '<div class="ft-cartao"><span>Obras no recorte</span><b>' + t.porObra.length + '</b><small>destinos distintos</small></div>';
+    c += '<div class="ft-cartao"><span>Transportadoras</span><b>' + t.porTransportadora.length + '</b><small>no recorte</small></div>';
+    document.getElementById("ft-cartoes").innerHTML = c;
+    document.getElementById("ft-grupos").innerHTML = htmlGrupo("Total por obra", t.porObra) + htmlGrupo("Total por transportadora", t.porTransportadora);
+    document.getElementById("ft-conteudo").innerHTML = htmlExtrato(lin, todas.length);
+  }
+  function baixarCsv() {
+    var lin = F.filtrar(F.lista(lancs), filtro).slice().reverse();
+    var blob = new Blob([F.csvExtrato(lin)], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "fretes-" + F.diaSP(Date.now()) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function escutar(path, cb, onErro) {
+    if (EXEMPLO && window.HGIDados && HGIDados.escutar && path !== "fretes/lancamentos") {
+      return HGIDados.escutar(path, cb, onErro);
+    }
+    if (EXEMPLO) { cb(path === "fretes/lancamentos" ? lancs : {}); return function () {}; }
+    var ref = firebase.database().ref(path);
+    var fn = ref.on("value", function (s) { cb(s.val()); }, function () { if (onErro) onErro(); });
+    return function () { ref.off("value", fn); };
+  }
+
+  if (nav) {
+    nav.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-hz-aba]");
+      if (!b) return;
+      mostrarAba(b.getAttribute("data-hz-aba"));
+    });
+  }
+  window.addEventListener("hashchange", function () {
+    var h = (location.hash || "").replace("#", "");
+    if (h === "fretes" || h === "acompanhamento") mostrarAba(h);
+  });
+
+  HGI.aoEntrar(function (s) {
+    if (s.papel !== "total") return;
+    meuNome = s.nome || s.email || "";
+    if (nav) nav.hidden = false;
+    if (EXEMPLO) {
+      lancs = F.semearDemo((calc && calc.hojeSP) ? calc.hojeSP() : "2026-12-07");
+      avisarDash();
+    }
+    var chegou = { e: false, f: false, r: false, l: EXEMPLO };
+    var ok = function () { if (chegou.e && chegou.f && chegou.r && chegou.l) { if (aba === "fretes") pintar(); } };
+    if (window.HGIDados && HGIDados.escutar) {
+      HGIDados.escutar("entregas", function (v) { ents = v || {}; chegou.e = true; ok(); if (montado && !app.hidden) pintar(); }, function () { ents = {}; chegou.e = true; ok(); });
+      HGIDados.escutar("filaRomaneio", function (v) { fila = v || {}; chegou.f = true; ok(); if (montado && !app.hidden) pintar(); }, function () { fila = {}; chegou.f = true; ok(); });
+      HGIDados.escutar("romaneios", function (v) { roms = v || {}; chegou.r = true; ok(); if (montado && !app.hidden) pintar(); }, function () { roms = {}; chegou.r = true; ok(); });
+    } else {
+      chegou.e = chegou.f = chegou.r = true;
+    }
+    if (!EXEMPLO) {
+      escutar("fretes/lancamentos", function (v) { lancs = v || {}; chegou.l = true; avisarDash(); ok(); if (montado && !app.hidden) pintar(); }, function () { lancs = {}; chegou.l = true; avisarDash(); ok(); });
+    }
+    mostrarAba(aba);
+  });
+})();

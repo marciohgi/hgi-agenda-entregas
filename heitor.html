@@ -2,12 +2,13 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f0f10">
-<title>Heitor · Faturado e recebido por semana · Grupo HGI</title>
+<title>Heitor · Acompanhamento e fretes · Grupo HGI</title>
 <script>if(/[?&]exemplo=1(?:&|$)/.test(location.search))document.documentElement.classList.add("hgi-exemplo");</script>
-<link rel="stylesheet" href="css/modulos.css?v=20261203-1215">
-<link rel="stylesheet" href="css/heitor.css?v=20261203-1215">
+<link rel="stylesheet" href="css/modulos.css?v=20261207-0920">
+<link rel="stylesheet" href="css/heitor.css?v=20261207-0920">
+<link rel="stylesheet" href="css/heitor-fretes.css?v=20261207-0920">
 </head>
 <body class="pagina heitor">
 <div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
@@ -29,7 +30,7 @@
       <img src="img/hgi-wordmark-light.png" alt="Grupo HGI">
       <div>
         <h1>Acompanhamento · Heitor</h1>
-        <p>Faturado na semana (entregue + NF-e emitida) é recebido na mesma semana do mês seguinte · meta R$ 200 mil por semana = 100%</p>
+        <p>Faturado na semana (entregue + NF-e emitida) é recebido na mesma semana do mês seguinte · lançamento de fretes contratados · meta R$ 200 mil por semana = 100%</p>
       </div>
     </div>
     <div class="hz-topo-lado">
@@ -37,14 +38,21 @@
       <div id="hgi-quem"></div>
     </div>
   </header>
-  <main id="app"></main>
+  <nav id="hz-modabas" class="hz-modabas" hidden role="tablist" aria-label="Áreas do Heitor">
+    <button type="button" role="tab" id="hz-aba-acompanhamento" data-hz-aba="acompanhamento" aria-controls="app" aria-selected="true">Acompanhamento</button>
+    <button type="button" role="tab" id="hz-aba-fretes" data-hz-aba="fretes" aria-controls="app-fretes" aria-selected="false">Fretes</button>
+  </nav>
+  <main id="app" role="tabpanel" aria-labelledby="hz-aba-acompanhamento"></main>
+  <section id="app-fretes" hidden role="tabpanel" aria-labelledby="hz-aba-fretes"></section>
   <footer class="rodape hz-rodape">Grupo HGI · uso interno · dados da Agenda de Entregas em tempo real</footer>
 </div>
-<script src="js/firebase-config.js?v=20261203-1215"></script>
-<script src="js/calculos.js?v=20261203-1215"></script>
-<script src="js/sessao.js?v=20261207-0850"></script>
-<script src="js/dados.js?v=20261203-1215"></script>
-<script src="js/kits-resumo.js?v=20261203-1215"></script>
-<script src="js/heitor.js?v=20261203-1215"></script>
+<script src="js/firebase-config.js?v=20261207-0920"></script>
+<script src="js/calculos.js?v=20261207-0920"></script>
+<script src="js/sessao.js?v=20261207-0920"></script>
+<script src="js/dados.js?v=20261207-0920"></script>
+<script src="js/kits-resumo.js?v=20261207-0920"></script>
+<script src="js/heitor-fretes-calc.js?v=20261207-0920"></script>
+<script src="js/heitor.js?v=20261207-0920"></script>
+<script src="js/heitor-fretes.js?v=20261207-0920"></script>
 </body>
 </html>
