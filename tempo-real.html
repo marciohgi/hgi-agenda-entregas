@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lançamentos em tempo real · Grupo HGI</title>
+<link rel="stylesheet" href="css/modulos.css?v=20261207-1055">
+<link rel="stylesheet" href="css/tempo-real.css?v=20261207-1055">
+</head>
+<body class="pagina tr">
+<div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
+  <div class="hgi-gate-card">
+    <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+    <h2 id="hgi-gate-titulo">Entrar · Grupo HGI</h2>
+    <p class="sub">Quem lançou o quê, em tempo real. Só a diretoria entra aqui.</p>
+    <form id="hgi-gate-form">
+      <label>Usuário ou setor<input type="text" id="hgi-setor" autocomplete="username" required placeholder="Ex.: marcio, diretoria"></label>
+      <label>Senha<input type="password" id="hgi-senha" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p id="hgi-gate-erro" class="hgi-erro" role="alert"></p>
+    </form>
+  </div>
+</div>
+<div class="miolo">
+  <header class="topo">
+    <div class="marca">
+      <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+      <div>
+        <h1>Lançamentos em tempo real</h1>
+        <p>Quem lançou, quando e em qual obra · uso interno · só leitura</p>
+      </div>
+    </div>
+    <div class="topo-lado">
+      <nav id="hgi-nav" class="hgi-modnav" aria-label="Módulos"></nav>
+      <div id="hgi-quem"></div>
+    </div>
+  </header>
+  <main id="app"></main>
+  <footer class="rodape">Grupo HGI · uso interno · lê /producaoSetores, /producaoLideres, /lideres e /setores · não altera nada · v20261207-1055</footer>
+</div>
+<script src="js/firebase-config.js?v=20261207-1055"></script>
+<script src="js/calculos.js?v=20261207-1055"></script>
+<script src="js/sessao.js?v=20261207-1055"></script>
+<script src="js/setor-calc.js?v=20261207-1055"></script>
+<script src="js/tempo-real.js?v=20261207-1055"></script>
+</body>
+</html>

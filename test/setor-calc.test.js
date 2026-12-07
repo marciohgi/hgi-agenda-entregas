@@ -572,3 +572,46 @@ console.log("setor-calc (resumo por obra): ok");
 
 
 console.log("setor-calc: ok");
+
+/* ---------- cadeia fechado → acabado → revisado (07/12): acabamento e qualidade são etapas, não somam ---------- */
+(function () {
+  var D = "2026-12-07", t = Date.parse("2026-12-07T13:00:00Z");
+  var fech = { "2026-12-05": {
+    f1: { uid: "a", equipe: "Fabielly", obra: "TERRAL AERO", obraId: "terral-aero-x", ts: t - 86400000, qtd: 1, unidade: "apartamento" },
+    f2: { uid: "a", equipe: "Fabielly", obra: "TERRAL AERO", obraId: "terral-aero-x", ts: t - 86300000, qtd: 1, unidade: "apartamento" },
+    f3: { uid: "a", equipe: "Fabielly", obra: "TERRAL AERO", obraId: "terral-aero-x", ts: t - 86200000, qtd: 1, unidade: "hall" },
+    ft: { uid: "t", equipe: "Teste", obra: "TERRAL AERO", ts: t, qtd: 1, unidade: "apartamento" } } };
+  var sets = {}; sets[D] = {
+    a1: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: t, obra: "Terral Aéro" },
+    a2: { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: t + 1, obra: "TERRAL AERO" },
+    i1: { uid: "h", nome: "Henrique", setor: "integracao", tipo: "unidade", unidade: "laje", qtd: 1, ts: t + 2, obra: "TERRAL AERO" },
+    q1: { uid: "g", nome: "Giselle", setor: "qualidade", tipo: "inspecao", unidade: "laje", qtd: 1, ts: t + 3, obra: "TERRAL AERO", retrabalho: false, erros: 0 } };
+  var c = S.cadeiaPorObra({ fechamento: fech, setores: sets });
+  assert.strictEqual(c.obras.length, 1, "uma obra (nome sem acento/maiúscula; Teste e integração fora)");
+  var o = c.obras[0];
+  assert.deepStrictEqual(o.fechado, { apto: 2, hall: 1 });
+  assert.deepStrictEqual(o.acabado, { apto: 2, hall: 0 });
+  assert.deepStrictEqual(o.revisado, { apto: 1, hall: 0 });
+  assert.deepStrictEqual(o.saldoAcabar, { apto: 0, hall: 1 });
+  assert.deepStrictEqual(o.saldoRevisar, { apto: 1, hall: 0 });
+  assert.strictEqual(c.excedentes.length, 0);
+  var v = S.validarEtapa(c, "acabamento", "TERRAL AERO", "laje", 1);
+  assert.strictEqual(v.ok, false); assert.strictEqual(v.disponivel, 0);
+  assert.ok(/foram fechados 2 aptos\/lajes e já foram acabados 2\. Disponível agora: 0/.test(v.msg), v.msg);
+  assert.strictEqual(S.validarEtapa(c, "acabamento", "TERRAL AERO", "hall", 1).ok, true);
+  assert.strictEqual(S.validarEtapa(c, "acabamento", "TERRAL AERO", "hall", 1).disponivel, 1);
+  assert.strictEqual(S.validarEtapa(c, "qualidade", "TERRAL AERO", "laje", 1).ok, true, "1 acabado ainda sem revisar");
+  assert.strictEqual(S.validarEtapa(c, "qualidade", "TERRAL AERO", "hall", 1).ok, false, "hall não foi acabado");
+  assert.strictEqual(S.validarEtapa(c, "acabamento", "OUTRA OBRA", "laje", 1).ok, false, "sem fechamento na obra");
+  /* histórico que já passa do fechado é só sinalizado, nada é apagado */
+  sets[D].a3 = { uid: "l", nome: "Leandro", setor: "acabamento", tipo: "unidade", unidade: "laje", qtd: 1, ts: t + 4, obra: "TERRAL AERO" };
+  var c2 = S.cadeiaPorObra({ fechamento: fech, setores: sets });
+  assert.strictEqual(c2.excedentes.length, 1); assert.strictEqual(c2.obras[0].excedeAcabado.apto, 1); assert.strictEqual(c2.obras[0].saldoAcabar.apto, 0);
+  /* acabamento e qualidade não somam na produção nem têm meta */
+  var linhas = S.linhasPainel(sets[D], fech["2026-12-05"], { acabamento: 99, qualidade: 99 });
+  var la = linhas.filter(function (x) { return x.id === "acabamento"; })[0], lq = linhas.filter(function (x) { return x.id === "qualidade"; })[0];
+  assert.ok(la.etapa && lq.etapa); assert.strictEqual(la.meta, null); assert.strictEqual(lq.meta, null); assert.strictEqual(la.pct, null);
+  assert.strictEqual(linhas.filter(function (x) { return x.id === "fechamento"; })[0].meta, 50, "meta de 50/dia fica no fechamento");
+  assert.strictEqual(S.ehEtapa("acabamento"), true); assert.strictEqual(S.ehEtapa("fechamento"), false);
+  console.log("setor-calc (cadeia fechado → acabado → revisado): ok");
+})();

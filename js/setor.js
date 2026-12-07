@@ -7,7 +7,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261203-1310";
+  var VERSAO = "20261207-1055";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
@@ -123,6 +123,7 @@
         mostrar("sx-sem-acesso"); return;
       }
       st.perfil = p; st.atual = p.atual || {};
+      ligarCadeia(p);
       if (temQualidade(p) && !st.cadLigado) {
         st.cadLigado = true;
         ouvir(db("setores"), "value", function (s) { st.cadSetores = s.val() || {}; if (st.ronda) pintar(); }, function () { st.cadSetores = {}; });
@@ -239,7 +240,7 @@
       if (!fin) { $("sx-erro-finais").textContent = "Informe o final ou os finais."; $("sx-finais-obra").focus(); return; }
       v.finais = fin;
     }
-    st.trocandoObra = false; st.atual = v; pintar();
+    st.trocandoObra = false; st.atual = v; limparBloqueio(); pintar();
     db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
   }
   $("sx-form-outra").addEventListener("submit", function (ev) {
@@ -260,6 +261,54 @@
     pintar();
   });
 
+
+  /* ---------- cadeia fechado → acabado → revisado ----------
+     Acabamento e qualidade não produzem: trabalham sobre o que a etapa anterior fez. O acumulado por obra e tipo (apto/laje ou hall) do acabamento não passa do
+     fechado; o da qualidade não passa do acabado. A conferência lê os últimos 90 dias (fechamento em /producaoLideres, acabamento e avaliações em /producaoSetores).
+     Sem conseguir ler (sem sinal ou sem permissão), o lançamento é liberado e o aviso aparece, para não parar a produção. */
+  var JANELA_CADEIA_DIAS = 90;
+  function ligarCadeia(p) {
+    if (st.cadeiaLigada || !(p && p.setores && (p.setores.acabamento === true || p.setores.qualidade === true))) return;
+    st.cadeiaLigada = true; st.cadFech = {}; st.cadSet = {}; st.cadOk = { f: false, s: false }; st.cadErro = false; st.cadeia = null;
+    var ini = S.diaSP(Date.now() - JANELA_CADEIA_DIAS * 86400000);
+    ouvir(db("producaoLideres/eventos").orderByKey().startAt(ini), "value", function (s) { st.cadFech = s.val() || {}; st.cadOk.f = true; recalcCadeia(); }, function () { st.cadErro = true; recalcCadeia(); });
+    ouvir(db("producaoSetores/eventos").orderByKey().startAt(ini), "value", function (s) { st.cadSet = s.val() || {}; st.cadOk.s = true; recalcCadeia(); }, function () { st.cadErro = true; recalcCadeia(); });
+  }
+  function recalcCadeia() {
+    if (st.cadOk.f && st.cadOk.s) st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet });
+    pintarCadeia();
+  }
+  function etapaAtual() { var d = def(); return d && d.etapa ? (d.id === "qualidade" ? "qualidade" : "acabamento") : ""; }
+  function checarCadeia(unidade) {
+    var et = etapaAtual();
+    if (!et) return { ok: true };
+    if (!st.cadeia) { status("Não consegui conferir o " + (et === "qualidade" ? "acabado" : "fechado") + " agora. Lançamento liberado.", "off"); return { ok: true, semConferencia: true }; }
+    return S.validarEtapa(st.cadeia, et, st.atual.obra, unidade, 1);
+  }
+  function limparBloqueio() { var e = $("sx-cadeia-erro"); if (e) { e.hidden = true; e.textContent = ""; } }
+  function bloquear(msg) {
+    var e = $("sx-cadeia-erro");
+    if (e) { e.textContent = msg; e.hidden = false; }
+    status(msg, "off");
+    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (x) {}
+    try { e.scrollIntoView({ block: "center" }); } catch (x2) {}
+  }
+  function pintarCadeia() {
+    var box = $("sx-cadeia"); if (!box) return;
+    var et = etapaAtual();
+    if (!et || !st.atual || !st.atual.obraId) { box.hidden = true; return; }
+    if (!st.cadeia) { box.hidden = false; $("sx-cadeia-tit").textContent = "Conferindo o " + (et === "qualidade" ? "acabado" : "fechado") + " da obra…"; $("sx-cadeia-grade").innerHTML = ""; return; }
+    var qual = et === "qualidade";
+    var a = S.validarEtapa(st.cadeia, et, st.atual.obra, "laje", 1), h = S.validarEtapa(st.cadeia, et, st.atual.obra, "hall", 1);
+    $("sx-cadeia-tit").textContent = qual ? "Acabado → avaliado nesta obra" : "Fechado → acabado nesta obra";
+    var cab = qual ? ["Acabado", "Avaliado", "Disponível"] : ["Fechado", "Acabado", "Disponível"];
+    function lin(rot, r) { return "<b>" + rot + "</b>" + "<b>" + r.limite + "</b><b>" + r.usado + "</b><b class=\"disp" + (r.disponivel === 0 ? " zero" : "") + "\">" + r.disponivel + "</b>"; }
+    $("sx-cadeia-grade").innerHTML = "<span></span><span>" + cab.join("</span><span>") + "</span>" + lin("Aptos/lajes", a) + lin("Halls", h);
+    box.hidden = false;
+    $("sx-mais-laje").classList.toggle("esgotado", a.disponivel === 0);
+    $("sx-mais-hall").classList.toggle("esgotado", h.disponivel === 0);
+  }
+
   function pintarUnidade() {
     var d = def(), q = d.tipo === "qualidade", acab = d && d.id === "acabamento";
     $("sx-obra-nome").textContent = st.atual.obra || "";
@@ -278,6 +327,7 @@
     $("sx-mais-hall-txt").textContent = q ? "Avaliar hall" : "Mais um hall";
     $("sx-mais-laje-txt").textContent = q ? "Avaliar laje" : "Mais uma laje";
     if ($("sx-ronda-un")) $("sx-ronda-un").hidden = !q;
+    pintarCadeia();
   }
   function guardarFinais(txt) {
     var fin = String(txt || "").trim().replace(/\s+/g, " ").slice(0, 120);
@@ -406,6 +456,7 @@
   function lancarUnidade(unidade, botao) {
     var d = def();
     if (!st.atual.obraId || !d) return;
+    if (d.etapa) { var vc = checarCadeia(unidade); if (!vc.ok) { bloquear(vc.msg); return; } limparBloqueio(); }
     if (d.tipo === "qualidade") { abrirInspecao(unidade); return; }
     if (d.id === "acabamento" && !String(st.atual.finais || "").trim()) {
       status("Informe o final ou os finais antes de lançar.", "off");
@@ -470,7 +521,10 @@
   $("sx-in-cancelar").addEventListener("click", function () { st.inspecao = null; pintar(); });
   $("sx-form-inspecao").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    if (!st.inspecao || !trava($("sx-in-registrar"))) return;
+    if (!st.inspecao) return;
+    var vi = checarCadeia(st.inspecao.unidade);
+    if (!vi.ok) { st.inspecao = null; pintar(); bloquear(vi.msg); return; }
+    if (!trava($("sx-in-registrar"))) return;
     var pesoTxt = String($("sx-in-peso").value || "").replace(",", ".").trim();
     var peso = pesoTxt === "" ? null : Number(pesoTxt);
     if (peso != null && !(isFinite(peso) && peso >= 0 && peso <= 100000)) { status("Peso inválido.", "off"); return; }

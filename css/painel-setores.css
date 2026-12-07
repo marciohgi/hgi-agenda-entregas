@@ -1113,3 +1113,31 @@ body.ps-tv.ps-tv-carrossel .ps-linha.ps-eqlinha > .ps-eqs{
 }
 body.ps-tv.ps-tv-carrossel .ps-por-obra,
 body.ps-tv.ps-tv-carrossel .ps-por-pessoa{overflow:visible}
+
+/* Cadeia fechado → acabado → revisado (07/12): acabamento e qualidade são etapas, não somam na produção */
+.ps-etapa{margin-left:12px;padding:2px 10px;border-radius:999px;border:1px solid #E87731;color:#FFD2B0;font-size:.62em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.ps-cadeia{flex:0 0 100%;min-width:0;margin-top:4px}
+.ps-cadeia .ps-tab-wrap{overflow:visible}
+.ps-cadtab{width:100%;font-size:14px}
+.ps-cadtab th{font-size:11px}
+.ps-cad-grp{text-align:center!important;border-left:2px solid #E87731;color:#FFD2B0}
+.ps-cad-n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ps-cad-saldo{color:#FF9A4A;font-weight:800}
+.ps-cad-zero{color:#8a8a8a}
+.ps-cad-alerta{margin-left:8px;color:#FF6B6B;font-size:.8em;font-weight:800;white-space:nowrap}
+.ps-cad-tot td{border-top:2px solid #E87731;font-weight:800}
+body.ps .ps-cadeia .ps-regra{color:#D8D4CE}
+body.ps .ps-cadtab,body.ps .ps-cadtab td,body.ps .ps-cadtab th{color:#F3F3F3}
+body.ps-escala.ps-cabe .ps-cadtab{font-size:11px}
+body.ps-escala.ps-cabe .ps-cadtab th{font-size:9.5px;padding:2px 4px}
+body.ps-escala.ps-cabe .ps-cadtab td{padding:2px 4px}
+body.ps-tv.ps-tv-carrossel .ps-cadtab{font-size:24px}
+body.ps-tv.ps-tv-carrossel .ps-cadtab th{font-size:17px;padding:6px 10px}
+body.ps-tv.ps-tv-carrossel .ps-cadtab td{padding:8px 10px}
+body.ps-tv.ps-tv-carrossel .ps-cadeia .ps-regra{font-size:20px}
+/* fora do Modo TV a visão por obra fica na seção "Andamento por obra"; no cartão compacto só o Modo TV mostra a tabela */
+body:not(.ps-tv) .ps-linha .ps-cadeia{display:none}
+body.ps-tv.ps-tv-carrossel .ps-cadtab{font-size:21px}
+body.ps-tv.ps-tv-carrossel .ps-cadtab th{font-size:14px;padding:5px 8px}
+body.ps-tv.ps-tv-carrossel .ps-cadtab td{padding:6px 8px}
+body.ps-tv.ps-tv-carrossel .ps-etapa{font-size:15px;padding:4px 14px}

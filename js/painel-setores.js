@@ -6,7 +6,7 @@
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, obrasLid: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false };
+  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, obrasLid: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false, cadFech: {}, cadSet: {}, cadeia: null };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -38,7 +38,17 @@
     var f4 = r4.on("value", function (s) { st.rondas = s.val() || {}; pintar(); }, function () { st.rondas = {}; pintar(); });
     st.off.push(function () { r4.off("value", f4); });
   }
+  /* Cadeia fechado → acabado → revisado: acumulado por obra dos últimos 90 dias (não só do dia aberto). */
+  function recalcCadeia() { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet }); pintar(); }
+  function ouvirCadeia() {
+    var ini = S.diaSP(Date.now() - 90 * 86400000);
+    var rF = db("producaoLideres/eventos").orderByKey().startAt(ini), rS = db("producaoSetores/eventos").orderByKey().startAt(ini);
+    var fF = rF.on("value", function (x) { st.cadFech = x.val() || {}; recalcCadeia(); }, function () {});
+    var fS = rS.on("value", function (x) { st.cadSet = x.val() || {}; recalcCadeia(); }, function () {});
+    (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { rF.off("value", fF); rS.off("value", fS); });
+  }
   function ouvirFixos() {
+    ouvirCadeia();
     var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoLideres/obras", "obrasLid"], ["producaoSetores/config", "cfg"]];
     var offs = refs.map(function (r) {
       var ref = db(r[0]);
@@ -85,11 +95,12 @@
       '<header class="ps-tvtopo"><img src="img/hgi-wordmark-on-dark.png" alt="Grupo HGI"><div class="ps-tvtit"><h2>Acompanhamento da produção</h2><p id="ps-tvsub"></p></div><div class="ps-tvdir"><p class="ps-tvlive" id="ps-tvlive"></p><p class="ps-relogio" id="ps-relogio"></p><p class="ps-wake" id="ps-wake" hidden>Tela sempre acesa</p></div></header>' +
       '<section class="ps-hero"><h2>Acompanhamento da produção</h2><p id="ps-sub"></p></section>' +
       '<div class="ps-barra"><label>Dia<input type="date" id="ps-dia"></label><p class="ps-live" id="ps-live"></p>' +
-      '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
+      '<div class="ps-acoes"><button type="button" class="ps-btn" id="ps-fs" data-acao="fs" title="Preenche a tela do aparelho. Funciona de novo depois de sair.">⛶ Tela cheia</button><button type="button" class="ps-btn" id="ps-tv-btn" data-acao="tv" title="Só os setores, relógio e animações, sem botões. Sai com Esc ou dois cliques; o botão volta ao mexer o mouse ou tocar na tela.">Modo TV</button><button type="button" class="ps-btn pri" id="ps-cfg-abrir">Metas e erros</button><a class="ps-btn" href="producao-painel.html">Velocímetros</a><a class="ps-btn" href="relatorio-lideres.html">Relatório</a><a class="ps-btn pri" href="tempo-real.html">Lançamentos em tempo real</a><a class="ps-btn" href="correcao.html">Correção</a></div></div>' +
       '<div id="ps-linhas" class="ps-linhas"></div>' +
       '<div id="ps-tvcar" class="ps-tvcar" hidden><div class="ps-tvcar-ind"><span id="ps-tvcar-rot"></span><div class="ps-tvcar-bolas" id="ps-tvcar-bolas"></div></div><div class="ps-tvtempo" aria-hidden="true"><i></i></div></div>' +
       '<div id="ps-qfaixa" class="ps-qfaixa"></div>' +
       '</div></div></div>' +
+      '<section class="ps-sec ps-det" id="ps-cadeia-sec"><h3>Andamento por obra <small>fechado → acabado → revisado · acumulado dos últimos 90 dias</small></h3><div id="ps-cadeia"></div></section>' +
       '<section class="ps-sec ps-det"><h3>Qualidade <small>peso, retrabalho e erros do dia</small></h3><div id="ps-qual"></div></section>' +
       '<section class="ps-sec ps-det"><h3>Por pessoa <small>o que está fazendo agora, produção e tempo médio</small></h3><div id="ps-pessoas"></div></section>' +
       '<section class="ps-sec ps-det"><h3>Lançamentos do dia <small id="ps-lan-n"></small></h3><div class="ps-filtros"><label>Setor<select id="ps-f-setor"><option value="">Todos (menos fechamento)</option></select></label></div><div id="ps-lan"></div>' +
@@ -104,6 +115,7 @@
       '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia. No fechamento, na integração e no acabamento a produção também aparece agrupada por obra (nome e quantidade só como estão no cadastro ou no lançamento), com o que cada pessoa fez naquela obra, finais quando houver, tempo médio e o status do turno na coluna da equipe. Obra que não foi lançada nem marcada no cadastro não é inventada.<br>' +
       '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
+      '<b>Cadeia da produção:</b> o que conta como produzido é o <b>fechamento</b> (lançamentos dos líderes, meta de 50 apartamentos/dia). O <b>acabamento</b> trabalha sobre o que foi fechado e a <b>qualidade</b> sobre o que foi acabado: os lançamentos dessas duas etapas <b>não somam</b> na produção e não têm meta própria. Por obra e tipo (apto/laje ou hall), o acumulado acabado não passa do fechado e o revisado não passa do acabado (o celular bloqueia o lançamento que passar). “Saldo” = o que ainda falta para a etapa seguinte.<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
       '<b>Tela sempre acesa:</b> no Modo TV e na tela cheia o painel pede ao navegador para não apagar a tela (aparece “Tela sempre acesa”). Se o navegador não aceitar, usa um vídeo mudo e minúsculo em loop. A política do Windows (domínio/TI) e as opções de energia podem prevalecer; nesse caso, em Configurações > Sistema > Energia > Tela e suspensão, escolha Nunca.<br>' +
@@ -139,7 +151,7 @@
       a.setAttribute("title", "Toque para ver o detalhe do dia de cada pessoa");
       var seg = ""; for (var k = 0; k < S.SEGMENTOS; k++) seg += '<span style="--i:' + k + '"></span>';
       a.setAttribute("data-etapa", String(i + 1));
-      a.innerHTML = '<div class="ps-cab-setor"><span class="ps-cab-n">' + (i + 1) + '</span><h4 class="ps-cab-nome">' + esc(sd.nome) + '</h4></div>' +
+      a.innerHTML = '<div class="ps-cab-setor"><span class="ps-cab-n">' + (i + 1) + '</span><h4 class="ps-cab-nome">' + esc(sd.nome) + '</h4>' + (sd.etapa ? '<span class="ps-etapa">etapa do ' + esc(sd.etapaDe) + ' · não soma</span>' : "") + '</div>' +
         '<div class="ps-card"><div class="ps-card-txt">' +
         '<p class="ps-real"></p><p class="ps-tempo"></p><p class="ps-rondas" hidden></p></div>' +
         '<div class="ps-prog"><div class="ps-seg" aria-hidden="true">' + seg + '</div><p class="ps-meta"></p></div></div>' +
@@ -480,14 +492,64 @@
     return t;
   }
 
+
+  /* ---------- cadeia por obra: Fechado | Acabado | Revisado | saldos ---------- */
+  function ehDiaSel(ts) { return ts > 0 && S.diaSP(ts) === st.dia; }
+  function celCad(n, cls) { return '<td class="ps-cad-n' + (cls ? " " + cls : "") + '">' + n + "</td>"; }
+  function htmlCadeia(modo) {
+    var c = st.cadeia;
+    if (!c) return '<p class="ps-regra">Carregando…</p>';
+    var obras = c.obras.filter(function (o) {
+      var sa = o.saldoAcabar.apto + o.saldoAcabar.hall, sr = o.saldoRevisar.apto + o.saldoRevisar.hall;
+      var temExc = o.excedeAcabado.apto + o.excedeAcabado.hall + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
+      if (modo === "acabamento") return (o.fechado.apto + o.fechado.hall) > 0 && (sa > 0 || ehDiaSel(o.ultimoAcab) || temExc);
+      if (modo === "qualidade") return (o.acabado.apto + o.acabado.hall) > 0 && (sr > 0 || ehDiaSel(o.ultimoRev) || temExc);
+      return sa > 0 || sr > 0 || ehDiaSel(o.ultimoTs) || temExc;
+    });
+    if (!obras.length) return '<p class="ps-regra">Nenhuma obra com saldo ou lançamento neste dia.</p>';
+    var cols = modo === "acabamento" ? [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo", "saldoAcabar"]]
+      : modo === "qualidade" ? [["Acabado", "acabado"], ["Revisado", "revisado"], ["Saldo", "saldoRevisar"]]
+      : [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo a acabar", "saldoAcabar"], ["Revisado", "revisado"], ["Saldo a revisar", "saldoRevisar"]];
+    var tipos = [["apto", "Aptos/lajes"], ["hall", "Halls"]];
+    var temHall = obras.some(function (o) { return cols.some(function (k) { return o[k[1]].hall > 0; }); });
+    if (!temHall) tipos = [tipos[0]];
+    var h = '<div class="ps-tab-wrap"><table class="ps-tab ps-cadtab"><thead><tr><th rowspan="2">Obra</th>';
+    tipos.forEach(function (t) { h += '<th colspan="' + cols.length + '" class="ps-cad-grp">' + t[1] + "</th>"; });
+    h += "</tr><tr>";
+    tipos.forEach(function () { cols.forEach(function (k) { h += '<th class="ps-cad-n">' + k[0] + "</th>"; }); });
+    h += "</tr></thead><tbody>";
+    obras.forEach(function (o) {
+      var exc = o.excedeAcabado.apto + o.excedeAcabado.hall + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
+      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto + o.excedeAcabado.hall ? "fechado" : "acabado") + "</span>" : "") + "</td>";
+      tipos.forEach(function (t) {
+        cols.forEach(function (k) {
+          var v = o[k[1]][t[0]];
+          h += celCad(v, /saldo/i.test(k[0]) ? (v > 0 ? "ps-cad-saldo" : "ps-cad-zero") : "");
+        });
+      });
+      h += "</tr>";
+    });
+    var tot = c.totais;
+    h += '<tr class="ps-cad-tot"><td>Total das obras</td>';
+    tipos.forEach(function (t) { cols.forEach(function (k) { h += celCad(tot[k[1]][t[0]], ""); }); });
+    h += "</tr></tbody></table></div>";
+    return h;
+  }
+  function pintarCadeiaSecao() {
+    var el = document.getElementById("ps-cadeia"); if (!el) return;
+    el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento. Acabamento e qualidade são etapas dos mesmos aptos/lajes/halls: o acabado não passa do fechado e o revisado não passa do acabado. Casamento por nome da obra (sem acento ou maiúscula).</p>';
+  }
+
   function pintar() {
     if (!document.getElementById("ps-linhas")) return;
     var cad = cadastro();
     var linhas = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {});
     var agora = Date.now();
     var sub = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade · tempo médio de produção por setor";
-    document.getElementById("ps-sub").textContent = sub;
-    document.getElementById("ps-tvsub").textContent = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade";
+    var fechL = null; linhas.forEach(function (x) { if (x.id === "fechamento") fechL = x; });
+    var prodTxt = fechL ? " · produção do dia (fechamento): " + plural(fechL.realizado, "apto", "aptos") + (fechL.halls ? " e " + plural(fechL.halls, "hall", "halls") : "") : "";
+    document.getElementById("ps-sub").textContent = sub + prodTxt;
+    document.getElementById("ps-tvsub").textContent = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade" + prodTxt;
     var pronto = st.pronto.s && st.pronto.l;
     var live = st.erro ? '<span class="ps-ponto off"></span>Sem permissão ou sem conexão para ler os lançamentos.' :
       !st.conectado && pronto ? '<span class="ps-ponto off"></span>Reconectando…' :
@@ -505,6 +567,7 @@
       st.prev[l.id] = l.ultimoTs || 0;
     });
     pintarFaixa();
+    pintarCadeiaSecao();
     pintarQualidade();
     pintarPessoas(linhas, cad);
     pintarLancamentos();
@@ -605,7 +668,7 @@
         }).join("");
         var tit = o.obra + " · " + plural(o.principal, l.un, l.unPl) + " hoje";
         if (o.halls) tit += " · " + plural(o.halls, "hall", "halls");
-        if (o.qtd != null) tit += " · " + o.principal + " de " + o.qtd + " no cadastro";
+        if (o.qtd != null && !l.etapa) tit += " · " + o.principal + " de " + o.qtd + " no cadastro";
         if (o.finais && o.finais.length) tit += " · finais " + o.finais.join("; ");
         return '<div class="ps-obra-bloco"><p class="ps-obra-tit">' + esc(tit) + "</p>" + pes + "</div>";
       }).join("");
@@ -646,7 +709,7 @@
               var s = o.obra + " · " + plural(o.principal, l.un, l.unPl) + " hoje";
               if (o.halls) s += " · " + plural(o.halls, "hall", "halls");
               if (o.finais && o.finais.length) s += " · finais " + o.finais.join("; ");
-              if (o.qtd != null) s += " · " + o.principal + " de " + o.qtd + " no cadastro";
+              if (o.qtd != null && !l.etapa) s += " · " + o.principal + " de " + o.qtd + " no cadastro";
               return s;
             }).join(" · ");
             if (poP.obraAtual && !poP.obras.some(function (o) { return o.obra === poP.obraAtual && (o.principal || o.halls); }) ) {
@@ -694,10 +757,16 @@
       sp.classList.toggle("on", i < acesos);
       if (cores[i]) sp.style.setProperty("--c", cores[i]); else sp.style.removeProperty("--c");
     });
-    a.querySelector(".ps-meta").textContent = l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
+    if (l.etapa) {
+      var cadBox = a.querySelector(".ps-cadeia");
+      if (!cadBox) { cadBox = document.createElement("div"); cadBox.className = "ps-cadeia"; porObraBox.parentNode.insertBefore(cadBox, porObraBox.nextSibling); }
+      cadBox.innerHTML = htmlCadeia(l.id === "qualidade" ? "qualidade" : "acabamento");
+    }
+    a.querySelector(".ps-meta").textContent = l.etapa ? (ev.total ? ev.total + " " + l.etapaRot + " no dia · etapa do " + l.etapaDe + ", não soma na produção · cada cor é uma pessoa" : "etapa do " + l.etapaDe + " · não soma na produção · aguardando lançamentos") : l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
     var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");
     a.querySelector(".ps-pct").classList.toggle("ps-sem", l.pct == null);
-    if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ev.total + " de " + l.meta + " " + l.unPl; }
+    if (l.etapa) { contar(num, l.realizado, ""); sm.textContent = l.etapaRot + " hoje"; }
+    else if (l.pct != null) { contar(num, l.pct, "%"); sm.textContent = ev.total + " de " + l.meta + " " + l.unPl; }
     else { contar(num, l.realizado, ""); sm.textContent = l.realizado === 1 ? l.un : l.unPl; }
     a.querySelector(".ps-prog").setAttribute("title", a.querySelector(".ps-meta").textContent);
     desenharGrafico(a.querySelector(".ps-graf"), ev, l.id);
@@ -914,7 +983,7 @@
   /* ---------- metas e tipos de erro ---------- */
   function abrirCfg() {
     var metas = st.cfg.metas || {}, box = document.getElementById("ps-cfg-metas");
-    box.innerHTML = S.SETORES.map(function (s) {
+    box.innerHTML = S.SETORES.filter(function (s) { return !s.etapa; }).map(function (s) {
       var v = metas[s.id] != null ? metas[s.id] : (S.METAS_PADRAO[s.id] || "");
       return '<label>' + esc(s.nome) + ' <small>' + esc(s.metaRot) + '</small><input type="number" min="0" step="1" data-meta="' + s.id + '" value="' + esc(v) + '"></label>';
     }).join("");

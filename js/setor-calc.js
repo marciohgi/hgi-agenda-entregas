@@ -17,14 +17,17 @@
     { id: "corte-mangueira", nome: "Corte de mangueira", tipo: "corte", un: "pág", unPl: "págs", metaRot: "páginas/dia" },
     { id: "integracao", nome: "Integração", tipo: "unidade", un: "laje", unPl: "lajes", metaRot: "lajes/dia" },
     { id: "fechamento", nome: "Fechamento", tipo: "lider", un: "apto", unPl: "aptos", metaRot: "apartamentos/dia" },
-    { id: "acabamento", nome: "Acabamento", tipo: "unidade", un: "laje", unPl: "lajes", metaRot: "lajes/dia" },
-    { id: "qualidade", nome: "Qualidade", tipo: "qualidade", un: "inspeção", unPl: "inspeções", metaRot: "inspeções/dia" }
+    { id: "acabamento", nome: "Acabamento", tipo: "unidade", un: "laje", unPl: "lajes", metaRot: "lajes/dia", etapa: "acabado", etapaRot: "acabados", etapaDe: "fechado" },
+    { id: "qualidade", nome: "Qualidade", tipo: "qualidade", un: "inspeção", unPl: "inspeções", metaRot: "inspeções/dia", etapa: "revisado", etapaRot: "revisados", etapaDe: "acabado" }
   ];
   /* Meta mínima informada pelo Márcio: 50 apartamentos/dia no fechamento. As demais só existem se a diretoria cadastrar. */
   var METAS_PADRAO = { fechamento: 50 };
   /* Sugestão inicial (a diretoria edita no painel). */
   var ERROS_PADRAO = { conexao: "Conexão", etiqueta: "Identificação/etiqueta", medida: "Medida", teste: "Teste", outro: "Outro" };
 
+  /* Cadeia da produção (pedido do Márcio, 07/12): Fechamento (conta a produção) → Acabamento (≤ fechado) → Qualidade (≤ acabado).
+     Acabamento e Qualidade são ETAPAS dos mesmos apartamentos/lajes/halls: não somam na produção total e não têm meta própria. */
+  function ehEtapa(id) { var d = setorDef(id); return !!(d && d.etapa); }
   function setorDef(id) { for (var i = 0; i < SETORES.length; i++) if (SETORES[i].id === id) return SETORES[i]; return null; }
   function dois(n) { return (n < 10 ? "0" : "") + n; }
   function diaSP(ts) {
@@ -126,6 +129,96 @@
     return r;
   }
 
+
+  /* ---------- cadeia fechado → acabado → revisado, por obra ---------- */
+  var TIPOS_CADEIA = ["apto", "hall"];
+  /* Chave da obra: nome sem acento, minúsculo, só letras e números (o fechamento e o acabamento marcam a mesma obra da lista da semana). */
+  function chaveObra(nome) {
+    return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  }
+  /* Aceita árvore {dia:{id:evento}} (como no banco) ou mapa plano {id:evento}. */
+  function achatar(arv) {
+    var r = [];
+    Object.keys(arv || {}).forEach(function (k) {
+      var v = arv[k];
+      if (!v || typeof v !== "object") return;
+      if (v.ts != null || v.qtd != null || v.unidade != null) { var c = {}; Object.keys(v).forEach(function (x) { c[x] = v[x]; }); c.id = k; r.push(c); }
+      else Object.keys(v).forEach(function (k2) { var e = v[k2]; if (e && typeof e === "object") { var c2 = {}; Object.keys(e).forEach(function (x) { c2[x] = e[x]; }); c2.id = k2; c2.dia = k; r.push(c2); } });
+    });
+    return r;
+  }
+  function tipoCadeia(e) { return e && e.unidade === "hall" ? "hall" : "apto"; }
+  function zeroTipos() { return { apto: 0, hall: 0 }; }
+  function ehTesteEv(e) { return /^teste/i.test(String(e.nome || e.equipe || "")); }
+  /* fechamento: eventos dos líderes ({equipe, unidade: apartamento|hall, qtd}); acabamento: setor "acabamento"; qualidade: setor "qualidade", tipo "inspecao".
+     Cada argumento é a árvore por dia (ou mapa plano). Eventos do setor misturados em "setores" são separados por e.setor. */
+  function cadeiaPorObra(opts) {
+    opts = opts || {};
+    var obras = {}, ordem = [];
+    function obra(e) {
+      var ch = chaveObra(e.obra) || chaveObra(e.obraId);
+      if (!ch) return null;
+      if (!obras[ch]) { obras[ch] = { chave: ch, obra: String(e.obra || e.obraId || ""), nomeFech: "", fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(), ultimoTs: 0, ultimoFech: 0, ultimoAcab: 0, ultimoRev: 0 }; ordem.push(ch); }
+      return obras[ch];
+    }
+    function soma(lst, campo, filtro, tsCampo) {
+      lst.forEach(function (e) {
+        if (!(+e.ts > 0) || !(Number(e.qtd) > 0) || ehTesteEv(e) || !filtro(e)) return;
+        var o = obra(e); if (!o) return;
+        o[campo][tipoCadeia(e)] += Number(e.qtd);
+        if (campo === "fechado" && !o.nomeFech) o.nomeFech = String(e.obra || "");
+        if (e.ts > o.ultimoTs) o.ultimoTs = e.ts;
+        if (e.ts > o[tsCampo]) o[tsCampo] = e.ts;
+      });
+    }
+    var sets = achatar(opts.setores);
+    soma(achatar(opts.fechamento), "fechado", function () { return true; }, "ultimoFech");
+    soma(sets, "acabado", function (e) { return e.setor === "acabamento" && e.tipo === "unidade"; }, "ultimoAcab");
+    soma(sets, "revisado", function (e) { return e.setor === "qualidade" && e.tipo === "inspecao"; }, "ultimoRev");
+    var lista = ordem.map(function (ch) {
+      var o = obras[ch];
+      if (o.nomeFech) o.obra = o.nomeFech;
+      o.saldoAcabar = zeroTipos(); o.saldoRevisar = zeroTipos(); o.excedeAcabado = zeroTipos(); o.excedeRevisado = zeroTipos();
+      TIPOS_CADEIA.forEach(function (t) {
+        o.saldoAcabar[t] = Math.max(0, o.fechado[t] - o.acabado[t]);
+        o.saldoRevisar[t] = Math.max(0, o.acabado[t] - o.revisado[t]);
+        o.excedeAcabado[t] = Math.max(0, o.acabado[t] - o.fechado[t]);
+        o.excedeRevisado[t] = Math.max(0, o.revisado[t] - o.acabado[t]);
+      });
+      return o;
+    });
+    lista.sort(function (a, b) { return b.ultimoTs - a.ultimoTs || (a.obra < b.obra ? -1 : 1); });
+    var tot = { fechado: zeroTipos(), acabado: zeroTipos(), revisado: zeroTipos(), saldoAcabar: zeroTipos(), saldoRevisar: zeroTipos() };
+    lista.forEach(function (o) { TIPOS_CADEIA.forEach(function (t) { ["fechado", "acabado", "revisado", "saldoAcabar", "saldoRevisar"].forEach(function (c) { tot[c][t] += o[c][t]; }); }); });
+    return { obras: lista, porChave: obras, totais: tot, excedentes: lista.filter(function (o) { return o.excedeAcabado.apto || o.excedeAcabado.hall || o.excedeRevisado.apto || o.excedeRevisado.hall; }) };
+  }
+  var ROT_TIPO = { apto: ["apto/laje", "aptos/lajes"], hall: ["hall", "halls"] };
+  function rotTipo(t, n) { return ROT_TIPO[t][n === 1 ? 0 : 1]; }
+  /* Pode lançar `qtd` de `unidade` na obra? etapa: "acabamento" (limite = fechado) ou "qualidade" (limite = acabado). */
+  function validarEtapa(cadeia, etapa, obraNome, unidade, qtd) {
+    qtd = Number(qtd) > 0 ? Number(qtd) : 1;
+    var t = unidade === "hall" ? "hall" : "apto";
+    var o = cadeia && cadeia.porChave ? cadeia.porChave[chaveObra(obraNome)] : null;
+    var campoLim = etapa === "qualidade" ? "acabado" : "fechado";
+    var campoUso = etapa === "qualidade" ? "revisado" : "acabado";
+    var limite = o ? o[campoLim][t] : 0, usado = o ? o[campoUso][t] : 0;
+    var disponivel = Math.max(0, limite - usado);
+    var r = { ok: qtd <= disponivel, tipo: t, limite: limite, usado: usado, disponivel: disponivel, obra: o ? o.obra : String(obraNome || ""), achouObra: !!o };
+    if (!r.ok) {
+      var verbo = etapa === "qualidade" ? "avaliados" : "acabados", de = etapa === "qualidade" ? "acabados" : "fechados";
+      r.msg = (limite === 0
+        ? "Não dá para lançar: em " + r.obra + " ainda não há " + rotTipo(t, 2) + " " + de + " (" + (etapa === "qualidade" ? "o acabamento" : "o fechamento") + " não lançou nenhum). "
+        : "Não dá para lançar: em " + r.obra + " foram " + de + " " + limite + " " + rotTipo(t, limite) + " e já foram " + verbo + " " + usado + ". ") +
+        "Disponível agora: " + disponivel + " " + rotTipo(t, disponivel) + ".";
+    }
+    return r;
+  }
+  function textoDisponivel(cadeia, etapa, obraNome) {
+    var a = validarEtapa(cadeia, etapa, obraNome, "laje", 1), h = validarEtapa(cadeia, etapa, obraNome, "hall", 1);
+    var de = etapa === "qualidade" ? "Acabados" : "Fechados", u = etapa === "qualidade" ? "Avaliados" : "Acabados";
+    return de + " " + a.limite + " · " + u + " " + a.usado + " · Disponível " + a.disponivel + " aptos/lajes  |  Halls: " + de.toLowerCase() + " " + h.limite + " · " + u.toLowerCase() + " " + h.usado + " · disponível " + h.disponivel;
+  }
+
   /* ---------- qualidade: peso, retrabalho e erros ---------- */
   function resumoQualidade(evs) {
     var arr = lista(evs).filter(function (e) { return e.tipo === "inspecao" && Number(e.qtd) > 0; });
@@ -181,6 +274,7 @@
         else { l.realizado = u.principal; l.halls = u.halls; l.tempos = [{ rot: "por laje", ms: u.tPrincipal }, { rot: "por hall", ms: u.tHall }]; }
         l.pessoas = u.pessoas; l.ultimoTs = u.ultimoTs;
       }
+      if (s.etapa) { l.etapa = s.etapa; l.etapaRot = s.etapaRot; l.etapaDe = s.etapaDe; l.meta = null; }
       l.pct = percentual(l.realizado, l.meta);
       l.seg = segmentos(l.pct);
       return l;
@@ -915,7 +1009,7 @@
     return bits[0] + " " + (corpo.length ? corpo.join(" · ") : "sem lançamentos ainda");
   }
 
-  var api = { SETORES: SETORES, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
+  var api = { SETORES: SETORES, ehEtapa: ehEtapa, chaveObra: chaveObra, achatar: achatar, cadeiaPorObra: cadeiaPorObra, validarEtapa: validarEtapa, textoDisponivel: textoDisponivel, rotTipo: rotTipo, TIPOS_CADEIA: TIPOS_CADEIA, SETORES_RONDA: SETORES_RONDA, METAS_PADRAO: METAS_PADRAO, ERROS_PADRAO: ERROS_PADRAO, PAUSA_MAX: PAUSA_MAX, DUR_MIN: DUR_MIN, SEGMENTOS: SEGMENTOS,
     setorDef: setorDef, diaSP: diaSP, chaveErro: chaveErro, lista: lista, dur: dur, resumoCorte: resumoCorte, resumoUnidades: resumoUnidades,
     resumoQualidade: resumoQualidade, percentual: percentual, segmentos: segmentos, metaDe: metaDe, linhasPainel: linhasPainel,
     fmtDur: fmtDur, progressoPlanilha: progressoPlanilha, separarFinais: separarFinais,

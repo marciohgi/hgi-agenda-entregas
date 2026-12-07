@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261207-0945";
+  var VERSAO = "20261207-1055";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -68,6 +68,8 @@
     { id: "correcao", href: "correcao.html", rot: "Correção", papeis: ["total"] },
     // Relatório por líder em tempo real (pedido do Márcio, 02/12): só diretoria, só leitura.
     { id: "relatorio-lideres", href: "relatorio-lideres.html", rot: "Relatório", papeis: ["total"] },
+    // Lançamentos em tempo real: quem lançou o quê (pedido do Márcio, 07/12): só diretoria, só leitura.
+    { id: "tempo-real", href: "tempo-real.html", rot: "Tempo real", papeis: ["total"] },
     // Acompanhamento geral de todos os setores (pedido do Márcio, 03/12): só diretoria.
     { id: "painel-setores", href: "painel-setores.html", rot: "Fábrica", papeis: ["total"] },
     // Equipe escondida da barra por enquanto (pedido do Márcio, 24/11). Para voltar: oculto: false.

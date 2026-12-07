@@ -45,3 +45,14 @@ select:focus{outline:none;border-color:#E87731}
 .sx-pessoa.sel{border-color:#E87731;background:#E87731;color:#000}
 .sx-ronda-acoes{display:flex;flex-direction:column;gap:10px;margin:16px 0 8px}
 .sx-ronda-acoes .ld-btn-sec,.sx-ronda-acoes .ld-btn-entrar{width:100%}
+
+/* Acabamento e qualidade: etapa da cadeia fechado → acabado → revisado (07/12) */
+.sx-cadeia{margin:10px 0;padding:10px 12px;border:2px solid #111;border-radius:12px;background:#fff;color:#111}
+.sx-cadeia-tit{margin:0 0 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#555}
+.sx-cadeia-grade{display:grid;grid-template-columns:auto repeat(3,1fr);gap:4px 10px;font-size:15px;align-items:baseline}
+.sx-cadeia-grade span{color:#555;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.sx-cadeia-grade b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sx-cadeia-grade b.disp{color:#B34700}
+.sx-cadeia-grade b.zero{color:#B00020}
+.sx-cadeia-erro{margin:10px 0;padding:12px 14px;border-radius:12px;background:#B00020;color:#fff;font-weight:700;font-size:16px;line-height:1.35}
+.ld-mais.esgotado{opacity:.45}
