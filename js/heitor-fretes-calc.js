@@ -186,7 +186,7 @@
       excluido: l.excluido === true
     };
   }
-  function semearDemo(hoje) {
+  function semearDemo(hoje, alvo) {
     hoje = hoje || "2026-12-07";
     var y = +hoje.slice(0, 4), m = +hoje.slice(5, 7);
     var pad = function (n) { return (n < 10 ? "0" : "") + n; };
@@ -194,13 +194,169 @@
     var base = Date.UTC(y, m - 1, 1, 12, 0);
     var d = function (dia, plusH) { return ym + "-" + pad(dia); };
     var em = function (dia, h) { return Date.UTC(y, m - 1, dia, 12 + (h || 0), 15); };
-    return {
+    var out = {
       d1: { data: d(2), obra: "Residencial Alfa", transportadora: "Trans Mini", placa: "ABC1D23", romaneio: "260010", nf: "45100", valor: 1850, em: em(2, 0), lancadoPorNome: "Heitor", observacao: "Carga completa" },
       d2: { data: d(4), obra: "Residencial Alfa", transportadora: "Trans Mini", placa: "ABC1D23", romaneio: "260012", nf: "", valor: 920.5, em: em(4, 1), lancadoPorNome: "Heitor", observacao: "" },
       d3: { data: d(5), obra: "Smart 36 Torre C", transportadora: "João Motoboy", placa: "RIT4A22", romaneio: "", nf: "45210", valor: 280, em: em(5, 0), lancadoPorNome: "Heitor", observacao: "Peças avulsas" },
       d4: { data: d(6), obra: "Residencial Beta", transportadora: "Trans Mini", placa: "XYZ2B10", romaneio: "260011", nf: "45180", valor: 1430, em: em(6, 2), lancadoPorNome: "Márcio", observacao: "" },
       d5: { data: d(7), obra: "Smart 36 Torre C", transportadora: "João Motoboy", placa: "RIT4A22", valor: 150, em: em(7, 0), lancadoPorNome: "Heitor", observacao: "Retorno" }
     };
+    return ajustarDemo(out, alvo);
+  }
+  function ajustarDemo(pack, alvo) {
+    if (typeof alvo !== "number" || !isFinite(alvo) || alvo <= 0) return pack;
+    var soma = 0;
+    Object.keys(pack).forEach(function (k) { soma += pack[k].valor || 0; });
+    soma = arred2(soma);
+    if (!soma) return pack;
+    var dif = arred2(alvo - soma);
+    if (dif > 0) {
+      var base = pack.d5 || pack[Object.keys(pack)[0]];
+      pack.dx = {
+        data: base.data, obra: "Residencial Gama", transportadora: "Trans Leste",
+        placa: "GAM3A01", romaneio: "", nf: "", valor: dif, em: (base.em || 0) + 3600000,
+        lancadoPorNome: "Heitor", observacao: "Ajuste visual da barra (exemplo)"
+      };
+    } else if (dif < 0) {
+      var f = alvo / soma, keys = Object.keys(pack), acc = 0, i, k;
+      for (i = 0; i < keys.length; i++) {
+        k = keys[i];
+        if (i === keys.length - 1) pack[k].valor = arred2(alvo - acc);
+        else { pack[k].valor = arred2(pack[k].valor * f); acc = arred2(acc + pack[k].valor); }
+        if (pack[k].valor <= 0) pack[k].valor = 0.01;
+      }
+    }
+    return pack;
+  }
+
+  /* Limites da barra de acumulado (pedido do Márcio, 07/12/2026). Troque aqui se a régua mudar. */
+  var LIMITES = {
+    FAIXA: 5000,     /* troca de cor a cada R$ 5 mil */
+    ALERTA: 20000,   /* acima disto: aviso piscando */
+    CRITICO: 25000,  /* acima disto: vermelho piscando */
+    ESCALA: 30000    /* fundo da barra; acima disto a barra fica cheia e mostra o excedente */
+  };
+  /* Faixas: a cor muda quando o valor PASSA o teto (passou de 5k, 10k…; alerta ao passar de 20k; crítico ao passar de 25k). */
+  var FAIXAS = [
+    { id: "verde",      ate: 5000,   cor: "#16a34a", fundo: "linear-gradient(90deg,#15803d,#4ade80)", nome: "0 a 5 mil" },
+    { id: "lima",       ate: 10000,  cor: "#65a30d", fundo: "linear-gradient(90deg,#4d7c0f,#a3e635)", nome: "5 a 10 mil" },
+    { id: "amarelo",    ate: 15000,  cor: "#ca8a04", fundo: "linear-gradient(90deg,#a16207,#facc15)", nome: "10 a 15 mil" },
+    { id: "laranja",    ate: 20000,  cor: "#E87731", fundo: "linear-gradient(90deg,#c85d1c,#ff9a52)", nome: "15 a 20 mil" },
+    { id: "alerta",     ate: 25000,  cor: "#c2410c", fundo: "linear-gradient(90deg,#9a3412,#ea580c)", nome: "20 a 25 mil", alerta: "atencao", texto: "Atenção: frete acima de R$ 20 mil" },
+    { id: "critico",    ate: Infinity, cor: "#b91c1c", fundo: "linear-gradient(90deg,#7f1d1d,#ef4444)", nome: "acima de 25 mil", alerta: "critico", texto: "Limite crítico: acima de R$ 25 mil" }
+  ];
+  function faixaDe(valor) {
+    valor = typeof valor === "number" && isFinite(valor) ? valor : 0;
+    var i, f;
+    for (i = 0; i < FAIXAS.length; i++) {
+      f = FAIXAS[i];
+      if (valor <= f.ate) return f;
+    }
+    return FAIXAS[FAIXAS.length - 1];
+  }
+  function barraMes(valor) {
+    valor = typeof valor === "number" && isFinite(valor) && valor > 0 ? arred2(valor) : 0;
+    var L = LIMITES, f = faixaDe(valor);
+    var pct = L.ESCALA ? Math.min(100, arred2((valor / L.ESCALA) * 100)) : 0;
+    var excedente = valor > L.ESCALA ? arred2(valor - L.ESCALA) : 0;
+    var marcas = [];
+    var m;
+    for (m = L.FAIXA; m <= L.ESCALA; m += L.FAIXA) marcas.push(m);
+    return {
+      valor: valor,
+      escala: L.ESCALA,
+      faixa: L.FAIXA,
+      alertaEm: L.ALERTA,
+      criticoEm: L.CRITICO,
+      pct: pct,
+      excedente: excedente,
+      id: f.id,
+      cor: f.cor,
+      fundo: f.fundo,
+      nomeFaixa: f.nome,
+      alerta: f.alerta || "",
+      textoAlerta: f.texto || "",
+      marcas: marcas
+    };
+  }
+  function ultimoDiaMes(ym) {
+    if (!/^\d{4}-\d{2}$/.test(ym || "")) return 0;
+    return new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  }
+  function periodoMes(ym) {
+    var u = ultimoDiaMes(ym);
+    if (!u) return { de: "", ate: "" };
+    return { de: ym + "-01", ate: ym + "-" + (u < 10 ? "0" : "") + u };
+  }
+  function kpisMes(lin) {
+    var t = totais(lin);
+    return {
+      n: t.n,
+      valor: t.valor,
+      media: t.n ? arred2(t.valor / t.n) : 0,
+      maiorObra: t.porObra[0] || null,
+      porObra: t.porObra,
+      porTransportadora: t.porTransportadora
+    };
+  }
+  function evolucaoDiaria(lin, ym) {
+    var u = ultimoDiaMes(ym), out = [], por = {}, i, iso, v, acum = 0, pad;
+    if (!u) return out;
+    (lin || []).forEach(function (l) {
+      if (!l || !l.data || l.data.slice(0, 7) !== ym) return;
+      por[l.data] = arred2((por[l.data] || 0) + (l.valor || 0));
+    });
+    pad = function (d) { return ym + "-" + (d < 10 ? "0" : "") + d; };
+    for (i = 1; i <= u; i++) {
+      iso = pad(i);
+      v = por[iso] || 0;
+      acum = arred2(acum + v);
+      out.push({ data: iso, dia: i, valor: v, acum: acum });
+    }
+    return out;
+  }
+  function fmtMil(n) {
+    if (n == null || !isFinite(n)) return "";
+    if (n === 0) return "0";
+    if (Math.abs(n) >= 1000 && n % 1000 === 0) return (n / 1000) + " mil";
+    return fmtMoeda(n);
+  }
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  /* HTML da barra (dashboard e versão compacta no Acumulado do mês). */
+  function htmlBarra(bar, opt) {
+    opt = opt || {};
+    bar = bar || barraMes(0);
+    var L = LIMITES, compact = !!opt.compact;
+    var titulo = opt.titulo || (compact ? "Fretes contratados no mês" : "Acumulado de fretes no mês");
+    var segs = Math.round(L.ESCALA / L.FAIXA), i, h = "", ini, fim, cheio, parte, left;
+    var cls = "ft-gauge" + (compact ? " compact" : "") + (bar.alerta ? " alerta " + bar.alerta : "") + " faixa-" + bar.id;
+    h += '<div class="' + cls + '" style="--ft-cor:' + escHtml(bar.cor) + ';--ft-pct:' + bar.pct + '%" data-faixa="' + escHtml(bar.id) + '">';
+    h += '<div class="ft-gauge-topo"><div class="ft-gauge-tit">' + escHtml(titulo) + ' <b>' + escHtml(fmtMoeda(bar.valor)) + "</b></div>";
+    h += '<div class="ft-gauge-pct">' + (bar.excedente ? "acima da escala" : bar.pct.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) + "%") + "</div></div>";
+    h += '<div class="ft-gauge-trilha" role="progressbar" aria-valuemin="0" aria-valuemax="' + L.ESCALA + '" aria-valuenow="' + bar.valor + '" aria-label="' + escHtml(titulo) + '">';
+    for (i = 0; i < segs; i++) {
+      ini = i * L.FAIXA;
+      fim = (i + 1) * L.FAIXA;
+      cheio = bar.valor >= fim ? 100 : (bar.valor <= ini ? 0 : Math.min(100, ((bar.valor - ini) / L.FAIXA) * 100));
+      parte = faixaDe(fim - 0.01);
+      h += '<span class="ft-seg faixa-' + parte.id + (cheio > 0 && cheio < 100 ? " atual" : "") + (cheio >= 100 ? " cheio" : "") + '" style="--seg-cor:' + parte.cor + '"><i style="width:' + cheio + '%;background:' + parte.fundo + '"></i></span>';
+    }
+    h += "</div>";
+    h += '<div class="ft-gauge-marcas"><span>0</span>';
+    for (i = 0; i < bar.marcas.length; i++) {
+      left = (bar.marcas[i] / L.ESCALA) * 100;
+      h += '<span class="mk' + (bar.marcas[i] === L.ALERTA || bar.marcas[i] === L.CRITICO ? " mk-limite" : "") + '" style="left:' + left + '%">' + escHtml(fmtMil(bar.marcas[i])) + "</span>";
+    }
+    h += "</div>";
+    if (bar.excedente) h += '<div class="ft-gauge-exc">+' + escHtml(fmtMoeda(bar.excedente)) + " acima da escala de " + escHtml(fmtMoeda(L.ESCALA)) + " (barra cheia)</div>";
+    if (bar.alerta) h += '<div class="ft-alerta ' + bar.alerta + '" role="status">⚠ ' + escHtml(bar.textoAlerta) + "</div>";
+    else if (!compact) h += '<div class="ft-gauge-sub">Faixa ' + escHtml(bar.nomeFaixa) + " · régua até " + escHtml(fmtMoeda(L.ESCALA)) + " · alerta acima de " + escHtml(fmtMoeda(L.ALERTA)) + "</div>";
+    h += "</div>";
+    return h;
   }
   function csvCampo(s) {
     s = String(s == null ? "" : s);
@@ -251,6 +407,17 @@
     unicos: unicos,
     snapshot: snapshot,
     semearDemo: semearDemo,
+    ajustarDemo: ajustarDemo,
+    LIMITES: LIMITES,
+    FAIXAS: FAIXAS,
+    faixaDe: faixaDe,
+    barraMes: barraMes,
+    ultimoDiaMes: ultimoDiaMes,
+    periodoMes: periodoMes,
+    kpisMes: kpisMes,
+    evolucaoDiaria: evolucaoDiaria,
+    fmtMil: fmtMil,
+    htmlBarra: htmlBarra,
     csvExtrato: csvExtrato
   };
 });

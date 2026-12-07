@@ -59,3 +59,63 @@ assert.strictEqual(F.horaSP(t0), "09:00");
 assert.strictEqual(F.dataHoraSP(t0), "07/12/2026 09:00");
 
 console.log("heitor-fretes-calc.test.js ok");
+
+// Barra de acumulado (faixas a cada 5k; alerta > 20k; crítico > 25k)
+assert.strictEqual(F.LIMITES.FAIXA, 5000);
+assert.strictEqual(F.LIMITES.ALERTA, 20000);
+assert.strictEqual(F.LIMITES.CRITICO, 25000);
+assert.strictEqual(F.LIMITES.ESCALA, 30000);
+assert.strictEqual(F.faixaDe(0).id, "verde");
+assert.strictEqual(F.faixaDe(5000).id, "verde");
+assert.strictEqual(F.faixaDe(5000.01).id, "lima");
+assert.strictEqual(F.faixaDe(8000).id, "lima");
+assert.strictEqual(F.faixaDe(10000).id, "lima");
+assert.strictEqual(F.faixaDe(12000).id, "amarelo");
+assert.strictEqual(F.faixaDe(18000).id, "laranja");
+assert.strictEqual(F.faixaDe(20000).id, "laranja");
+assert.strictEqual(F.faixaDe(20000.01).id, "alerta");
+assert.strictEqual(F.faixaDe(22000).alerta, "atencao");
+assert.ok(/acima de R\$ 20 mil/.test(F.faixaDe(22000).texto));
+assert.strictEqual(F.faixaDe(25000).id, "alerta");
+assert.strictEqual(F.faixaDe(25000.01).id, "critico");
+assert.strictEqual(F.faixaDe(27000).alerta, "critico");
+assert.ok(/acima de R\$ 25 mil/.test(F.faixaDe(27000).texto));
+
+const b8 = F.barraMes(8000);
+assert.strictEqual(b8.id, "lima");
+assert.strictEqual(b8.alerta, "");
+assert.strictEqual(b8.excedente, 0);
+assert.ok(Math.abs(b8.pct - 8000 / 30000 * 100) < 0.05);
+
+const b22 = F.barraMes(22000);
+assert.strictEqual(b22.alerta, "atencao");
+const b27 = F.barraMes(27000);
+assert.strictEqual(b27.alerta, "critico");
+assert.strictEqual(b27.pct, 90);
+const b40 = F.barraMes(35000);
+assert.strictEqual(b40.pct, 100);
+assert.strictEqual(b40.excedente, 5000);
+
+const html = F.htmlBarra(b22, { compact: false });
+assert.ok(html.indexOf("ft-gauge") >= 0);
+assert.ok(html.indexOf("Atenção: frete acima de R$ 20 mil") >= 0);
+assert.ok(html.indexOf("faixa-alerta") >= 0 || html.indexOf("alerta atencao") >= 0);
+
+const k = F.kpisMes(dez);
+assert.strictEqual(k.n, 3);
+assert.strictEqual(k.media, F.arred2(1270.5 / 3));
+assert.strictEqual(k.maiorObra.nome, "Residencial Alfa");
+
+const ev = F.evolucaoDiaria(dez, "2026-12");
+assert.strictEqual(ev.length, 31);
+assert.strictEqual(ev[0].dia, 1);
+assert.strictEqual(ev[0].valor, 1150.5); // 01/12: 800 + 350,50
+assert.strictEqual(ev[4].valor, 120); // 05/12
+assert.strictEqual(ev[30].acum, 1270.5);
+
+const demo8 = F.lista(F.semearDemo("2026-12-07", 8000));
+assert.strictEqual(F.totais(demo8).valor, 8000);
+const demo22 = F.lista(F.semearDemo("2026-12-07", 22000));
+assert.strictEqual(F.totais(demo22).valor, 22000);
+
+console.log("faixas e barra ok");

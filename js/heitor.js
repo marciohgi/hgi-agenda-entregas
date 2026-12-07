@@ -250,9 +250,8 @@
     h += '<div class="hz-acum-l"><div class="hz-acum-rot">Previsão de recebimento em ' + esc(MESES[+prox.slice(5, 7) - 1]) + " <b>" + esc(brl(tm.total)) + "</b><em>" + pct(tm.total, META * 4) + "%</em></div>" + barra(tm.total, META * 4, tm.real) + '<div class="hz-acum-sub">vem do faturado em ' + esc(mes3(mesSel)) + "; o previsto só entra se a entrega e a NF-e acontecerem</div></div>";
     var ft = totaisFretesMes(mesSel);
     var ftPct = tm.total ? pct(ft.valor, tm.total) : null;
-    h += '<div class="hz-acum-l hz-acum-frete"><div class="hz-acum-rot">Fretes contratados no mês <b>' + esc(brl(ft.valor)) + "</b>" + (ftPct != null ? "<em>" + ftPct + "%</em>" : "") + "</div>";
-    var fp = tm.total ? Math.min(100, (ft.valor / tm.total) * 100) : 0;
-    h += '<div class="hz-barra">' + (tm.total ? '<i class="hz-barra-real" data-w="' + fp + '"></i>' : "") + "</div>";
+    var ftBar = window.HGIFretes ? HGIFretes.htmlBarra(HGIFretes.barraMes(ft.valor), { compact: true, titulo: "Fretes contratados no mês" }) : "";
+    h += '<div class="hz-acum-l hz-acum-frete">' + ftBar;
     h += '<div class="hz-acum-sub">' + ft.n + " frete" + (ft.n === 1 ? "" : "s") + " lançado" + (ft.n === 1 ? "" : "s") + " neste mês" + (ftPct != null ? " · " + ftPct + "% do faturado do mês" : (tm.total ? "" : " · sem faturado no mês para comparar")) + "</div></div>";
     h += '<div class="hz-mini">' + M.semanas.map(function (p, i) {
       return '<div class="hz-mini-c"><span>S' + p.s.n + "</span><b>" + esc(k(p.total)) + "</b><small>recebe " + esc(mes3(prox)) + " S" + p.s.n + "</small></div>";
@@ -368,7 +367,10 @@
     HGIDados.escutar("entregas", function (v) { ents = v || {}; pintar(); }, negou);
     HGIDados.escutar("empreendimentos", function (v) { emps = v || {}; pintar(); }, function () { emps = {}; pintar(); });
     function aplicarFretes(v) { fretesLanc = v || {}; pintar(); }
-    if (HGI.exemplo && window.HGIFretes) aplicarFretes(HGIFretes.semearDemo(calc.hojeSP()));
+    if (HGI.exemplo && window.HGIFretes) {
+      var alvo = /(?:\?|&)ftbarra=(\d+(?:[.,]\d+)?)(?:&|$)/.exec(location.search);
+      aplicarFretes(HGIFretes.semearDemo(calc.hojeSP(), alvo ? HGIFretes.moeda(alvo[1]) : null));
+    }
     else if (!HGI.exemplo && window.firebase) {
       firebase.database().ref("fretes/lancamentos").on("value", function (s) { aplicarFretes(s.val()); }, function () { aplicarFretes({}); });
     }
