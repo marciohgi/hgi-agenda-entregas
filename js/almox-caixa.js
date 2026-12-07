@@ -489,6 +489,7 @@
       gravando = false;
       var quando = A.dataHoraSP(Date.now());
       linhas = [];
+      montarDados(); // limpa NF/obra: a próxima remessa começa em branco
       pintarLista();
       mostrarUltimo("✔ <b>" + r.nl + " lançamento" + (r.nl === 1 ? "" : "s") + " gravado" + (r.nl === 1 ? "" : "s") + "</b> · " + A.fmtQtd(r.resumo.qtd) + " un" + (entrada ? " · " + A.fmtMoeda(r.resumo.valor) : "") + " · " + esc(quando), "ok");
       I.aviso((entrada ? "Entrada" : "Retirada") + " gravada: " + r.nl + " lançamento" + (r.nl === 1 ? "" : "s"));
