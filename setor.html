@@ -7,8 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Produção · Setor · Grupo HGI</title>
-<link rel="stylesheet" href="css/lider.css?v=20261207-1055">
-<link rel="stylesheet" href="css/setor.css?v=20261207-1055">
+<link rel="stylesheet" href="css/lider.css?v=20261207-1130">
+<link rel="stylesheet" href="css/setor.css?v=20261207-1130">
 </head>
 <body>
 <!-- Página de lançamento dos SETORES (corte de fio, corte de mangueira, integração, acabamento, qualidade).
@@ -58,15 +58,17 @@
 
 <!-- obra (integração, acabamento, qualidade) -->
 <main id="sx-escolher" class="ld-tela" hidden>
-  <h2>Em qual obra você está?</h2>
-  <p class="ld-sub">Toque na obra. Ela fica marcada até você finalizar ou trocar.</p>
+  <h2 id="sx-esc-titulo">Em qual obra você está?</h2>
+  <p class="ld-sub" id="sx-esc-sub">Toque na obra. Ela fica marcada até você finalizar ou trocar.</p>
+  <p class="sx-novo-fech" id="sx-novo-fech-1" role="status" hidden></p>
+  <p class="sx-cadeia-erro" id="sx-falha-leitura" role="alert" hidden></p>
   <div id="sx-obras" class="ld-obras"></div>
   <div id="sx-finais-obra-box" class="sx-finais-obra" hidden>
     <label>Final ou finais<input type="text" id="sx-finais-obra" maxlength="120" placeholder="Ex.: 01, 02, 05" autocomplete="off"></label>
     <p class="sx-dica">Fica marcado com a obra até você trocar.</p>
     <p class="ld-erro" id="sx-erro-finais" role="alert"></p>
   </div>
-  <details class="ld-outra">
+  <details class="ld-outra" id="sx-outra-box">
     <summary>Obra não está na lista</summary>
     <form id="sx-form-outra">
       <label>Nome da obra<input type="text" id="sx-outra-nome" maxlength="80" required></label>
@@ -147,6 +149,8 @@
     </form>
     <button type="button" class="ld-link" id="sx-trocar-finais">Trocar finais</button>
   </div>
+  <p class="sx-novo-fech" id="sx-novo-fech-2" role="status" hidden></p>
+  <p class="sx-cadeia-erro" id="sx-falha-leitura-2" role="alert" hidden></p>
   <div id="sx-cadeia" class="sx-cadeia" hidden>
     <p class="sx-cadeia-tit" id="sx-cadeia-tit"></p>
     <div class="sx-cadeia-grade" id="sx-cadeia-grade"></div>
@@ -156,10 +160,12 @@
     <button type="button" class="ld-mais ld-mais-hall" id="sx-mais-hall" data-unidade="hall">
       <span class="ld-mais-mais" id="sx-mais-hall-mais">+1</span>
       <span class="ld-mais-txt" id="sx-mais-hall-txt">Mais um hall</span>
+      <small class="sx-mais-aviso" id="sx-mais-hall-aviso" hidden></small>
     </button>
     <button type="button" class="ld-mais ld-mais-apto" id="sx-mais-laje" data-unidade="laje">
       <span class="ld-mais-mais" id="sx-mais-laje-mais">+1</span>
       <span class="ld-mais-txt" id="sx-mais-laje-txt">Mais uma laje</span>
+      <small class="sx-mais-aviso" id="sx-mais-laje-aviso" hidden></small>
     </button>
     <button type="button" class="ld-mais sx-btn-ronda" id="sx-ronda-un" hidden>
       <span class="ld-mais-txt">Ronda</span>
@@ -242,11 +248,11 @@
 <footer class="ld-pe">
   <button type="button" class="ld-link" id="sx-trocar-setor" hidden>Trocar setor</button>
   <button type="button" class="ld-link" id="sx-sair" hidden>Sair</button>
-  <p class="sx-versao">v20261207-1055</p>
+  <p class="sx-versao">v20261207-1130</p>
 </footer>
 
-<script src="js/firebase-config.js?v=20261207-1055"></script>
-<script src="js/setor-calc.js?v=20261207-1055"></script>
-<script src="js/setor.js?v=20261207-1055"></script>
+<script src="js/firebase-config.js?v=20261207-1130"></script>
+<script src="js/setor-calc.js?v=20261207-1130"></script>
+<script src="js/setor.js?v=20261207-1130"></script>
 </body>
 </html>

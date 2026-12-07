@@ -39,7 +39,7 @@
     st.off.push(function () { r4.off("value", f4); });
   }
   /* Cadeia fechado → acabado → revisado: acumulado por obra dos últimos 90 dias (não só do dia aberto). */
-  function recalcCadeia() { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet }); pintar(); }
+  function recalcCadeia() { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obrasLid }); pintar(); }
   function ouvirCadeia() {
     var ini = S.diaSP(Date.now() - 90 * 86400000);
     var rF = db("producaoLideres/eventos").orderByKey().startAt(ini), rS = db("producaoSetores/eventos").orderByKey().startAt(ini);
@@ -52,7 +52,7 @@
     var refs = [["setores", "setores"], ["lideres", "lideres"], ["producaoLideres/obras", "obrasLid"], ["producaoSetores/config", "cfg"]];
     var offs = refs.map(function (r) {
       var ref = db(r[0]);
-      var fn = ref.on("value", function (s) { st[r[1]] = s.val() || {}; pintar(); }, function () {});
+      var fn = ref.on("value", function (s) { st[r[1]] = s.val() || {}; if (r[1] === "obrasLid") recalcCadeia(); else pintar(); }, function () {});
       return function () { ref.off("value", fn); };
     });
     (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { offs.forEach(function (f) { f(); }); st.off.splice(0).forEach(function (x) { try { x(); } catch (e) {} }); });
@@ -107,7 +107,7 @@
       '<p class="ps-regra">Fechamento: os lançamentos dos líderes são corrigidos na tela Correção. Aqui a diretoria pode apagar um lançamento errado dos outros setores.</p></section>' +
       '<section class="ps-sec ps-det"><h3>Como os números são calculados</h3><p class="ps-regra">' +
       '<b>Barra de 12 segmentos:</b> com meta cadastrada = realizado no dia ÷ meta (fechamento: 50 apartamentos/dia, informada pelo Márcio; as outras a diretoria cadastra em “Metas e erros”). Sem meta, a barra enche conforme a parte de cada pessoa no total do setor (uma cor por pessoa); sem lançamento fica vazia.<br>' +
-      '<b>Gráfico de cada setor:</b> linha acumulada por pessoa ao longo do dia (corte: páginas; integração e acabamento: lajes; fechamento: apartamentos; qualidade: avaliações). Passe o mouse ou toque nos pontos para ver hora e obra; toque no nome na legenda para esconder ou mostrar a linha; toque no cartão do setor para abrir o detalhe do dia.<br>' +
+      '<b>Gráfico de cada setor:</b> linha acumulada por pessoa ao longo do dia (corte: páginas; integração: lajes; acabamento: imóveis; fechamento: apartamentos; qualidade: avaliações). Passe o mouse ou toque nos pontos para ver hora e obra; toque no nome na legenda para esconder ou mostrar a linha; toque no cartão do setor para abrir o detalhe do dia.<br>' +
       '<b>Corte:</b> cada “Fim de página” ou “Fim da planilha” = 1 página. Tempo por página = do fim da página anterior (ou do começo da planilha) até o toque. Tempo por planilha = do “Começar planilha” ao “Fim da planilha”.<br>' +
       '<b>Integração, acabamento e qualidade:</b> tempo por laje/hall/avaliação = do lançamento anterior da mesma pessoa no dia (ou da escolha da obra, se foi hoje) até o toque. <b>Fechamento:</b> intervalo entre lançamentos do mesmo líder no dia.<br>' +
       '<b>Pausas e intervalos curtos:</b> intervalos acima de 2 h (almoço, parada) ou abaixo de 1 min (toques em sequência ou correção) não entram na média de tempo; a peça conta na produção normalmente. Sem intervalo confiável, o tempo médio não é exibido.<br>' +
@@ -115,7 +115,7 @@
       '<b>Resumo no cartão:</b> o texto da caixa do setor é o resumo do dia. No fechamento, na integração e no acabamento a produção também aparece agrupada por obra (nome e quantidade só como estão no cadastro ou no lançamento), com o que cada pessoa fez naquela obra, finais quando houver, tempo médio e o status do turno na coluna da equipe. Obra que não foi lançada nem marcada no cadastro não é inventada.<br>' +
       '<b>Zoom da tela:</b> o acompanhamento é desenhado num palco 1920×1080 e escala inteiro (textos, números, barras, gráficos e o dock) para caber na janela, na tela cheia e no Modo TV, inclusive com o zoom do navegador. Em telas grandes (TV 4K) tudo fica proporcionalmente maior.<br>' +
       '<b>Turno:</b> cada pessoa inicia e encerra o turno no celular. No painel aparece “em turno desde HH:MM”, “turno encerrado” ou “não iniciou”, com as horas do dia e, se fizer sentido (pelo menos 10 min de turno e alguma produção), a produtividade por hora de turno. Lançar sem ter iniciado o turno continua liberado (não trava a produção).<br>' +
-      '<b>Cadeia da produção:</b> o que conta como produzido é o <b>fechamento</b> (lançamentos dos líderes, meta de 50 apartamentos/dia). O <b>acabamento</b> trabalha sobre o que foi fechado e a <b>qualidade</b> sobre o que foi acabado: os lançamentos dessas duas etapas <b>não somam</b> na produção e não têm meta própria. Por obra e tipo (apto/laje ou hall), o acumulado acabado não passa do fechado e o revisado não passa do acabado (o celular bloqueia o lançamento que passar). “Saldo” = o que ainda falta para a etapa seguinte.<br>' +
+      '<b>Cadeia da produção:</b> o que conta como produzido é o <b>fechamento</b> (lançamentos dos líderes, meta de 50 apartamentos/dia). O <b>acabamento</b> trabalha sobre o que foi fechado e a <b>qualidade</b> sobre o que foi acabado: os lançamentos dessas duas etapas <b>não somam</b> na produção e não têm meta própria. Por obra e tipo (imóvel ou hall), o acumulado acabado não passa do menor valor entre o fechado e o planejado no cadastro da obra, e o revisado não passa do acabado (o celular bloqueia o lançamento que passar). “Saldo” = o que ainda falta para a etapa seguinte.<br>' +
       '<b>Origem:</b> toques no celular, lidos ao vivo do banco. O checklist do tablet do fechamento não entra aqui (fica só no aparelho). Nada é estimado.<br>' +
       '<b>Rondas:</b> a qualidade registra uma ronda por setor (com ou sem erros). Na caixa de cada setor aparece o total de rondas do dia e os erros encontrados ali, por tipo. Na faixa da qualidade: total de rondas e o setor com mais erros (em empate, o primeiro da ordem de produção).<br>' +
       '<b>Tela sempre acesa:</b> no Modo TV e na tela cheia o painel pede ao navegador para não apagar a tela (aparece “Tela sempre acesa”). Se o navegador não aceitar, usa um vídeo mudo e minúsculo em loop. A política do Windows (domínio/TI) e as opções de energia podem prevalecer; nesse caso, em Configurações > Sistema > Energia > Tela e suspensão, escolha Nunca.<br>' +
@@ -487,7 +487,7 @@
   function realizadoTxt(l) {
     var t = l.realizado + " " + (l.realizado === 1 ? l.un : l.unPl);
     if (l.tipo === "corte") t += " · " + plural(l.planilhasFim || 0, "planilha concluída", "planilhas concluídas");
-    else if (l.tipo === "qualidade") t = plural(l.realizado, "avaliação", "avaliações") + " · " + (l.lajes || 0) + " lajes · " + (l.halls || 0) + " halls";
+    else if (l.tipo === "qualidade") t = plural(l.realizado, "avaliação", "avaliações") + " · " + (l.lajes || 0) + " imóveis · " + (l.halls || 0) + " halls";
     else if (l.halls) t += " · " + plural(l.halls, "hall", "halls");
     return t;
   }
@@ -510,7 +510,7 @@
     var cols = modo === "acabamento" ? [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo", "saldoAcabar"]]
       : modo === "qualidade" ? [["Acabado", "acabado"], ["Revisado", "revisado"], ["Saldo", "saldoRevisar"]]
       : [["Fechado", "fechado"], ["Acabado", "acabado"], ["Saldo a acabar", "saldoAcabar"], ["Revisado", "revisado"], ["Saldo a revisar", "saldoRevisar"]];
-    var tipos = [["apto", "Aptos/lajes"], ["hall", "Halls"]];
+    var tipos = [["apto", "Imóveis"], ["hall", "Halls"]];
     var temHall = obras.some(function (o) { return cols.some(function (k) { return o[k[1]].hall > 0; }); });
     if (!temHall) tipos = [tipos[0]];
     var h = '<div class="ps-tab-wrap"><table class="ps-tab ps-cadtab"><thead><tr><th rowspan="2">Obra</th>';
@@ -520,7 +520,7 @@
     h += "</tr></thead><tbody>";
     obras.forEach(function (o) {
       var exc = o.excedeAcabado.apto + o.excedeAcabado.hall + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
-      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto + o.excedeAcabado.hall ? "fechado" : "acabado") + "</span>" : "") + "</td>";
+      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto + o.excedeAcabado.hall ? (o.excedeFechado.apto + o.excedeFechado.hall ? "fechado" : "planejado") : "acabado") + "</span>" : "") + "</td>";
       tipos.forEach(function (t) {
         cols.forEach(function (k) {
           var v = o[k[1]][t[0]];
@@ -537,7 +537,7 @@
   }
   function pintarCadeiaSecao() {
     var el = document.getElementById("ps-cadeia"); if (!el) return;
-    el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento. Acabamento e qualidade são etapas dos mesmos aptos/lajes/halls: o acabado não passa do fechado e o revisado não passa do acabado. Casamento por nome da obra (sem acento ou maiúscula).</p>';
+    el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento. Acabamento e qualidade são etapas dos mesmos imóveis/halls: o acabado não passa do fechado e o revisado não passa do acabado. Casamento por nome da obra (sem acento ou maiúscula).</p>';
   }
 
   function pintar() {
@@ -911,7 +911,7 @@
     var rn = S.resumoRondas(st.rondas);
     var mais = rn.maisErros;
     document.getElementById("ps-qfaixa").innerHTML = '<span class="ps-qrot">Qualidade</span>' +
-      it("Avaliações", q.inspecoes + ' <small>' + q.lajes + " lajes · " + q.halls + " halls</small>") +
+      it("Avaliações", q.inspecoes + ' <small>' + q.lajes + " imóveis · " + q.halls + " halls</small>") +
       it("Peso", q.comPeso ? dec(q.pesoTotal) + " kg <small>médio " + dec(q.pesoMedio) + " kg</small>" : "—") +
       it("Retrabalho", q.retrabalhoPct == null ? "—" : dec(q.retrabalhoPct) + "% <small>" + q.comRetrabalho + " de " + q.inspecoes + "</small>") +
       it("Erros", q.erros + (q.errosPorInspecao == null ? "" : " <small>" + dec(q.errosPorInspecao) + " por avaliação</small>")) +
@@ -924,7 +924,7 @@
     var q = S.resumoQualidade(st.evs), nomes = nomesErros();
     var kp = function (rot, val, sub) { return '<div class="ps-kpi"><span>' + rot + "</span><b>" + val + "</b><small>" + (sub || "") + "</small></div>"; };
     var h = '<div class="ps-kpis">' +
-      kp("Avaliações", q.inspecoes, q.lajes + " lajes · " + q.halls + " halls") +
+      kp("Avaliações", q.inspecoes, q.lajes + " imóveis · " + q.halls + " halls") +
       kp("Peso total", q.comPeso ? dec(q.pesoTotal) + " kg" : "—", q.comPeso ? "médio " + dec(q.pesoMedio) + " kg (" + q.comPeso + " com peso)" : "nenhum peso informado") +
       kp("Retrabalho", q.retrabalhoPct == null ? "—" : dec(q.retrabalhoPct) + "%", q.comRetrabalho + " de " + q.inspecoes + " avaliações") +
       kp("Erros", q.erros, q.errosPorInspecao == null ? "" : dec(q.errosPorInspecao) + " por avaliação · " + q.semErro + " sem erro") + "</div>";
@@ -966,9 +966,9 @@
     if (e.tipo === "fim") return "fim da planilha (pág " + e.pagina + " de " + e.paginas + ") · " + (e.obra || "");
     if (e.tipo === "inspecao") {
       var n = nomesErros(), t = Object.keys(e.tiposErro || {}).map(function (k) { return (n[k] || k) + " " + e.tiposErro[k]; }).join(", ");
-      return "avaliou " + (e.unidade === "hall" ? "hall" : "laje") + " · " + (e.obra || "") + (e.peso != null ? " · " + dec(e.peso) + " kg" : "") + " · " + (e.retrabalho ? "com retrabalho" : "sem retrabalho") + " · " + (e.erros ? plural(e.erros, "erro", "erros") + (t ? " (" + t + ")" : "") : "sem erro") + (e.obs ? " · “" + e.obs + "”" : "");
+      return "avaliou " + (e.unidade === "hall" ? "hall" : "imóvel") + " · " + (e.obra || "") + (e.peso != null ? " · " + dec(e.peso) + " kg" : "") + " · " + (e.retrabalho ? "com retrabalho" : "sem retrabalho") + " · " + (e.erros ? plural(e.erros, "erro", "erros") + (t ? " (" + t + ")" : "") : "sem erro") + (e.obs ? " · “" + e.obs + "”" : "");
     }
-    return "+1 " + (e.unidade === "hall" ? "hall" : "laje") + " · " + (e.obra || "");
+    return "+1 " + (e.unidade === "hall" ? "hall" : (e.setor === "acabamento" ? "imóvel" : "laje")) + " · " + (e.obra || "");
   }
   function pintarLancamentos() {
     var arr = S.lista(st.evs).filter(function (e) { return !st.filtro || e.setor === st.filtro; }).reverse();

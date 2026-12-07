@@ -56,3 +56,20 @@ select:focus{outline:none;border-color:#E87731}
 .sx-cadeia-grade b.zero{color:#B00020}
 .sx-cadeia-erro{margin:10px 0;padding:12px 14px;border-radius:12px;background:#B00020;color:#fff;font-weight:700;font-size:16px;line-height:1.35}
 .ld-mais.esgotado{opacity:.45}
+
+/* v2 (07/12): tela guiada pelo etapa anterior */
+.sx-novo-fech{margin:8px 0;padding:12px 14px;border-radius:12px;background:#E87731;color:#000;font-weight:800;font-size:16px;line-height:1.3;animation:sxNovo 1.2s ease-out 3}
+@keyframes sxNovo{0%{box-shadow:0 0 0 0 rgba(232,119,49,.9)}100%{box-shadow:0 0 0 18px rgba(232,119,49,0)}}
+.ld-obras button.sx-guia{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left}
+.sx-guia b.sx-guia-nome{font-size:20px}
+.sx-guia .sx-guia-num{font-size:15px;font-variant-numeric:tabular-nums}
+.sx-guia .sx-guia-num em{font-style:normal;font-weight:800;color:#E87731}
+.sx-guia small{font-size:13px;opacity:.85}
+.sx-guia.novo{outline:3px solid #E87731;box-shadow:0 0 0 6px rgba(232,119,49,.35)}
+.sx-guia.novo .sx-guia-tag{display:inline-block;background:#E87731;color:#000;font-weight:900;font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px}
+.sx-guia.completo{opacity:.5}
+.sx-guia-sep{margin:14px 0 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#aaa}
+.ld-mais:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.5)}
+.sx-mais-aviso{font-size:14px;font-weight:700;margin-top:2px}
+.ld-mais.esgotado,.ld-mais:disabled{background:#1b1b1b !important;color:#777 !important;border:2px dashed #555 !important;box-shadow:none !important;opacity:1;filter:none}
+.ld-mais.esgotado *,.ld-mais:disabled *{color:#8a8a8a !important}

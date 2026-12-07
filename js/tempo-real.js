@@ -60,8 +60,8 @@
       if (e.tipo === "inicio") { r.tipo = "início de planilha"; r.cat = "corte"; r.detalhe.push("finais " + (e.finais || "—") + " · " + plural(+e.paginas || 0, "página", "páginas")); r.qtd = 0; }
       else if (e.tipo === "pagina") { r.tipo = "página"; r.cat = "corte"; r.qtd = 1; r.detalhe.push("pág " + e.pagina + " de " + e.paginas + (e.finais ? " · finais " + e.finais : "")); }
       else if (e.tipo === "fim") { r.tipo = "fim da planilha"; r.cat = "corte"; r.qtd = 1; r.detalhe.push("pág " + e.pagina + " de " + e.paginas + (e.finais ? " · finais " + e.finais : "")); }
-      else if (e.tipo === "inspecao") { r.tipo = e.unidade === "hall" ? "hall (avaliação)" : "laje (avaliação)"; r.cat = "avaliacao"; r.detalhe.push(e.retrabalho ? "com retrabalho" : "sem retrabalho", e.erros ? plural(e.erros, "erro", "erros") : "sem erro"); if (e.peso != null) r.detalhe.push(String(e.peso).replace(".", ",") + " kg"); }
-      else { r.tipo = e.unidade === "hall" ? "hall" : "laje"; r.cat = e.unidade === "hall" ? "hall" : "laje"; if (e.finais) r.detalhe.push("finais " + e.finais); }
+      else if (e.tipo === "inspecao") { r.tipo = e.unidade === "hall" ? "hall (avaliação)" : "imóvel (avaliação)"; r.cat = "avaliacao"; r.detalhe.push(e.retrabalho ? "com retrabalho" : "sem retrabalho", e.erros ? plural(e.erros, "erro", "erros") : "sem erro"); if (e.peso != null) r.detalhe.push(String(e.peso).replace(".", ",") + " kg"); }
+      else { var acab = e.setor === "acabamento"; r.tipo = e.unidade === "hall" ? "hall" : (acab ? "imóvel" : "laje"); r.cat = e.unidade === "hall" ? "hall" : (acab ? "imovel" : "laje"); if (e.finais) r.detalhe.push("finais " + e.finais); }
       rows.push(r);
     });
     Object.keys(st.lidEv || {}).forEach(function (k) {
@@ -80,7 +80,7 @@
     rows.sort(function (a, b) { return b.ts - a.ts || (a.id < b.id ? 1 : -1); });
     return rows;
   }
-  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["laje", "Lajes"], ["hall", "Halls"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"]];
+  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["imovel", "Imóveis (acabamento)"], ["laje", "Lajes (integração)"], ["hall", "Halls"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"]];
   function filtrar(rows) {
     var f = st.f;
     return rows.filter(function (r) {

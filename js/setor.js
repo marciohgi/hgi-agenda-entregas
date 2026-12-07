@@ -7,7 +7,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261207-1055";
+  var VERSAO = "20261207-1130";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
@@ -37,15 +37,22 @@
   }
   function def() { return S.setorDef(setorAtual()); }
 
-  /* versão nova publicada: recarrega uma vez */
-  try {
-    fetch("versao.json?cb=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (!j || !j.versao || j.versao === VERSAO) return;
-      var k = "hgi-setor-recarregou-" + j.versao;
-      if (sessionStorage.getItem(k)) return;
-      sessionStorage.setItem(k, "1"); location.reload();
-    }).catch(function () {});
-  } catch (e) {}
+  /* versão nova publicada: recarrega uma vez por versão. Confere ao abrir, ao voltar para o app e a cada 2 min (aba aberta o dia todo não fica com o código velho).
+     Não recarrega no meio de uma avaliação da qualidade ou de uma ronda. */
+  function conferirVersao() {
+    try {
+      fetch("versao.json?cb=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || !j.versao || j.versao === VERSAO) return;
+        if (st.inspecao || st.ronda) return;
+        var k = "hgi-setor-recarregou-" + j.versao;
+        if (sessionStorage.getItem(k)) return;
+        sessionStorage.setItem(k, "1"); location.reload();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  conferirVersao();
+  setInterval(conferirVersao, 120000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") conferirVersao(); });
 
   function carregarSdk() {
     return new Promise(function (resolve, reject) {
@@ -133,10 +140,10 @@
       pintarQuem();
       pintar();
     }, function () { $("sx-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro."; mostrar("sx-sem-acesso"); });
-    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (st.perfil) pintar(); }, function () { st.obras = {}; });
+    ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (st.cadeiaLigada) recalcCadeia(); if (st.perfil) pintar(); }, function () { st.obras = {}; });
     ouvir(db("producaoSetores/config/errosQualidade"), "value", function (s) { st.erros = s.val() || null; }, function () {});
     ouvirDia();
-    setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); }, 5000);
+    setInterval(function () { if (st.dia !== hoje()) ouvirDia(); atualizarDesfazer(); if (st.cadeiaLigada) { pintarCadeia(); } }, 5000);
   }
   var offDia = null;
   function ouvirDia() {
@@ -210,6 +217,8 @@
     });
   }
   function pintarObras() {
+    if (etapaAtual()) { pintarObrasGuiadas(); return; }
+    $("sx-esc-titulo").textContent = "Em qual obra você está?"; $("sx-esc-sub").textContent = "Toque na obra. Ela fica marcada até você finalizar ou trocar."; $("sx-outra-box").hidden = false;
     var box = $("sx-obras"); box.innerHTML = "";
     var ids = listaObras();
     if (!ids.length) { var p = document.createElement("p"); p.className = "vazio"; p.textContent = "A lista da semana ainda não chegou. Use “Obra não está na lista”."; box.appendChild(p); }
@@ -269,21 +278,46 @@
   var JANELA_CADEIA_DIAS = 90;
   function ligarCadeia(p) {
     if (st.cadeiaLigada || !(p && p.setores && (p.setores.acabamento === true || p.setores.qualidade === true))) return;
-    st.cadeiaLigada = true; st.cadFech = {}; st.cadSet = {}; st.cadOk = { f: false, s: false }; st.cadErro = false; st.cadeia = null;
+    st.cadeiaLigada = true; st.cadFech = {}; st.cadSet = {}; st.cadOk = { f: false, s: false }; st.cadErro = false; st.cadeia = null; st.cadInicio = Date.now();
+    st.novoFech = null; st.obraNova = {}; st.idsVistos = null;
     var ini = S.diaSP(Date.now() - JANELA_CADEIA_DIAS * 86400000);
     ouvir(db("producaoLideres/eventos").orderByKey().startAt(ini), "value", function (s) { st.cadFech = s.val() || {}; st.cadOk.f = true; recalcCadeia(); }, function () { st.cadErro = true; recalcCadeia(); });
     ouvir(db("producaoSetores/eventos").orderByKey().startAt(ini), "value", function (s) { st.cadSet = s.val() || {}; st.cadOk.s = true; recalcCadeia(); }, function () { st.cadErro = true; recalcCadeia(); });
   }
-  function recalcCadeia() {
-    if (st.cadOk.f && st.cadOk.s) st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet });
-    pintarCadeia();
-  }
+  function falhaLeitura() { return !!(st.cadeiaLigada && !st.cadeia && (st.cadErro || Date.now() - st.cadInicio > 15000)); }
   function etapaAtual() { var d = def(); return d && d.etapa ? (d.id === "qualidade" ? "qualidade" : "acabamento") : ""; }
+  /* O que a etapa anterior lançou de novo (fechamento para o acabamento; acabamento para a qualidade) aparece na hora, com destaque. */
+  function eventosAnteriores() {
+    var et = etapaAtual();
+    if (et === "acabamento") return S.achatar(st.cadFech);
+    if (et === "qualidade") return S.achatar(st.cadSet).filter(function (e) { return e.setor === "acabamento" && e.tipo === "unidade"; });
+    return [];
+  }
+  function detectarNovos() {
+    var evs = eventosAnteriores(), et = etapaAtual();
+    if (!et || !(st.cadOk.f && st.cadOk.s)) return;
+    if (st.idsVistos == null) { st.idsVistos = {}; evs.forEach(function (e) { st.idsVistos[e.id] = 1; }); return; }
+    evs.forEach(function (e) {
+      if (st.idsVistos[e.id]) return;
+      st.idsVistos[e.id] = 1;
+      if (!(e.ts > agora() - 10 * 60000) || /^teste/i.test(String(e.nome || e.equipe || ""))) return;
+      var qtd = Number(e.qtd) || 1, quem = e.nome || e.equipe || (et === "acabamento" ? "o fechamento" : "o acabamento");
+      var un = e.unidade === "hall" ? (qtd === 1 ? "hall" : "halls") : (qtd === 1 ? "imóvel" : "imóveis");
+      st.novoFech = { ts: Date.now(), txt: "NOVO " + (et === "acabamento" ? "no fechamento" : "no acabamento") + ": " + quem + " " + (et === "acabamento" ? "fechou " : "acabou ") + qtd + " " + un + " em " + (e.obra || "obra") + " · " + hora(e.ts) };
+      st.obraNova[S.chaveObra(e.obra)] = Date.now();
+      try { if (navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch (x) {}
+    });
+  }
+  function recalcCadeia() {
+    if (st.cadOk.f && st.cadOk.s) { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obras }); detectarNovos(); }
+    pintarCadeia();
+    if (etapaAtual() && !$("sx-escolher").hidden) pintarObras();
+  }
   function checarCadeia(unidade) {
     var et = etapaAtual();
     if (!et) return { ok: true };
-    if (!st.cadeia) { status("Não consegui conferir o " + (et === "qualidade" ? "acabado" : "fechado") + " agora. Lançamento liberado.", "off"); return { ok: true, semConferencia: true }; }
-    return S.validarEtapa(st.cadeia, et, st.atual.obra, unidade, 1);
+    if (!st.cadeia) return { ok: false, msg: "Não consegui ler o " + (et === "qualidade" ? "acabado" : "fechamento") + " agora (sem sinal ou sem permissão). Lançamento BLOQUEADO. Confira o sinal e tente de novo; se continuar, avise o Márcio." };
+    return S.validarEtapa(st.cadeia, et, st.atual.obra, unidade, 1, st.atual.obraId);
   }
   function limparBloqueio() { var e = $("sx-cadeia-erro"); if (e) { e.hidden = true; e.textContent = ""; } }
   function bloquear(msg) {
@@ -293,27 +327,89 @@
     try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (x) {}
     try { e.scrollIntoView({ block: "center" }); } catch (x2) {}
   }
+  function pintarFaixaAviso() {
+    var et = etapaAtual();
+    var falha = et && falhaLeitura();
+    var msgF = "Não consegui ler o " + (et === "qualidade" ? "acabado" : "fechamento") + " (sem sinal ou sem permissão). Os lançamentos estão BLOQUEADOS até voltar. Feche e abra o app; se continuar, avise o Márcio.";
+    ["sx-falha-leitura", "sx-falha-leitura-2"].forEach(function (id) { var el = $(id); if (!el) return; el.hidden = !falha; el.textContent = falha ? msgF : ""; });
+    var nv = st.novoFech && Date.now() - st.novoFech.ts < 60000 ? st.novoFech.txt : "";
+    ["sx-novo-fech-1", "sx-novo-fech-2"].forEach(function (id) { var el = $(id); if (!el) return; el.hidden = !(et && nv); el.textContent = et && nv ? nv : ""; });
+  }
   function pintarCadeia() {
+    pintarFaixaAviso();
     var box = $("sx-cadeia"); if (!box) return;
     var et = etapaAtual();
     if (!et || !st.atual || !st.atual.obraId) { box.hidden = true; return; }
-    if (!st.cadeia) { box.hidden = false; $("sx-cadeia-tit").textContent = "Conferindo o " + (et === "qualidade" ? "acabado" : "fechado") + " da obra…"; $("sx-cadeia-grade").innerHTML = ""; return; }
     var qual = et === "qualidade";
-    var a = S.validarEtapa(st.cadeia, et, st.atual.obra, "laje", 1), h = S.validarEtapa(st.cadeia, et, st.atual.obra, "hall", 1);
-    $("sx-cadeia-tit").textContent = qual ? "Acabado → avaliado nesta obra" : "Fechado → acabado nesta obra";
-    var cab = qual ? ["Acabado", "Avaliado", "Disponível"] : ["Fechado", "Acabado", "Disponível"];
+    var botoes = [["laje", "sx-mais-laje"], ["hall", "sx-mais-hall"]];
+    if (!st.cadeia) {
+      box.hidden = false; $("sx-cadeia-tit").textContent = falhaLeitura() ? "Sem leitura do " + (qual ? "acabado" : "fechamento") : "Conferindo o " + (qual ? "acabado" : "fechamento") + " da obra…"; $("sx-cadeia-grade").innerHTML = "";
+      botoes.forEach(function (b) { $(b[1]).disabled = true; });
+      return;
+    }
+    var a = S.validarEtapa(st.cadeia, et, st.atual.obra, "laje", 1, st.atual.obraId), h = S.validarEtapa(st.cadeia, et, st.atual.obra, "hall", 1, st.atual.obraId);
+    var nomeEt = qual ? "qualidade" : "acabamento";
+    $("sx-cadeia-tit").textContent = qual ? "Acabado → avaliado nesta obra" : "Fechado → acabado nesta obra" + (a.planejado ? " · " + a.planejado + " planejados" : "");
+    var cab = qual ? ["Acabados", "Avaliados", "Falta"] : ["Fechados", "Acabados", "Falta"];
     function lin(rot, r) { return "<b>" + rot + "</b>" + "<b>" + r.limite + "</b><b>" + r.usado + "</b><b class=\"disp" + (r.disponivel === 0 ? " zero" : "") + "\">" + r.disponivel + "</b>"; }
-    $("sx-cadeia-grade").innerHTML = "<span></span><span>" + cab.join("</span><span>") + "</span>" + lin("Aptos/lajes", a) + lin("Halls", h);
+    $("sx-cadeia-grade").innerHTML = "<span></span><span>" + cab.join("</span><span>") + "</span>" + lin("Imóveis", a) + lin("Halls", h);
     box.hidden = false;
-    $("sx-mais-laje").classList.toggle("esgotado", a.disponivel === 0);
-    $("sx-mais-hall").classList.toggle("esgotado", h.disponivel === 0);
+    var completa = a.disponivel === 0 && h.disponivel === 0;
+    [[a, "sx-mais-laje", "Imóveis completos", "Mais um imóvel"], [h, "sx-mais-hall", qual ? "Halls completos" : (h.limite === 0 ? "Sem hall fechado" : "Halls completos"), "Mais um hall"]].forEach(function (x) {
+      var btn = $(x[1]), av = $(x[1] + "-aviso"), zero = x[0].disponivel === 0;
+      btn.disabled = zero;
+      btn.classList.toggle("esgotado", zero);
+      if (av) { av.hidden = !zero; av.textContent = completa ? (qual ? "Obra completa na qualidade" : "Obra completa no acabamento") + ((!qual && a.planejado && a.usado < a.planejado) ? " · aguardando novo fechamento" : (qual && a.planejado && a.limite < a.planejado ? " · aguardando novo acabamento" : "")) : (zero ? x[2] : ""); }
+    });
+  }
+  function pintarObrasGuiadas() {
+    var et = etapaAtual(), qual = et === "qualidade", box = $("sx-obras"); box.innerHTML = "";
+    $("sx-esc-titulo").textContent = qual ? "O que o acabamento já acabou" : "O que o fechamento já fechou";
+    $("sx-esc-sub").textContent = qual ? "Toque na obra para avaliar. Atualiza sozinho quando o acabamento lança mais." : "Toque na obra para dar baixa. Atualiza sozinho quando uma equipe fecha mais imóveis.";
+    $("sx-outra-box").hidden = true;
+    pintarFaixaAviso();
+    if (!st.cadeia) { var p0 = document.createElement("p"); p0.className = "vazio"; p0.textContent = falhaLeitura() ? "Sem leitura do " + (qual ? "acabado" : "fechamento") + ". Veja o aviso vermelho acima." : "Carregando o " + (qual ? "acabado" : "fechamento") + "…"; box.appendChild(p0); }
+    else {
+      var lst = S.listaGuiada(st.cadeia, et), ativas = lst.filter(function (x) { return !x.completo; }), feitas = lst.filter(function (x) { return x.completo; });
+      if (!lst.length) { var p1 = document.createElement("p"); p1.className = "vazio"; p1.textContent = qual ? "O acabamento ainda não lançou nada nos últimos 90 dias." : "O fechamento ainda não lançou nada nos últimos 90 dias."; box.appendChild(p1); }
+      var item = function (x) {
+        var b = document.createElement("button"); b.type = "button";
+        var novo = st.obraNova && st.obraNova[x.chave] && Date.now() - st.obraNova[x.chave] < 60000;
+        b.className = "sx-guia" + (x.completo ? " completo" : "") + (novo ? " novo" : "") + (st.atual.obraId && S.chaveObra(st.atual.obra) === x.chave ? " atual" : "");
+        var nome = document.createElement("b"); nome.className = "sx-guia-nome"; nome.textContent = x.obra;
+        if (novo) { var tg = document.createElement("span"); tg.className = "sx-guia-tag"; tg.textContent = "NOVO"; nome.appendChild(tg); }
+        b.appendChild(nome);
+        var n1 = document.createElement("span"); n1.className = "sx-guia-num";
+        var de = qual ? "acabados" : "fechados", fe = qual ? "Avaliados " : "Acabados ";
+        n1.innerHTML = fe + "<em>" + x.usado.apto + "</em> de " + x.base.apto + " imóveis · falta <em>" + x.saldo.apto + "</em>" + ((x.bruto.hall || x.usado.hall) ? " · halls " + x.usado.hall + " de " + x.base.hall + " (falta " + x.saldo.hall + ")" : "");
+        b.appendChild(n1);
+        var sm = document.createElement("small");
+        var bits = [];
+        if (x.planejado) bits.push(x.planejado + " planejados");
+        if (!qual && x.bruto.apto !== x.base.apto) bits.push("fechados " + x.bruto.apto + " (acima do planejado)");
+        if (x.ultimoPorTs) bits.push((qual ? "último acabado: " : "último fechamento: ") + (x.ultimoPor || "equipe") + " " + hora(x.ultimoPorTs));
+        if (x.completo) bits.unshift(qual ? "obra completa na qualidade" : "obra completa no acabamento");
+        sm.textContent = bits.join(" · ");
+        b.appendChild(sm);
+        if (!x.completo) b.onclick = function () { escolherObra(x.obraId || ("digitada-" + x.chave), x.obra); };
+        else b.disabled = true;
+        box.appendChild(b);
+      };
+      ativas.forEach(item);
+      if (feitas.length) { var sep = document.createElement("p"); sep.className = "sx-guia-sep"; sep.textContent = "Completas"; box.appendChild(sep); feitas.forEach(item); }
+    }
+    $("sx-cancelar-troca").hidden = !st.atual.obraId;
+    if ($("sx-ronda-obras")) $("sx-ronda-obras").hidden = !qual;
+    var acab = et === "acabamento";
+    $("sx-finais-obra-box").hidden = !acab;
+    if (acab) { if (!$("sx-finais-obra").value) $("sx-finais-obra").value = st.atual.finais || ""; $("sx-erro-finais").textContent = ""; }
   }
 
   function pintarUnidade() {
     var d = def(), q = d.tipo === "qualidade", acab = d && d.id === "acabamento";
     $("sx-obra-nome").textContent = st.atual.obra || "";
     var o = st.obras[st.atual.obraId], info = [];
-    if (o && o.qtd) info.push(o.qtd + " aptos planejados");
+    if (o && o.qtd) info.push(o.qtd + (d.etapa ? " imóveis planejados" : " aptos planejados"));
     if (o && o.dataPrevista) info.push((o.atrasada ? "atrasada desde " : "entrega ") + dataBR(o.dataPrevista));
     if (st.atual.desde) info.push("desde " + dataBR(S.diaSP(st.atual.desde)) + " " + hora(st.atual.desde));
     $("sx-obra-info").textContent = info.join(" · ");
@@ -325,7 +421,8 @@
     $("sx-mais-hall-mais").textContent = q ? "✓" : "+1";
     $("sx-mais-laje-mais").textContent = q ? "✓" : "+1";
     $("sx-mais-hall-txt").textContent = q ? "Avaliar hall" : "Mais um hall";
-    $("sx-mais-laje-txt").textContent = q ? "Avaliar laje" : "Mais uma laje";
+    $("sx-mais-laje-txt").textContent = q ? "Avaliar imóvel" : (acab ? "Mais um imóvel" : "Mais uma laje");
+    if (!q && !acab) { ["sx-mais-laje", "sx-mais-hall"].forEach(function (id) { $(id).disabled = false; $(id).classList.remove("esgotado"); $(id + "-aviso").hidden = true; }); }
     if ($("sx-ronda-un")) $("sx-ronda-un").hidden = !q;
     pintarCadeia();
   }
@@ -470,7 +567,7 @@
     ev.tipo = "unidade"; ev.unidade = unidade; ev.qtd = 1;
     var ini = inicioItem(ts); if (ini) ev.inicio = ini;
     if (d.id === "acabamento") ev.finais = String(st.atual.finais).trim().replace(/\s+/g, " ").slice(0, 120);
-    gravar(dia, ref.key, ev, undefined, null, (unidade === "hall" ? "1 hall" : "1 laje") + (ev.finais ? " · finais " + ev.finais : ""));
+    gravar(dia, ref.key, ev, undefined, null, (unidade === "hall" ? "1 hall" : (d.etapa ? "1 imóvel" : "1 laje")) + (ev.finais ? " · finais " + ev.finais : ""));
   }
   ["sx-mais-hall", "sx-mais-laje"].forEach(function (id) {
     var b = $(id);
@@ -484,7 +581,7 @@
   }
   function abrirInspecao(unidade) {
     st.inspecao = { unidade: unidade, retrabalho: false, tipos: {}, abertoEm: agora() };
-    $("sx-in-titulo").textContent = unidade === "hall" ? "Avaliar hall" : "Avaliar laje";
+    $("sx-in-titulo").textContent = unidade === "hall" ? "Avaliar hall" : "Avaliar imóvel";
     $("sx-in-obra").textContent = st.atual.obra || "";
     $("sx-in-peso").value = ""; $("sx-in-obs").value = "";
     marcarRetrabalho(false); pintarChips();
@@ -539,7 +636,7 @@
     var obs = $("sx-in-obs").value.trim(); if (obs) e.obs = obs.slice(0, 200);
     var un = st.inspecao.unidade;
     st.inspecao = null;
-    gravar(dia, ref.key, e, undefined, null, (un === "hall" ? "hall avaliado" : "laje avaliada") + " · " + (e.erros ? e.erros + (e.erros === 1 ? " erro" : " erros") : "sem erro"));
+    gravar(dia, ref.key, e, undefined, null, (un === "hall" ? "hall avaliado" : "imóvel avaliado") + " · " + (e.erros ? e.erros + (e.erros === 1 ? " erro" : " erros") : "sem erro"));
   });
 
 
@@ -674,12 +771,13 @@
     } else if (d.tipo === "qualidade") {
       var q = S.resumoQualidade(meus);
       var nr = S.resumoRondas(st.rondas).n;
-      txt = "Hoje: " + q.inspecoes + (q.inspecoes === 1 ? " avaliação" : " avaliações") + " · " + q.erros + (q.erros === 1 ? " erro" : " erros") + " · " + q.comRetrabalho + " com retrabalho" + (nr ? " · " + nr + (nr === 1 ? " ronda" : " rondas") : "");
+      txt = "Avaliados hoje: " + q.inspecoes + (q.inspecoes === 1 ? " avaliação" : " avaliações") + " · " + q.erros + (q.erros === 1 ? " erro" : " erros") + " · " + q.comRetrabalho + " com retrabalho" + (nr ? " · " + nr + (nr === 1 ? " ronda" : " rondas") : "");
       $("sx-hoje-un").innerHTML = destacar(txt);
     } else {
       var u = S.resumoUnidades(meus, d.id), naObra = 0;
       Object.keys(meus).forEach(function (k) { if (meus[k].obraId === st.atual.obraId) naObra++; });
-      txt = "Hoje: " + u.principal + (u.principal === 1 ? " laje" : " lajes") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
+      if (d.etapa) txt = "Acabados hoje: " + u.principal + (u.principal === 1 ? " imóvel" : " imóveis") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
+      else txt = "Hoje: " + u.principal + (u.principal === 1 ? " laje" : " lajes") + " · " + u.halls + (u.halls === 1 ? " hall" : " halls");
       if (naObra !== u.total) txt += " · " + naObra + " nesta obra";
       $("sx-hoje-un").innerHTML = destacar(txt);
     }
