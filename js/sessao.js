@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261207-1600";
+  var VERSAO = "20261208-0915";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -21,6 +21,7 @@
   }
   conferirVersao();
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") conferirVersao(); });
+  setInterval(conferirVersao, 120000); /* TV ligada o dia todo: confere a versão a cada 2 min */
   if (EQUIPE_OCULTA && /equipe\.html$/i.test(location.pathname)) { location.replace("index.html"); return; }
   var paginaNova = /(?:almoxarifado|romaneio|financeiro|painel|heitor|checklist|producao-painel|correcao|equipe)\.html$/i.test(location.pathname);
   var exemplo = paginaNova && /(?:\?|&)exemplo=1(?:&|$)/.test(location.search);

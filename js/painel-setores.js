@@ -276,6 +276,16 @@
   ["mousemove", "pointerdown", "touchstart", "keydown"].forEach(function (n) {
     document.addEventListener(n, function () { if (modoTV()) mostrarDock(); }, { passive: true });
   });
+
+  /* TV: se a tabela por obra não couber na faixa, reduz a fonte (até 16px) sem cortar nem rolar. */
+  function ajustarTabelaTV(box) {
+    var tab = box && box.querySelector(".ps-cadtab"); if (!tab) return;
+    tab.style.fontSize = "";
+    var base = parseFloat(getComputedStyle(tab).fontSize) || 30, px = base, guard = 0;
+    while (guard++ < 20 && px > 16 && (tab.scrollHeight > box.clientHeight + 1 || tab.scrollWidth > box.clientWidth + 1)) {
+      px -= 1; tab.style.fontSize = px + "px";
+    }
+  }
   function modoTV() { return document.body.classList.contains("ps-tv"); }
   var timersTV = [];
   function aplicarTV(on) {
@@ -520,22 +530,28 @@
     h += "</tr><tr>";
     tipos.forEach(function () { cols.forEach(function (k) { h += '<th class="ps-cad-n">' + k[0] + "</th>"; }); });
     h += "</tr></thead><tbody>";
+    var limTot = false;
     obras.forEach(function (o) {
       var exc = o.excedeAcabado.apto + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
       h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (o.hallDireto ? ' <small class="ps-cad-plan">' + o.hallDireto + (o.hallDireto === 1 ? " hall direto" : " halls direto") + "</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto ? (o.excedeFechado.apto ? "fechado" : "planejado") : "acabado") + "</span>" : "") + "</td>";
       tipos.forEach(function (t) {
         cols.forEach(function (k) {
           var v = o[k[1]][t[0]];
-          var cell = celCad(v, /saldo/i.test(k[0]) ? (v > 0 ? "ps-cad-saldo" : "ps-cad-zero") : "");
-          if (t[0] === "hall" && k[1] === "acabado" && o.hallDireto) cell = cell.replace("</td>", " <small class=\"ps-cad-plan\">" + o.hallEtapa + " etapa + " + o.hallDireto + " direto</small></td>");
-          h += cell;
+          var cls = /saldo/i.test(k[0]) ? (v > 0 ? "ps-cad-saldo" : "ps-cad-zero") : "";
+          var det = "";
+          if (t[0] === "hall" && k[1] === "acabado" && o.hallDireto) det = '<small class="ps-cad-det">' + o.hallEtapa + " etapa + " + o.hallDireto + " direto</small>";
+          if (t[0] === "apto" && k[1] === "saldoAcabar" && o.planejado && o.planejado < o.fechado.apto) { det = '<small class="ps-cad-lim">* limite ' + o.planejado + " planejados</small>"; limTot = true; }
+          h += '<td class="ps-cad-n' + (cls ? " " + cls : "") + '"><span class="ps-cad-num">' + v + "</span>" + det + "</td>";
         });
       });
       h += "</tr>";
     });
     var tot = c.totais;
     h += '<tr class="ps-cad-tot"><td>Total das obras</td>';
-    tipos.forEach(function (t) { cols.forEach(function (k) { h += celCad(tot[k[1]][t[0]], ""); }); });
+    tipos.forEach(function (t) { cols.forEach(function (k) {
+      var detT = (limTot && t[0] === "apto" && k[1] === "saldoAcabar") ? '<small class="ps-cad-lim">* inclui limite do planejado</small>' : "";
+      h += '<td class="ps-cad-n"><span class="ps-cad-num">' + tot[k[1]][t[0]] + "</span>" + detT + "</td>";
+    }); });
     h += "</tr></tbody></table></div>";
     return h;
   }
@@ -768,8 +784,22 @@
     });
     if (l.etapa) {
       var cadBox = a.querySelector(".ps-cadeia");
-      if (!cadBox) { cadBox = document.createElement("div"); cadBox.className = "ps-cadeia"; porObraBox.parentNode.insertBefore(cadBox, porObraBox.nextSibling); }
+      if (!cadBox) { cadBox = document.createElement("div"); cadBox.className = "ps-cadeia"; }
+      var destino = modoTV() ? a : porObraBox.parentNode;
+      if (cadBox.parentNode !== destino) {
+        if (destino === a) a.appendChild(cadBox);
+        else porObraBox.parentNode.insertBefore(cadBox, porObraBox.nextSibling);
+      }
       cadBox.innerHTML = htmlCadeia(l.id === "qualidade" ? "qualidade" : "acabamento");
+      a.classList.toggle("ps-com-cadeia", modoTV());
+      if (modoTV()) requestAnimationFrame(function () { ajustarTabelaTV(cadBox); });
+    }
+    /* TV: esconde o gráfico quando não há lançamento no dia (coluna vazia) */
+    if (modoTV()) {
+      var grafEl = a.querySelector(".ps-graf");
+      var vazioGraf = !(ev.total > 0);
+      a.classList.toggle("ps-graf-vazio", vazioGraf);
+      if (grafEl) grafEl.hidden = vazioGraf;
     }
     a.querySelector(".ps-meta").textContent = l.etapa ? (ev.total ? ev.total + " " + l.etapaRot + " no dia · " + (l.id === "acabamento" ? "imóveis e halls até o fechado não somam; hall direto conta como produzido" : "etapa do " + l.etapaDe + ", não soma na produção") + " · cada cor é uma pessoa" : (l.id === "acabamento" ? "imóveis e halls até o fechado não somam; hall direto conta como produzido" : "etapa do " + l.etapaDe + " · não soma na produção") + " · aguardando lançamentos") : l.meta ? ev.total + " de " + l.meta + " " + l.unPl + " (meta do dia)" : (ev.total ? "sem meta · cada cor é uma pessoa" : "sem meta · aguardando lançamentos");
     var num = a.querySelector(".ps-pct-n"), sm = a.querySelector(".ps-pct small");

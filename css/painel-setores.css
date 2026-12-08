@@ -1143,3 +1143,33 @@ body.ps-tv.ps-tv-carrossel .ps-cadtab td{padding:6px 8px}
 body.ps-tv.ps-tv-carrossel .ps-etapa{font-size:15px;padding:4px 14px}
 
 .ps-cad-plan{margin-left:8px;color:#C8C8C8;font-size:.75em;font-weight:600;white-space:nowrap}
+
+/* ===== TV v4 (08/12): slide com tabela "Andamento por obra" em faixa própria, sem sobreposição ===== */
+.ps-cad-num{display:block;white-space:nowrap;line-height:1.1}
+.ps-cad-det,.ps-cad-lim{display:block;white-space:nowrap;font-weight:600;color:#C8C8C8;font-size:.62em;line-height:1.2;margin-top:2px}
+.ps-cad-lim{color:#FFD2B0;font-style:italic}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia{
+  grid-template-rows:auto minmax(0,auto) minmax(0,1fr)!important;
+  grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1.3fr) 190px!important;
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia > .ps-cadeia{
+  grid-column:1 / -1;grid-row:3;min-height:0;min-width:0;margin:0;overflow:hidden;
+  display:flex;flex-direction:column;
+}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-tab-wrap{flex:1 1 auto;min-height:0;overflow:hidden}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab{width:100%;table-layout:fixed;font-size:30px}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab th{font-size:20px;padding:6px 12px;white-space:nowrap}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab td{padding:8px 12px}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab td:first-child,
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab th:first-child{width:26%;text-align:left}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab td:first-child b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cadtab td:first-child .ps-cad-plan{display:block;margin-left:0;white-space:normal}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cad-det{font-size:.6em}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia .ps-cad-lim{font-size:.5em}
+/* gráfico sem lançamento no dia: some, e as colunas restantes ocupam o espaço */
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio > .ps-graf{display:none!important}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio{grid-template-columns:minmax(0,1.05fr) minmax(0,1.6fr) 210px!important}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio > .ps-eqs{grid-column:2}
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio > .ps-pct{grid-column:3}
+
+body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia.ps-graf-vazio{grid-template-columns:minmax(0,1.05fr) minmax(0,1.6fr) 210px!important}
