@@ -15,7 +15,10 @@
     if (aberto) return;
     var S = opts.S, base = opts.getObra();
     if (!base) { if (opts.onOk) opts.onOk("Ainda não consegui ler a obra. Tente de novo em instantes.", true); return; }
-    var estado = { acabado: { apto: base.acabado.apto, hall: base.acabado.hall }, revisado: { apto: base.revisado.apto, hall: base.revisado.hall } };
+    var comFech = !!opts.podeFechado; /* só a diretoria (papel total) corrige o fechado */
+    var ETS = comFech ? ["fechado", "acabado", "revisado"] : ["acabado", "revisado"];
+    var ROT = { fechado: "Fechados", acabado: "Acabados", revisado: "Avaliados" };
+    var estado = { fechado: { apto: base.fechado.apto, hall: base.fechado.hall }, acabado: { apto: base.acabado.apto, hall: base.acabado.hall }, revisado: { apto: base.revisado.apto, hall: base.revisado.hall } };
     var salvando = false;
     var dlg = el("dialog", "aj-dlg");
     var form = el("form", "aj-form"); form.setAttribute("method", "dialog"); form.noValidate = true;
@@ -26,7 +29,7 @@
     topo.appendChild(tt); topo.appendChild(bx); form.appendChild(topo);
     var ref = el("p", "aj-ref"); form.appendChild(ref);
     var grade = el("div", "aj-grade"); form.appendChild(grade);
-    form.appendChild(el("p", "aj-dica", "Acabados: só mexa se o acabamento lançou a menos ou a mais. Avaliados: o que a qualidade já conferiu."));
+    form.appendChild(el("p", "aj-dica", (comFech ? "Fechados: só a diretoria corrige. " : "") + "Acabados: só mexa se o acabamento lançou a menos ou a mais. Avaliados: o que a qualidade já conferiu."));
     var msg = el("p", "aj-msg"); msg.setAttribute("role", "alert"); form.appendChild(msg);
     var resumo = el("ul", "aj-resumo"); form.appendChild(resumo);
     var lm = el("label", "aj-lbl", "Motivo (obrigatório)");
@@ -48,11 +51,11 @@
     function passo(et, t, d) { estado[et][t] = Math.max(0, Math.min(S.AJ_MAX, (Math.round(+estado[et][t]) || 0) + d)); redesenhar(); }
     function linha(et, t) {
       var l = el("div", "aj-lin");
-      var rot = el("span", "aj-rot", et === "acabado" ? "Acabados" : "Avaliados");
+      var rot = el("span", "aj-rot", ROT[et]);
       var st = el("div", "aj-step");
       var m = el("button", "aj-mm", "−"); m.type = "button"; m.setAttribute("aria-label", "Menos um");
       var n = el("input", "aj-n"); n.type = "number"; n.inputMode = "numeric"; n.min = "0"; n.max = String(S.AJ_MAX); n.step = "1"; n.value = estado[et][t];
-      n.setAttribute("aria-label", (et === "acabado" ? "Acabados de " : "Avaliados de ") + (t === "apto" ? "imóveis" : "halls"));
+      n.setAttribute("aria-label", ROT[et] + " de " + (t === "apto" ? "imóveis" : "halls"));
       var p = el("button", "aj-mm", "+"); p.type = "button"; p.setAttribute("aria-label", "Mais um");
       m.onclick = function () { passo(et, t, -1); }; p.onclick = function () { passo(et, t, 1); };
       n.oninput = function () { var v = n.value === "" ? NaN : Number(n.value); estado[et][t] = v; atualizar(); };
@@ -68,16 +71,16 @@
       [["apto", "Imóveis"], ["hall", "Halls"]].forEach(function (tt2) {
         var t = tt2[0], card = el("div", "aj-card");
         var h = el("div", "aj-card-h"); h.appendChild(el("b", "", tt2[1]));
-        var f = el("small", "", "fechados " + base.fechado[t] + (t === "apto" && base.planejado ? " · planejados " + base.planejado : "")); h.appendChild(f);
-        card.appendChild(h); card.appendChild(linha("acabado", t)); card.appendChild(linha("revisado", t));
+        var f = el("small", "", comFech ? (t === "apto" && base.planejado ? base.planejado + " planejados" : "") : ("fechados " + base.fechado[t] + (t === "apto" && base.planejado ? " · planejados " + base.planejado : ""))); h.appendChild(f);
+        card.appendChild(h); ETS.forEach(function (et) { card.appendChild(linha(et, t)); });
         grade.appendChild(card);
       });
       atualizar();
     }
     function validar() {
-      var copia = { acabado: { apto: estado.acabado.apto, hall: estado.acabado.hall }, revisado: { apto: estado.revisado.apto, hall: estado.revisado.hall } };
+      var copia = { fechado: { apto: estado.fechado.apto, hall: estado.fechado.hall }, acabado: { apto: estado.acabado.apto, hall: estado.acabado.hall }, revisado: { apto: estado.revisado.apto, hall: estado.revisado.hall } };
       var o = { acabado: base.acabado, revisado: base.revisado, limite: base.limite, planejado: base.planejado, fechado: base.fechado };
-      return S.validarCorrecao(o, copia);
+      return S.validarCorrecao(o, copia, { fechado: comFech });
     }
     function atualizar() {
       var v = validar();
@@ -90,7 +93,7 @@
       });
       resumo.innerHTML = "";
       v.mudancas.forEach(function (m) {
-        resumo.appendChild(el("li", "", (m.etapa === "acabado" ? "Acabados" : "Avaliados") + " de " + (m.unidade === "apto" ? "imóveis" : "halls") + ": " + m.antes + " → " + m.depois));
+        resumo.appendChild(el("li", "", ROT[m.etapa] + " de " + (m.unidade === "apto" ? "imóveis" : "halls") + ": " + m.antes + " → " + m.depois));
       });
       var motivoOk = inp.value.trim().length >= 3;
       var erro = v.ok ? "" : v.erros[0];
@@ -120,11 +123,11 @@
       if (salvando) return;
       var fresh = opts.getObra();
       if (!fresh) { msg.textContent = "Não consegui ler a obra agora. Tente de novo."; msg.hidden = false; return; }
-      var mudouBase = ["acabado", "revisado"].some(function (et) { return ["apto", "hall"].some(function (t) { return fresh[et][t] !== base[et][t]; }); });
+      var mudouBase = ETS.some(function (et) { return ["apto", "hall"].some(function (t) { return fresh[et][t] !== base[et][t]; }); });
       if (mudouBase) {
         /* alguém lançou enquanto a janela estava aberta: mostra os números novos e pede conferência */
         var antigo = base; base = fresh;
-        ["acabado", "revisado"].forEach(function (et) { ["apto", "hall"].forEach(function (t) { if (estado[et][t] === antigo[et][t]) estado[et][t] = fresh[et][t]; }); });
+        ETS.forEach(function (et) { ["apto", "hall"].forEach(function (t) { if (estado[et][t] === antigo[et][t]) estado[et][t] = fresh[et][t]; }); });
         redesenhar(); pintarHist();
         msg.textContent = "Os números da obra mudaram enquanto você editava. Confira de novo e salve."; msg.hidden = false;
         return;

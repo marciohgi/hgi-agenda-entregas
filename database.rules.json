@@ -844,7 +844,7 @@
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
             },
             "etapa": {
-              ".validate": "newData.val() == 'acabado' || newData.val() == 'revisado'"
+              ".validate": "newData.val() == 'acabado' || newData.val() == 'revisado' || (newData.val() == 'fechado' && root.child('usuarios').child(auth.uid).child('papel').val() == 'total')"
             },
             "unidade": {
               ".validate": "newData.val() == 'apto' || newData.val() == 'hall'"

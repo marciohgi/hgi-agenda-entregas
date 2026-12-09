@@ -575,6 +575,7 @@
     if (!sess.uid) return;
     window.HGIAjusteQtd.abrir({
       S: S,
+      podeFechado: true,
       getObra: function () { return (st.cadeia && st.cadeia.porChave[chave]) || null; },
       historico: function () { var idChave = {}; ((st.cadeia && st.cadeia.obras) || []).forEach(function (o) { if (o.obraId) idChave[o.obraId] = o.chave; }); return S.listaAjustes(st.cadAj, chave, idChave); },
       quem: function () { return { uid: sess.uid, nome: String(sess.nome || "Diretoria").slice(0, 60), setor: "diretoria" }; },
@@ -599,7 +600,7 @@
   function pintar() {
     if (!document.getElementById("ps-linhas")) return;
     var cad = cadastro();
-    var linhas = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia });
+    var linhas = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia, ajustes: st.cadAj });
     var agora = Date.now();
     var sub = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade · tempo médio de produção por setor";
     var fechL = null; linhas.forEach(function (x) { if (x.id === "fechamento") fechL = x; });
@@ -608,6 +609,8 @@
     if (fechL) {
       prodTxt = " · produção do dia: " + plural(fechL.realizado, "apto", "aptos") + (fechL.halls ? " e " + plural(fechL.halls, "hall", "halls") : "") + " (fechamento)";
       if (acabL && acabL.hallsDireto) prodTxt += " + " + plural(acabL.hallsDireto, "hall direto", "halls direto") + " (acabamento)";
+      var cf = fechL.corr;
+      if (cf && (cf.apto || cf.hall)) prodTxt += " · " + S.textoCorrecoes(cf).replace("Correções:", "Correções no fechado:") ;
     }
     document.getElementById("ps-sub").textContent = sub + prodTxt;
     document.getElementById("ps-tvsub").textContent = (ehHoje() ? "Hoje, " : "") + dataBR(st.dia) + " · do corte de fio à qualidade" + prodTxt;
@@ -667,6 +670,11 @@
     var card = S.resumoCartao({ evs: l.tipo === "lider" ? st.lid : st.evs, turnos: st.turnos, setor: l.id, tipo: l.tipo === "lider" ? "lider" : l.tipo, uids: uids, agora: agora });
     var resEl = a.querySelector(".ps-real");
     resEl.textContent = card.texto;
+    /* correções de quantidade do dia (separadas dos lançamentos) */
+    var corrEl = a.querySelector(".ps-corr");
+    if (!corrEl) { corrEl = document.createElement("p"); corrEl.className = "ps-corr"; resEl.parentNode.insertBefore(corrEl, resEl.nextSibling); }
+    var txtC = S.textoCorrecoes(l.corr);
+    corrEl.textContent = txtC; corrEl.hidden = !txtC;
     resEl.classList.add("ps-resumo");
     var temEl = a.querySelector(".ps-tempo");
     if (temEl) temEl.hidden = true;
@@ -850,7 +858,7 @@
     var el = document.getElementById("ps-corte-detalhe"); if (!el) return;
     if (modoTV() || !st.aberto) { el.hidden = true; el.innerHTML = ""; return; }
     var def = S.setorDef(st.aberto);
-    var linha = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia }).filter(function (x) { return x.id === st.aberto; })[0];
+    var linha = S.linhasPainel(st.evs, st.lid, st.cfg.metas || {}, { cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, dia: st.dia, ajustes: st.cadAj }).filter(function (x) { return x.id === st.aberto; })[0];
     var ev = evolucao(linha, cadastro(), Date.now());
     var h = "<h3>" + esc(def ? def.nome : st.aberto) + ' <small>detalhe do dia · toque de novo na linha para fechar</small></h3><div class="ps-det-eqs">';
     ev.equipes.forEach(function (e) {

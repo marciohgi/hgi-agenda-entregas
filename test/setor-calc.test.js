@@ -714,7 +714,7 @@ console.log("setor-calc: ok");
   var c3 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj2 });
   assert.strictEqual(c3.obras[0].revisado.hall, 0);
   // registros malformados são ignorados
-  assert.strictEqual(S.ajustesValidos({ a: { ts: 1, etapa: "fechado", unidade: "apto", delta: 1 }, b: { ts: 1, etapa: "acabado", unidade: "apto", delta: 0 } }).length, 0);
+  assert.strictEqual(S.ajustesValidos({ a: { ts: 1, etapa: "outra", unidade: "apto", delta: 1 }, b: { ts: 1, etapa: "acabado", unidade: "apto", delta: 0 } }).length, 0);
   // ajuste em obra pelo nome (sem obraId igual) cai na mesma obra
   var aj3 = {}; aj3[D] = { y: { uid: "g", nome: "G", ts: T0 + 9, obraId: "digitada-obrax", obra: "Obra X", etapa: "revisado", unidade: "apto", antes: 8, depois: 7, delta: -1, motivo: "lancei errado" } };
   var c4 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj3 });
@@ -722,4 +722,61 @@ console.log("setor-calc: ok");
   // qualidade lista obra que só tem avaliados (para poder corrigir)
   var gq = S.listaGuiada(c4, "qualidade"); assert.ok(gq.length === 1);
   console.log("setor-calc (correção de quantidade): ok");
+})();
+
+/* ---- fechado corrigido pela diretoria + correções no hall direto · 09/12 tarde ---- */
+(function () {
+  var D = "2026-12-09", T0 = Date.UTC(2026, 11, 9, 13, 0, 0);
+  function ev(setor, tipo, un, i) { return { uid: "u", nome: "N", setor: setor, tipo: tipo, unidade: un, qtd: 1, obraId: "o1", obra: "OBRA X", ts: T0 + i * 1000 }; }
+  var fech = {}, sets = {}, i;
+  fech[D] = {}; sets[D] = {};
+  for (i = 0; i < 5; i++) fech[D]["f" + i] = { equipe: "L", unidade: "apartamento", qtd: 1, obraId: "o1", obra: "OBRA X", ts: T0 + i };
+  for (i = 0; i < 5; i++) sets[D]["a" + i] = ev("acabamento", "unidade", "laje", i);
+  for (i = 0; i < 3; i++) fech[D]["fh" + i] = { equipe: "L", unidade: "hall", qtd: 1, obraId: "o1", obra: "OBRA X", ts: T0 + i };
+  for (i = 0; i < 5; i++) sets[D]["ah" + i] = ev("acabamento", "unidade", "hall", 50 + i);
+  var c = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {} });
+  var o = c.obras[0];
+  assert.strictEqual(o.fechado.apto, 5); assert.strictEqual(o.hallDireto, 2);
+  // sem permissão de fechado: o fechado do "novo" é ignorado
+  var v0 = S.validarCorrecao(o, { fechado: { apto: 9, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } });
+  assert.ok(!v0.ok && /Nenhuma quantidade/.test(v0.erros[0]), "qualidade não altera fechado");
+  // diretoria aumenta fechado
+  var v1 = S.validarCorrecao(o, { fechado: { apto: 8, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true });
+  assert.ok(v1.ok); assert.strictEqual(v1.mudancas.length, 1); assert.strictEqual(v1.mudancas[0].etapa, "fechado");
+  // diretoria baixa fechado abaixo dos acabados: barrado
+  var v2 = S.validarCorrecao(o, { fechado: { apto: 3, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true });
+  assert.ok(!v2.ok && /abaixo dos acabados/.test(v2.erros.join(" ")));
+  // baixa os dois juntos: ok
+  assert.ok(S.validarCorrecao(o, { fechado: { apto: 3, hall: 3 }, acabado: { apto: 3, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true }).ok);
+  // negativo
+  assert.ok(!S.validarCorrecao(o, { fechado: { apto: -1, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true }).ok);
+  // planejado limita aumento do fechado
+  var cp = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: { o1: { nome: "OBRA X", qtd: 6 } } });
+  assert.ok(!S.validarCorrecao(cp.obras[0], { fechado: { apto: 7, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true }).ok, "fechado acima do planejado");
+  assert.ok(S.validarCorrecao(cp.obras[0], { fechado: { apto: 6, hall: 3 }, acabado: { apto: 5, hall: 5 }, revisado: { apto: 0, hall: 0 } }, { fechado: true }).ok);
+  // cadeia soma correção de fechado
+  var aj = {}; aj[D] = { z: { uid: "m", nome: "M", ts: T0 + 9000, obraId: "o1", obra: "OBRA X", etapa: "fechado", unidade: "hall", antes: 3, depois: 5, delta: 2, motivo: "faltou lançar" } };
+  var c2 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj });
+  assert.strictEqual(c2.obras[0].fechado.hall, 5); assert.strictEqual(c2.obras[0].hallDireto, 0, "hall direto some quando o fechado é corrigido para cima");
+  var cl = S.classificarHallsAcabamento({ cadeia: c2, fechamento: fech, setores: sets, ajustes: aj });
+  assert.strictEqual(cl.porDia[D].direto, 0); assert.strictEqual(cl.porDia[D].etapa, 5);
+  // correção de hall acabado entra na fila de hall direto
+  var aj2 = {}; aj2[D] = { y: { uid: "g", nome: "G", ts: T0 + 99000, obraId: "o1", obra: "OBRA X", etapa: "acabado", unidade: "hall", antes: 5, depois: 7, delta: 2, motivo: "esqueceu" } };
+  var c3 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj2 });
+  assert.strictEqual(c3.obras[0].hallDireto, 4);
+  var cl2 = S.classificarHallsAcabamento({ cadeia: c3, fechamento: fech, setores: sets, ajustes: aj2 });
+  assert.strictEqual(cl2.porDia[D].direto, 4); assert.strictEqual(cl2.porDia[D].corrDireto, 2); assert.strictEqual(cl2.porDia[D].etapa, 3);
+  // correção negativa tira os últimos
+  var aj3 = {}; aj3[D] = { w: { uid: "g", nome: "G", ts: T0 + 99000, obraId: "o1", obra: "OBRA X", etapa: "acabado", unidade: "hall", antes: 5, depois: 2, delta: -3, motivo: "a mais" } };
+  var c4 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj3 });
+  var cl3 = S.classificarHallsAcabamento({ cadeia: c4, fechamento: fech, setores: sets, ajustes: aj3 });
+  assert.strictEqual(cl3.porDia[D].etapa, 2); assert.strictEqual(cl3.porDia[D].direto, 0);
+  // correções do dia por etapa
+  var cd = S.correcoesDoDia(aj, D);
+  assert.strictEqual(cd.fechado.hall, 2); assert.strictEqual(cd.n, 1);
+  assert.strictEqual(S.textoCorrecoes(cd.fechado), "Correções: +2 halls");
+  assert.strictEqual(S.textoCorrecoes({ apto: -1, hall: 0 }), "Correções: −1 imóvel");
+  var lp = S.linhasPainel(sets[D], fech[D], {}, { cadeia: c2, fechamento: fech, setores: sets, dia: D, ajustes: aj });
+  assert.strictEqual(lp.filter(function (x) { return x.id === "fechamento"; })[0].corr.hall, 2);
+  console.log("setor-calc (fechado pela diretoria + hall direto com correções): ok");
 })();

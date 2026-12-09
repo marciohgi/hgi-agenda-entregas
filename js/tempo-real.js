@@ -41,6 +41,7 @@
     ligaJanela("producaoSetores/eventos", ini, function (x) { st.cadSet = x.val() || {}; pintar(); });
     ligaJanela("producaoLideres/eventos", ini, function (x) { st.cadFech = x.val() || {}; pintar(); });
     liga("producaoLideres/correcoes/" + st.dia, function (x) { st.corr = x.val() || {}; pintar(); }, function () { st.corr = {}; pintar(); });
+    ligaJanela("producaoSetores/ajustes", ini, function (x) { st.cadAj = x.val() || {}; pintar(); });
   }
   function ouvirFixos() {
     [["lideres", "lideres"], ["setores", "setores"]].forEach(function (r) {
@@ -53,7 +54,7 @@
   /* ---------- linhas do feed ---------- */
   function nomeSetor(id) { var d = S.setorDef(id); return d ? d.nome : id; }
   function linhas() {
-    st._clHalls = S.classificarHallsAcabamento({ fechamento: st.cadFech || st.lidEv, setores: st.cadSet || { t: st.setorEv } });
+    st._clHalls = S.classificarHallsAcabamento({ fechamento: st.cadFech || st.lidEv, setores: st.cadSet || { t: st.setorEv }, ajustes: st.cadAj });
     var rows = [];
     var manual = {}, apagados = [];
     Object.keys(st.corr || {}).forEach(function (k) {
@@ -90,11 +91,19 @@
       var e = c.evento;
       rows.push({ id: "apag" + i, ts: +e.ts || +c.em, setor: "fechamento", pessoa: e.equipe || "(sem nome)", obra: e.obra || "", qtd: Number(e.qtd) || 1, tipo: e.unidade === "hall" ? "hall" : "apartamento", cat: e.unidade === "hall" ? "hall" : "apto", apagado: true, detalhe: ["apagado por " + (c.porNome || "diretoria") + " às " + hms(c.em)] });
     });
+    /* correções de quantidade (fechado/acabado/revisado) feitas neste dia */
+    S.ajustesValidos(st.cadAj).forEach(function (a) {
+      if ((a.dia || S.diaSP(a.ts)) !== st.dia) return;
+      var rot = { fechado: "fechado", acabado: "acabado", revisado: "avaliado" }[a.etapa];
+      rows.push({ id: "aj" + a.id, ts: +a.ts, setor: a.etapa === "fechado" ? "fechamento" : (a.etapa === "acabado" ? "acabamento" : "qualidade"), pessoa: a.nome || "(sem nome)", obra: a.obra || "",
+        qtd: a.delta, tipo: "correção de quantidade (" + rot + ")", cat: "correcao", correcao: true,
+        detalhe: [S.textoAjuste(a), a.motivo ? "motivo: " + a.motivo : ""].filter(Boolean) });
+    });
     if (!st.mostrarTeste) rows = rows.filter(function (r) { return !ehTeste(r.pessoa); });
     rows.sort(function (a, b) { return b.ts - a.ts || (a.id < b.id ? 1 : -1); });
     return rows;
   }
-  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["imovel", "Imóveis (acabamento)"], ["laje", "Lajes (integração)"], ["hall", "Halls (fechamento e etapa)"], ["hall-direto", "Halls direto (acabamento)"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"]];
+  var CATS = [["", "Todos"], ["apto", "Apartamentos (fechamento)"], ["imovel", "Imóveis (acabamento)"], ["laje", "Lajes (integração)"], ["hall", "Halls (fechamento e etapa)"], ["hall-direto", "Halls direto (acabamento)"], ["corte", "Corte (páginas e planilhas)"], ["avaliacao", "Avaliações da qualidade"], ["correcao", "Correções de quantidade"]];
   function filtrar(rows) {
     var f = st.f;
     return rows.filter(function (r) {
@@ -175,7 +184,7 @@
     if (!rows.length) h += '<tr><td colspan="7" class="tr-vazio">' + (pronto ? "Nenhum lançamento " + (todas.length ? "com esses filtros." : "neste dia.") : "Carregando…") + "</td></tr>";
     rows.slice(0, 500).forEach(function (r) {
       h += '<tr data-id="' + esc(r.id) + '" class="' + (r.apagado ? "apagado " : "") + (st.novos[r.id] ? "novo " : "") + (r === ult ? "ultimo" : "") + '"><td class="t">' + esc(dataHora(r.ts)) + "</td><td><b>" + esc(r.pessoa) + "</b></td><td>" + esc(nomeSetor(r.setor)) +
-        "</td><td>" + esc(r.obra || "—") + "</td><td>" + esc(r.tipo) + '</td><td class="n">' + (r.qtd ? r.qtd : "—") + "</td><td>" + esc(r.detalhe.join(" · ")) + "</td></tr>";
+        "</td><td>" + esc(r.obra || "—") + "</td><td>" + esc(r.tipo) + '</td><td class="n">' + (r.correcao ? ((r.qtd > 0 ? "+" : "−") + Math.abs(r.qtd)) : (r.qtd ? r.qtd : "—")) + "</td><td>" + esc(r.detalhe.join(" · ")) + "</td></tr>";
     });
     h += "</tbody></table>";
     document.getElementById("tr-feed").innerHTML = h;

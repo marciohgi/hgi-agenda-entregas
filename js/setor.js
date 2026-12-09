@@ -8,7 +8,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261209-1520";
+  var VERSAO = "20261209-1614";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
@@ -19,7 +19,7 @@
     TELAS.forEach(function (t) { $(t).hidden = t !== id; });
     $("sx-sair").hidden = id === "sx-login" || id === "sx-carregando";
     $("sx-trocar-setor").hidden = !(st.perfil && setoresDe(st.perfil).length > 1) || id === "sx-setor" || id === "sx-login" || id === "sx-carregando";
-    if ($("sx-turno")) $("sx-turno").hidden = !st.perfil || id === "sx-login" || id === "sx-carregando" || id === "sx-sem-acesso";
+    if ($("sx-turno")) $("sx-turno").hidden = !st.perfil || st.diretoria || id === "sx-login" || id === "sx-carregando" || id === "sx-sem-acesso";
     if (st.perfil && id !== "sx-login" && id !== "sx-carregando" && id !== "sx-sem-acesso") pintarTurno();
   }
   function status(t, cls) { var el = $("sx-status"); el.textContent = t || ""; el.className = "ld-status" + (cls ? " " + cls : ""); }
@@ -107,6 +107,7 @@
       var p = s.val();
       if (p === "lider") { location.replace("lider.html"); return; }
       if (p === "almoxarife") { location.replace("almoxarifado.html"); return; }
+      if (p === "total") { st.diretoria = true; ligarDiretoria(user); return; }
       if (p !== "setor") {
         $("sx-sem-acesso-txt").textContent = "Este usuário não é de um setor da produção. A diretoria usa o painel normal.";
         mostrar("sx-sem-acesso"); return;
@@ -117,7 +118,17 @@
       mostrar("sx-sem-acesso");
     });
   }
-  function ligar(uid) {
+  /* Diretoria (papel total) nesta página: só a tela da Qualidade, só para corrigir quantidades (inclusive o fechado). Não lança avaliação nem turno. */
+  function ligarDiretoria(user) {
+    var em = String(user.email || "").split("@")[0];
+    st.perfil = { nome: "Diretoria", ativo: true, setores: { qualidade: true }, atual: {} };
+    st.atual = {};
+    ligar(user.uid, true);
+    ligarCadeia(st.perfil);
+    pintarQuem(); pintar();
+  }
+  function ligar(uid, soDiretoria) {
+    if (!soDiretoria) {
     ouvir(db(".info/serverTimeOffset"), "value", function (s) { st.offset = +s.val() || 0; });
     ouvir(db(".info/connected"), "value", function (s) {
       st.online = !!s.val();
@@ -141,6 +152,7 @@
       pintarQuem();
       pintar();
     }, function () { $("sx-sem-acesso-txt").textContent = "Sem permissão para ler o seu cadastro."; mostrar("sx-sem-acesso"); });
+    }
     ouvir(db("producaoLideres/obras"), "value", function (s) { st.obras = s.val() || {}; if (st.cadeiaLigada) recalcCadeia(); if (st.perfil) pintar(); }, function () { st.obras = {}; });
     ouvir(db("entregas"), "value", function (s) { st.agenda = s.val() || {}; if (st.cadeiaLigada) recalcCadeia(); if (st.perfil) pintar(); }, function () { st.agenda = st.agenda || {}; if (st.cadeiaLigada) recalcCadeia(); });
     ouvir(db("producaoSetores/config/errosQualidade"), "value", function (s) { st.erros = s.val() || null; }, function () {});
@@ -252,7 +264,7 @@
       v.finais = fin;
     }
     st.trocandoObra = false; st.atual = v; limparBloqueio(); pintar();
-    db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
+    if (!st.diretoria) db("setores/" + st.uid + "/atual").set(v).catch(function () { status("Não foi possível salvar a obra. Tente de novo.", "off"); });
   }
   $("sx-form-outra").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -441,7 +453,7 @@
       if (feitas.length) { var sep = document.createElement("p"); sep.className = "sx-guia-sep"; sep.textContent = qual ? "Completas" : "Imóveis completos (hall direto liberado)"; box.appendChild(sep); feitas.forEach(item); }
     }
     $("sx-cancelar-troca").hidden = !st.atual.obraId;
-    if ($("sx-ronda-obras")) $("sx-ronda-obras").hidden = !qual;
+    if ($("sx-ronda-obras")) $("sx-ronda-obras").hidden = !qual || !!st.diretoria;
     var acab = et === "acabamento";
     $("sx-finais-obra-box").hidden = !acab;
     if (acab) { if (!$("sx-finais-obra").value) $("sx-finais-obra").value = st.atual.finais || ""; $("sx-erro-finais").textContent = ""; }
@@ -465,7 +477,8 @@
     $("sx-mais-hall-txt").textContent = q ? "Avaliar hall" : "Mais um hall";
     $("sx-mais-laje-txt").textContent = q ? "Avaliar imóvel" : (acab ? "Mais um imóvel" : "Mais uma laje");
     if (!q && !acab) { ["sx-mais-laje", "sx-mais-hall"].forEach(function (id) { $(id).disabled = false; $(id).classList.remove("esgotado"); $(id + "-aviso").hidden = true; }); }
-    if ($("sx-ronda-un")) $("sx-ronda-un").hidden = !q;
+    if ($("sx-ronda-un")) $("sx-ronda-un").hidden = !q || !!st.diretoria;
+    if (st.diretoria) ["sx-mais-hall", "sx-mais-laje", "sx-desfazer-un", "sx-finalizar"].forEach(function (id) { if ($(id)) $(id).hidden = true; });
     pintarCadeia();
   }
   function guardarFinais(txt) {
@@ -627,7 +640,8 @@
       S: S,
       getObra: function () { return obraCadeia(chave); },
       historico: function () { var idChave = {}; ((st.cadeia && st.cadeia.obras) || []).forEach(function (o) { if (o.obraId) idChave[o.obraId] = o.chave; }); return S.listaAjustes(st.cadAj, chave, idChave); },
-      quem: function () { return { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: "qualidade" }; },
+      podeFechado: !!st.diretoria,
+      quem: function () { return { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: st.diretoria ? "diretoria" : "qualidade" }; },
       agora: agora,
       gravar: function (regs) {
         if (!st.online) return Promise.reject(new Error("offline"));
@@ -843,7 +857,7 @@
       var u = S.resumoUnidades(meus, d.id), naObra = 0;
       Object.keys(meus).forEach(function (k) { if (meus[k].obraId === st.atual.obraId) naObra++; });
       if (d.etapa) {
-        var hd = S.hallsDiretoNoDia({ cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet }, hoje());
+        var hd = S.hallsDiretoNoDia({ cadeia: st.cadeia, fechamento: st.cadFech, setores: st.cadSet, ajustes: st.cadAj }, hoje());
         txt = "Acabados hoje: " + u.principal + (u.principal === 1 ? " imóvel" : " imóveis");
         if (hd.etapa) txt += " · " + hd.etapa + (hd.etapa === 1 ? " hall (etapa)" : " halls (etapa)");
         if (hd.direto) txt += " · " + hd.direto + (hd.direto === 1 ? " hall direto" : " halls direto");

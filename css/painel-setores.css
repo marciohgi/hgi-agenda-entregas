@@ -1179,3 +1179,6 @@ body.ps .ps-aj{margin-left:8px;padding:4px 10px;min-height:32px;font-size:13px;b
 body.ps-tv .ps-aj{display:none}
 .ps-aj-hist{margin-top:10px;font-size:14px}
 .ps-aj-hist summary{cursor:pointer;color:#E87731;font-weight:700;padding:6px 0}
+
+/* correções de quantidade do dia, separadas dos lançamentos */
+body.ps .ps-corr{margin:4px 0 0;color:#E87731;font-weight:700;font-size:.9em}
