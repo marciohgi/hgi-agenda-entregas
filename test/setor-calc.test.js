@@ -675,3 +675,51 @@ console.log("setor-calc: ok");
   assert.strictEqual(la.hallsDireto, 2); assert.strictEqual(la.hallsEtapa, 1); assert.strictEqual(lf.halls, 1);
   console.log("setor-calc (cadeia fechado → acabado → revisado): ok");
 })();
+
+/* ---- correções de quantidade (ajustes) · 09/12 ---- */
+(function () {
+  var D = "2026-12-09", T0 = Date.UTC(2026, 11, 9, 13, 0, 0);
+  function ev(setor, tipo, un, i, extra) { var e = { uid: "u", nome: "N", setor: setor, tipo: tipo, unidade: un, qtd: 1, obraId: "o1", obra: "OBRA X", ts: T0 + i * 1000 }; if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; }); return e; }
+  var fech = {}, sets = {}, i = 0;
+  fech[D] = {}; sets[D] = {};
+  for (i = 0; i < 10; i++) fech[D]["f" + i] = { equipe: "L", unidade: "apartamento", qtd: 1, obraId: "o1", obra: "OBRA X", ts: T0 + i };
+  for (i = 0; i < 8; i++) sets[D]["a" + i] = ev("acabamento", "unidade", "laje", i);
+  for (i = 0; i < 8; i++) sets[D]["q" + i] = ev("qualidade", "inspecao", "laje", i + 100, { retrabalho: false, erros: 0 });
+  var base = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {} });
+  var o = base.obras[0];
+  assert.strictEqual(o.fechado.apto, 10); assert.strictEqual(o.acabado.apto, 8); assert.strictEqual(o.revisado.apto, 8);
+  assert.strictEqual(S.validarEtapa(base, "qualidade", "OBRA X", "laje", 1, "o1").ok, false, "travado: avaliados = acabados");
+  // acabado real era 10: corrige acabado +2 e libera a qualidade
+  var v = S.validarCorrecao(o, { acabado: { apto: 10, hall: 0 }, revisado: { apto: 8, hall: 0 } });
+  assert.ok(v.ok); assert.strictEqual(v.mudancas.length, 1); assert.strictEqual(v.mudancas[0].delta, 2);
+  var regs = S.montarAjustes(o, v.mudancas, { uid: "g", nome: "Giselle", ts: T0 + 5000, motivo: "Acabamento esqueceu de lançar", lote: "L1" });
+  assert.strictEqual(regs[0].antes, 8); assert.strictEqual(regs[0].depois, 10); assert.strictEqual(regs[0].delta, 2); assert.strictEqual(regs[0].etapa, "acabado");
+  var aj = {}; aj[D] = { x1: regs[0] };
+  var c2 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj });
+  assert.strictEqual(c2.obras[0].acabado.apto, 10); assert.strictEqual(c2.obras[0].ajustado.acabado.apto, 2);
+  assert.strictEqual(S.validarEtapa(c2, "qualidade", "OBRA X", "laje", 2, "o1").ok, true, "destravou");
+  // revisado lançado a mais: corrige para baixo; nunca negativo
+  var v2 = S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 0 }, revisado: { apto: 6, hall: 0 } });
+  assert.ok(v2.ok); assert.strictEqual(v2.mudancas[0].delta, -2);
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 0 }, revisado: { apto: -1, hall: 0 } }).ok, "negativo barrado");
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 0 }, revisado: { apto: 1.5, hall: 0 } }).ok, "fracionado barrado");
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 0 }, revisado: { apto: 11, hall: 0 } }).ok, "avaliado > acabado barrado");
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 11, hall: 0 }, revisado: { apto: 8, hall: 0 } }).ok, "acabado > fechado barrado");
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 0 }, revisado: { apto: 8, hall: 0 } }).ok, "sem mudança barrado");
+  // hall: acabado livre (hall direto), avaliado ≤ acabado
+  assert.ok(S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 3 }, revisado: { apto: 8, hall: 2 } }).ok);
+  assert.ok(!S.validarCorrecao(c2.obras[0], { acabado: { apto: 10, hall: 1 }, revisado: { apto: 8, hall: 2 } }).ok);
+  // ajuste que levaria abaixo de zero (ex.: eventos antigos fora da janela) é travado em 0
+  var aj2 = {}; aj2[D] = { z: { uid: "g", nome: "G", ts: T0, obraId: "o1", obra: "OBRA X", etapa: "revisado", unidade: "hall", antes: 0, depois: 0, delta: -5, motivo: "teste" } };
+  var c3 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj2 });
+  assert.strictEqual(c3.obras[0].revisado.hall, 0);
+  // registros malformados são ignorados
+  assert.strictEqual(S.ajustesValidos({ a: { ts: 1, etapa: "fechado", unidade: "apto", delta: 1 }, b: { ts: 1, etapa: "acabado", unidade: "apto", delta: 0 } }).length, 0);
+  // ajuste em obra pelo nome (sem obraId igual) cai na mesma obra
+  var aj3 = {}; aj3[D] = { y: { uid: "g", nome: "G", ts: T0 + 9, obraId: "digitada-obrax", obra: "Obra X", etapa: "revisado", unidade: "apto", antes: 8, depois: 7, delta: -1, motivo: "lancei errado" } };
+  var c4 = S.cadeiaPorObra({ fechamento: fech, setores: sets, cadastro: {}, ajustes: aj3 });
+  assert.strictEqual(c4.obras.length, 1); assert.strictEqual(c4.obras[0].revisado.apto, 7);
+  // qualidade lista obra que só tem avaliados (para poder corrigir)
+  var gq = S.listaGuiada(c4, "qualidade"); assert.ok(gq.length === 1);
+  console.log("setor-calc (correção de quantidade): ok");
+})();

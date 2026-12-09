@@ -1,12 +1,12 @@
 /* Acompanhamento geral da fábrica (painel-setores.html) · só diretoria (papel total).
    Lê ao vivo: /producaoSetores/eventos/{dia} (corte, integração, acabamento, qualidade), /producaoLideres/eventos/{dia} (fechamento),
    /producaoSetores/turnos/{dia}, /producaoSetores/rondas/{dia}, /setores e /lideres (quem é quem e o que está fazendo agora), /producaoLideres/obras (nome e quantidade cadastrada, só leitura), /producaoSetores/config (metas e tipos de erro).
-   Grava só: /producaoSetores/config (metas e tipos de erro) e, se a diretoria pedir, apaga um lançamento de /producaoSetores/eventos.
+   Grava só: /producaoSetores/config (metas e tipos de erro), /producaoSetores/ajustes (correção de quantidade por obra, só acrescenta) e, se a diretoria pedir, apaga um lançamento de /producaoSetores/eventos.
    Não toca em /entregas nem em /producao. Regras dos números em HGISetorCalc (js/setor-calc.js). */
 (function () {
   var S = window.HGISetorCalc;
   var app = document.getElementById("app");
-  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, obrasLid: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false, cadFech: {}, cadSet: {}, cadeia: null };
+  var st = { dia: "", evs: {}, lid: {}, turnos: {}, rondas: {}, setores: {}, lideres: {}, obrasLid: {}, cfg: {}, off: [], upd: 0, erro: false, pronto: { s: false, l: false }, filtro: "", prev: {}, conectado: true, caiuEm: 0, ocultas: {}, aberto: "", wake: null, wakeOk: false, cadFech: {}, cadSet: {}, cadAj: {}, cadeia: null };
   var ATIVO_MS = 30 * 60000;
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -39,13 +39,14 @@
     st.off.push(function () { r4.off("value", f4); });
   }
   /* Cadeia fechado → acabado → revisado: acumulado por obra dos últimos 90 dias (não só do dia aberto). */
-  function recalcCadeia() { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obrasLid }); pintar(); }
+  function recalcCadeia() { st.cadeia = S.cadeiaPorObra({ fechamento: st.cadFech, setores: st.cadSet, cadastro: st.obrasLid, ajustes: st.cadAj }); pintar(); }
   function ouvirCadeia() {
     var ini = S.diaSP(Date.now() - 90 * 86400000);
-    var rF = db("producaoLideres/eventos").orderByKey().startAt(ini), rS = db("producaoSetores/eventos").orderByKey().startAt(ini);
+    var rF = db("producaoLideres/eventos").orderByKey().startAt(ini), rS = db("producaoSetores/eventos").orderByKey().startAt(ini), rA = db("producaoSetores/ajustes").orderByKey().startAt(ini);
+    var fA = rA.on("value", function (x) { st.cadAj = x.val() || {}; recalcCadeia(); }, function () { st.cadAj = {}; });
     var fF = rF.on("value", function (x) { st.cadFech = x.val() || {}; recalcCadeia(); }, function () {});
     var fS = rS.on("value", function (x) { st.cadSet = x.val() || {}; recalcCadeia(); }, function () {});
-    (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { rF.off("value", fF); rS.off("value", fS); });
+    (window.HGI_FECHAR = window.HGI_FECHAR || []).push(function () { rF.off("value", fF); rS.off("value", fS); rA.off("value", fA); });
   }
   function ouvirFixos() {
     ouvirCadeia();
@@ -533,7 +534,7 @@
     var limTot = false;
     obras.forEach(function (o) {
       var exc = o.excedeAcabado.apto + o.excedeRevisado.apto + o.excedeRevisado.hall > 0;
-      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (o.hallDireto ? ' <small class="ps-cad-plan">' + o.hallDireto + (o.hallDireto === 1 ? " hall direto" : " halls direto") + "</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto ? (o.excedeFechado.apto ? "fechado" : "planejado") : "acabado") + "</span>" : "") + "</td>";
+      h += "<tr><td><b>" + esc(o.obra) + "</b>" + (o.planejado ? ' <small class="ps-cad-plan">' + o.planejado + " planejados</small>" : "") + (o.hallDireto ? ' <small class="ps-cad-plan">' + o.hallDireto + (o.hallDireto === 1 ? " hall direto" : " halls direto") + "</small>" : "") + (exc ? ' <span class="ps-cad-alerta" title="Histórico passa da etapa anterior">⚠ passa do ' + (o.excedeAcabado.apto ? (o.excedeFechado.apto ? "fechado" : "planejado") : "acabado") + "</span>" : "") + (modo === "completo" ? ' <button type="button" class="aj-abrir ps-aj" data-chave="' + esc(o.chave) + '" aria-label="Editar quantidades de ' + esc(o.obra) + '">✎ Editar</button>' : "") + "</td>";
       tipos.forEach(function (t) {
         cols.forEach(function (k) {
           var v = o[k[1]][t[0]];
@@ -555,10 +556,45 @@
     h += "</tr></tbody></table></div>";
     return h;
   }
+  /* ---------- correções de quantidade (histórico e janela de edição) ---------- */
+  function htmlAjustes() {
+    var idChave = {}; ((st.cadeia && st.cadeia.obras) || []).forEach(function (o) { if (o.obraId) idChave[o.obraId] = o.chave; });
+    var l = S.listaAjustes(st.cadAj, "", idChave);
+    var h = '<details class="ps-aj-hist"' + (l.length ? "" : "") + '><summary>Correções de quantidade (' + l.length + ') · quem, quando, de quanto para quanto</summary>';
+    if (!l.length) return h + '<p class="ps-regra">Nenhuma correção nos últimos 90 dias.</p></details>';
+    h += '<div class="ps-tab-wrap"><table class="ps-tab"><thead><tr><th>Quando</th><th>Quem</th><th>Obra</th><th>O que mudou</th><th>Motivo</th></tr></thead><tbody>';
+    l.slice(0, 40).forEach(function (a) {
+      var d = sp(a.ts);
+      h += "<tr><td>" + z(d.getUTCDate()) + "/" + z(d.getUTCMonth() + 1) + " " + hm(a.ts) + "</td><td>" + esc(a.nome) + "</td><td>" + esc(a.obra) + "</td><td><b>" + esc(S.textoAjuste(a)) + "</b></td><td>" + esc(a.motivo) + "</td></tr>";
+    });
+    return h + "</tbody></table></div></details>";
+  }
+  function abrirCorrecao(chave) {
+    if (!window.HGIAjusteQtd || !st.cadeia || !st.cadeia.porChave[chave]) return;
+    var sess = window.HGI && HGI.sessao || {};
+    if (!sess.uid) return;
+    window.HGIAjusteQtd.abrir({
+      S: S,
+      getObra: function () { return (st.cadeia && st.cadeia.porChave[chave]) || null; },
+      historico: function () { var idChave = {}; ((st.cadeia && st.cadeia.obras) || []).forEach(function (o) { if (o.obraId) idChave[o.obraId] = o.chave; }); return S.listaAjustes(st.cadAj, chave, idChave); },
+      quem: function () { return { uid: sess.uid, nome: String(sess.nome || "Diretoria").slice(0, 60), setor: "diretoria" }; },
+      agora: function () { return Date.now(); },
+      gravar: function (regs) {
+        var dia = hoje(), up = {};
+        regs.forEach(function (r) { up["producaoSetores/ajustes/" + dia + "/" + db("producaoSetores/ajustes/" + dia).push().key] = r; });
+        return Promise.race([firebase.database().ref().update(up), new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tempo")); }, 15000); })]);
+      },
+      onOk: function () {}
+    });
+  }
   function pintarCadeiaSecao() {
     var el = document.getElementById("ps-cadeia"); if (!el) return;
     el.innerHTML = htmlCadeia("completo") + '<p class="ps-regra">Produção = fechamento + hall direto (acabamento). Imóveis acabados e halls até o número fechado na obra são etapa e não somam. O excedente de hall é hall direto (acabamento) e conta como produzido, sem dupla contagem. A qualidade revisa o acabado (incluindo halls diretos) e não soma. Imóvel acabado não passa do menor entre fechado e planejado.</p>';
+    el.insertAdjacentHTML("beforeend", htmlAjustes());
+    Array.prototype.forEach.call(el.querySelectorAll(".ps-aj"), function (b) { b.onclick = function () { abrirCorrecao(b.getAttribute("data-chave")); }; });
+    var det = el.querySelector(".ps-aj-hist"); if (det) { det.open = !!st.ajAberto; det.ontoggle = function () { st.ajAberto = det.open; }; }
   }
+
 
   function pintar() {
     if (!document.getElementById("ps-linhas")) return;

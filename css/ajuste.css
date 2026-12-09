@@ -1,0 +1,49 @@
+/* Janela "Editar quantidades" · celular primeiro · preto, branco e laranja #E87731 */
+.aj-dlg{border:2px solid #E87731;border-radius:16px;background:#000;color:#fff;padding:0;width:min(520px,calc(100vw - 16px));max-height:calc(100dvh - 16px);max-height:calc(100vh - 16px);overflow:auto;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.aj-dlg::backdrop{background:rgba(0,0,0,.8)}
+.aj-form{display:flex;flex-direction:column;gap:8px;padding:12px 12px 0;margin:0}
+.aj-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.aj-tit{margin:0;font-size:20px;font-weight:900;color:#E87731}
+.aj-obra{margin:2px 0 0;font-size:18px;font-weight:800;line-height:1.2;word-break:break-word}
+.aj-x{flex:0 0 auto;width:44px;height:44px;border-radius:10px;border:2px solid #555;background:#111;color:#fff;font-size:20px;font-weight:700}
+.aj-ref{margin:0;font-size:13px;color:#bbb;line-height:1.35}
+.aj-grade{display:flex;flex-direction:column;gap:10px}
+.aj-card{border:2px solid #333;border-radius:12px;background:#111;padding:6px 10px;display:flex;flex-direction:column;gap:2px}
+.aj-card-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.aj-card-h b{font-size:18px}
+.aj-card-h small{font-size:12px;color:#bbb}
+.aj-lin{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:10px;padding:2px 0}
+.aj-lin.mudou .aj-n{border-color:#E87731;color:#E87731}
+.aj-rot{font-size:15px;font-weight:700}
+.aj-cel{display:flex;flex-direction:column;align-items:flex-end}
+.aj-era{font-size:12px;color:#F5B27F;min-height:14px}
+.aj-step{display:flex;align-items:center;gap:6px}
+.aj-mm{width:46px;height:46px;border-radius:10px;border:2px solid #E87731;background:#000;color:#E87731;font-size:26px;font-weight:900;line-height:1;padding:0}
+.aj-mm:active{background:#E87731;color:#000}
+.aj-n{width:70px;height:46px;text-align:center;font-size:22px;font-weight:900;padding:0 4px;border-radius:10px;border:2px solid #555;background:#000;color:#fff;-moz-appearance:textfield}
+.aj-n::-webkit-outer-spin-button,.aj-n::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.aj-n.bad{border-color:#ff8a80}
+.aj-dica{margin:0;font-size:12.5px;color:#aaa;line-height:1.35}
+.aj-msg{margin:0;padding:10px 12px;border-radius:10px;background:#B00020;color:#fff;font-weight:700;font-size:14px;line-height:1.35}
+.aj-msg[hidden]{display:none}
+.aj-resumo{margin:0;padding:0 0 0 18px;font-size:14px;font-weight:700;color:#E87731}
+.aj-resumo:empty{display:none}
+.aj-lbl{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700}
+.aj-lbl input{font:inherit;font-size:17px;padding:12px;border-radius:10px;border:2px solid #444;background:#111;color:#fff;width:100%;box-sizing:border-box}
+.aj-lbl input:focus{outline:none;border-color:#E87731}
+.aj-chips{display:flex;flex-wrap:wrap;gap:8px}
+.aj-chip{border:2px solid #555;background:#111;color:#fff;border-radius:999px;padding:9px 12px;font-size:14px;font-weight:600;min-height:40px}
+.aj-chip:active{border-color:#E87731;background:#E87731;color:#000}
+.aj-acoes{display:flex;gap:10px;position:sticky;bottom:0;background:#000;padding:10px 0 12px;margin-top:2px;border-top:1px solid #333;z-index:2}
+.aj-cancelar{flex:1;border:2px solid #555;background:#000;color:#fff;border-radius:12px;font-size:17px;font-weight:700;padding:14px;min-height:52px}
+.aj-salvar{flex:2;border:0;background:#E87731;color:#000;border-radius:12px;font-size:19px;font-weight:900;padding:14px;min-height:52px}
+.aj-salvar:disabled{opacity:.45}
+.aj-hist{border-top:1px solid #333;padding:8px 0 12px;font-size:14px}
+.aj-hist summary{color:#E87731;font-weight:700;padding:6px 0;cursor:pointer}
+.aj-h{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid #222}
+.aj-h small{color:#bbb;font-size:12px}
+.aj-vazio{margin:4px 0;color:#aaa}
+/* botão que abre a janela */
+.aj-abrir{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:2px solid #E87731;background:#000;color:#E87731;border-radius:12px;font-weight:800;font-size:16px;padding:12px 14px;min-height:48px}
+.aj-abrir:active{background:#E87731;color:#000}
+.aj-abrir:disabled{opacity:.4}

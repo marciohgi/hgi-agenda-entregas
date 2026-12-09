@@ -79,3 +79,9 @@ select:focus{outline:none;border-color:#E87731}
 .sx-guia-tag-dir{background:#E87731;color:#111;margin-left:8px}
 .sx-guia.so-hall{border-style:dashed}
 .sx-cadeia-grade .disp:not(.zero){color:#E87731;font-weight:700}
+
+/* correção de quantidade (Qualidade) */
+.sx-guia-linha{display:flex;gap:8px;align-items:stretch}
+.ld-obras .sx-guia-linha .sx-guia{flex:1 1 auto;min-width:0;width:auto}
+.ld-obras .sx-guia-linha .sx-guia-edit{flex:0 0 auto;width:auto;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 12px;border:2px solid #E87731;background:#000;color:#E87731;font-size:15px;font-weight:800;line-height:1.1}
+#sx-editar-qtd{width:100%;margin:2px 0 6px}

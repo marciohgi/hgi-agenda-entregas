@@ -1173,3 +1173,9 @@ body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio > .ps-eqs{grid-column:2}
 body.ps-tv.ps-tv-carrossel .ps-linha.ps-graf-vazio > .ps-pct{grid-column:3}
 
 body.ps-tv.ps-tv-carrossel .ps-linha.ps-com-cadeia.ps-graf-vazio{grid-template-columns:minmax(0,1.05fr) minmax(0,1.6fr) 210px!important}
+
+/* correção de quantidade (diretoria) */
+body.ps .ps-aj{margin-left:8px;padding:4px 10px;min-height:32px;font-size:13px;border-radius:8px;vertical-align:middle}
+body.ps-tv .ps-aj{display:none}
+.ps-aj-hist{margin-top:10px;font-size:14px}
+.ps-aj-hist summary{cursor:pointer;color:#E87731;font-weight:700;padding:6px 0}

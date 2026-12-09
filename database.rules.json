@@ -820,6 +820,58 @@
             }
           }
         }
+      },
+      "ajustes": {
+        ".read": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || (root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && root.child('setores').child(auth.uid).child('ativo').val() == true && (root.child('setores').child(auth.uid).child('setores').child('acabamento').val() == true || root.child('setores').child(auth.uid).child('setores').child('qualidade').val() == true)))",
+        "$dia": {
+          ".validate": "$dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() == auth.uid && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || (root.child('usuarios').child(auth.uid).child('papel').val() == 'setor' && root.child('setores').child(auth.uid).child('ativo').val() == true && root.child('setores').child(auth.uid).child('setores').child('qualidade').val() == true))",
+            ".validate": "newData.hasChildren(['uid', 'nome', 'ts', 'obraId', 'obra', 'etapa', 'unidade', 'antes', 'depois', 'delta', 'motivo'])",
+            "uid": {
+              ".validate": "newData.isString() && newData.val() == auth.uid"
+            },
+            "nome": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+            },
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 300000 && newData.val() >= now - 600000"
+            },
+            "obraId": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+            },
+            "obra": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+            },
+            "etapa": {
+              ".validate": "newData.val() == 'acabado' || newData.val() == 'revisado'"
+            },
+            "unidade": {
+              ".validate": "newData.val() == 'apto' || newData.val() == 'hall'"
+            },
+            "antes": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99999"
+            },
+            "depois": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99999"
+            },
+            "delta": {
+              ".validate": "newData.isNumber() && newData.val() != 0 && newData.val() == newData.parent().child('depois').val() - newData.parent().child('antes').val()"
+            },
+            "motivo": {
+              ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 200"
+            },
+            "lote": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "setor": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }
