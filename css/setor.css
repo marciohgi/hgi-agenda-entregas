@@ -85,3 +85,48 @@ select:focus{outline:none;border-color:#E87731}
 .ld-obras .sx-guia-linha .sx-guia{flex:1 1 auto;min-width:0;width:auto}
 .ld-obras .sx-guia-linha .sx-guia-edit{flex:0 0 auto;width:auto;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 12px;border:2px solid #E87731;background:#000;color:#E87731;font-size:15px;font-weight:800;line-height:1.1}
 #sx-editar-qtd{width:100%;margin:2px 0 6px}
+
+/* Qualidade: separar por apartamento (peso do kit) · 10/12/2026 · preto, branco e laranja #E87731 */
+.sp-abrir{width:100%;margin:4px 0 8px;padding:14px 16px;border-radius:14px;border:3px solid #E87731;background:#111;color:#fff;font:inherit;font-size:20px;font-weight:900;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.sp-abrir small{font-size:13px;font-weight:600;color:#F5B27F}
+.sp-abrir:active{background:#E87731;color:#000}
+.sp-lista{margin:0 0 10px;display:flex;flex-direction:column;gap:8px}
+.sp-lista-tit{margin:4px 0 0;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#E87731}
+.sp-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border:2px solid #333;border-radius:12px;background:#111;padding:10px 12px}
+.sp-item-txt{font-size:15px;min-width:0}
+.sp-item-txt small{display:block;color:#bbb;font-size:13px;margin-top:2px}
+.sp-item-ed{flex:0 0 auto;border:2px solid #E87731;background:#000;color:#E87731;border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.sp-explica{margin:0;color:#bbb;font-size:14px}
+.sp-tela{display:flex;flex-direction:column;gap:12px}
+.sp-qtd-linha label{display:flex;flex-direction:column;gap:6px;font-size:16px;font-weight:700}
+.sp-atalho{margin:0;font-size:13px;color:#bbb}
+.sp-atalho b{color:#E87731}
+.sp-campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sp-apto{display:flex;flex-direction:column;gap:4px;border:2px solid #333;border-radius:12px;background:#111;padding:8px 10px}
+.sp-apto span{font-size:14px;font-weight:800;color:#E87731}
+.sp-peso{font:inherit;font-size:24px;font-weight:900;text-align:center;padding:10px 6px;border-radius:10px;border:2px solid #555;background:#000;color:#fff;width:100%;box-sizing:border-box}
+.sp-peso:focus{outline:none;border-color:#E87731}
+.sp-peso.ruim{border-color:#ff8a80}
+.sp-apto.fora{border-color:#B00020;background:#2a0a0c}
+.sp-apto.fora .sp-peso{border-color:#ff8a80}
+.sp-fora{font-size:12px;font-weight:700;color:#ffb3ad;line-height:1.25}
+.sp-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.sp-resumo div{border:2px solid #333;border-radius:12px;background:#111;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.sp-resumo span{font-size:12px;color:#bbb;text-transform:uppercase;letter-spacing:.03em}
+.sp-resumo b{font-size:20px;font-variant-numeric:tabular-nums}
+.sp-resumo b small{display:block;font-size:12px;color:#F5B27F;font-weight:700}
+.sp-alerta{margin:0;padding:10px 12px;border-radius:10px;border:2px solid #B00020;background:#2a0a0c;color:#ffd6d6;font-weight:700;font-size:14px;line-height:1.35}
+.sp-compara{margin:0;font-size:13px;color:#bbb;line-height:1.35}
+.sp-motivo-lbl{display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:700}
+.sp-motivo-lbl b{color:#E87731}
+.sp-motivo-lbl textarea{font:inherit;font-size:17px;padding:12px;border-radius:10px;border:2px solid #E87731;background:#111;color:#fff;width:100%;box-sizing:border-box;resize:vertical}
+.sp-acoes{display:flex;gap:10px}
+.sp-acoes button{flex:1}
+.sp-acoes .ld-btn-entrar{flex:2}
+.sp-hist{display:flex;flex-direction:column;gap:8px;border-top:1px solid #333;padding-top:8px}
+.sp-hist-item{border:2px solid #333;border-radius:12px;background:#111;padding:8px 10px;font-size:14px}
+.sp-hist-lin{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.sp-hist-lin span{font-weight:800;min-width:90px}
+.sp-hist-lin s{color:#999}
+.sp-hist-mot{margin-top:4px;font-style:italic;color:#F5B27F}
+.sx-guia-linha .sp-guia-pesos{margin-left:6px}

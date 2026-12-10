@@ -7,9 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Produção · Setor · Grupo HGI</title>
-<link rel="stylesheet" href="css/lider.css?v=20261210-1436">
-<link rel="stylesheet" href="css/setor.css?v=20261210-1436">
-<link rel="stylesheet" href="css/ajuste.css?v=20261210-1436">
+<link rel="stylesheet" href="css/lider.css?v=20261210-1620">
+<link rel="stylesheet" href="css/setor.css?v=20261210-1620">
+<link rel="stylesheet" href="css/ajuste.css?v=20261210-1620">
 </head>
 <body>
 <!-- Página de lançamento dos SETORES (corte de fio, corte de mangueira, integração, acabamento, qualidade).
@@ -159,6 +159,8 @@
     <p class="sx-hall-regra" id="sx-hall-regra" hidden>Halls até o número fechado nesta obra são etapa (não somam). O que passar disso é hall direto (acabamento) e conta como produzido.</p>
   </div>
   <button type="button" class="aj-abrir" id="sx-editar-qtd" hidden>✎ Editar quantidades (imóveis e halls)</button>
+  <button type="button" class="sp-abrir" id="sx-separar" hidden>⚖ Separar por apartamento<small>quantidade de apartamentos e peso (kg) de cada um</small></button>
+  <div id="sx-sep-lista" class="sp-lista" hidden></div>
   <p id="sx-cadeia-erro" class="sx-cadeia-erro" role="alert" hidden></p>
   <div class="ld-mais-grupo">
     <button type="button" class="ld-mais ld-mais-hall" id="sx-mais-hall" data-unidade="hall">
@@ -242,6 +244,36 @@
   </div>
 </main>
 
+
+<!-- qualidade: separar por apartamento (peso do kit de cada apartamento) · 10/12/2026 -->
+<main id="sx-separar-tela" class="ld-tela sp-tela" hidden>
+  <h2 id="sp-titulo">Separar por apartamento</h2>
+  <p class="ld-sub" id="sp-obra"></p>
+  <p class="sp-explica">Peso em kg do kit de cada apartamento. Não muda a contagem de imóveis avaliados.</p>
+  <div class="sp-qtd-linha">
+    <label>Quantidade de apartamentos
+      <div class="sx-num">
+        <button type="button" class="sx-num-btn" id="sp-menos" aria-label="Menos um apartamento">−</button>
+        <input type="number" id="sp-qtd" inputmode="numeric" min="1" max="200" placeholder="Ex.: 8">
+        <button type="button" class="sx-num-btn" id="sp-mais" aria-label="Mais um apartamento">+</button>
+      </div>
+    </label>
+  </div>
+  <p class="sp-atalho" id="sp-atalho" hidden>Digite o peso e aperte <b>Enter</b> para ir ao próximo apartamento.</p>
+  <div id="sp-campos" class="sp-campos"></div>
+  <div id="sp-resumo" class="sp-resumo" hidden></div>
+  <p class="sp-alerta" id="sp-alerta" hidden></p>
+  <p class="sp-compara" id="sp-compara" hidden></p>
+  <label class="sp-motivo-lbl" id="sp-motivo-box" hidden>Motivo da edição <b>*</b><textarea id="sp-motivo" rows="2" maxlength="200" placeholder="Ex.: peso digitado errado"></textarea></label>
+  <p class="sx-cadeia-erro" id="sp-erro" role="alert" hidden></p>
+  <div class="sp-acoes">
+    <button type="button" class="ld-btn-sec" id="sp-cancelar">Cancelar</button>
+    <button type="button" class="ld-btn-entrar" id="sp-salvar">Salvar pesos</button>
+  </div>
+  <div id="sp-outras" class="sp-lista" hidden></div>
+  <div id="sp-hist" class="sp-hist" hidden></div>
+</main>
+
 <main id="sx-sem-acesso" class="ld-tela ld-centro" hidden>
   <h2>Página dos setores</h2>
   <p class="ld-sub" id="sx-sem-acesso-txt">Este usuário não é de um setor da produção.</p>
@@ -252,12 +284,13 @@
 <footer class="ld-pe">
   <button type="button" class="ld-link" id="sx-trocar-setor" hidden>Trocar setor</button>
   <button type="button" class="ld-link" id="sx-sair" hidden>Sair</button>
-  <p class="sx-versao">v20261210-1436</p>
+  <p class="sx-versao">v20261210-1620</p>
 </footer>
 
-<script src="js/firebase-config.js?v=20261210-1436"></script>
-<script src="js/setor-calc.js?v=20261210-1436"></script>
-<script src="js/ajuste-qtd.js?v=20261210-1436"></script>
-<script src="js/setor.js?v=20261210-1436"></script>
+<script src="js/firebase-config.js?v=20261210-1620"></script>
+<script src="js/almox-calc.js?v=20261210-1620"></script>
+<script src="js/setor-calc.js?v=20261210-1620"></script>
+<script src="js/ajuste-qtd.js?v=20261210-1620"></script>
+<script src="js/setor.js?v=20261210-1620"></script>
 </body>
 </html>

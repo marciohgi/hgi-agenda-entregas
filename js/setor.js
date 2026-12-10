@@ -8,9 +8,9 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261210-1436";
+  var VERSAO = "20261210-1620";
   var JANELA_DESFAZER = 30000;
-  var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-sem-acesso"];
+  var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-separar-tela", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
     ultimo: null, erros: null, inspecao: null, turnos: {}, rondas: {}, cadSetores: {}, cadLideres: {}, ronda: null, ouveRondas: false };
   var fechar = [];
@@ -124,7 +124,7 @@
     st.perfil = { nome: "Diretoria", ativo: true, setores: { qualidade: true }, atual: {} };
     st.atual = {};
     ligar(user.uid, true);
-    ligarCadeia(st.perfil);
+    ligarCadeia(st.perfil); ligarPesos();
     pintarQuem(); pintar();
   }
   function ligar(uid, soDiretoria) {
@@ -142,7 +142,7 @@
         mostrar("sx-sem-acesso"); return;
       }
       st.perfil = p; st.atual = p.atual || {};
-      ligarCadeia(p);
+      ligarCadeia(p); ligarPesos();
       if (temQualidade(p) && !st.cadLigado) {
         st.cadLigado = true;
         ouvir(db("setores"), "value", function (s) { st.cadSetores = s.val() || {}; if (st.ronda) pintar(); }, function () { st.cadSetores = {}; });
@@ -190,6 +190,7 @@
     var d = def();
     if (!d || st.escolhendoSetor) { pintarSetores(); mostrar("sx-setor"); return; }
     if (st.inspecao) { mostrar("sx-inspecao"); return; }
+    if (st.sep) { mostrar("sx-separar-tela"); return; }
     if (st.ronda && st.ronda.passo === "setores") { pintarRondaSetores(); mostrar("sx-ronda"); return; }
     if (st.ronda && st.ronda.passo === "form") { pintarRondaForm(); mostrar("sx-ronda-form"); return; }
     if (d.tipo === "corte") {
@@ -359,6 +360,7 @@
   }
   function pintarCadeia() {
     pintarFaixaAviso();
+    pintarSepLista();
     var box = $("sx-cadeia"); if (!box) return;
     var et = etapaAtual();
     var bEd = $("sx-editar-qtd"); if (bEd) { bEd.hidden = et !== "qualidade"; bEd.disabled = !st.cadeia; }
@@ -445,6 +447,12 @@
           be.setAttribute("aria-label", "Editar quantidades de " + x.obra);
           be.onclick = function () { abrirCorrecao(x.chave); };
           lin.appendChild(be);
+          if (st.diretoria) {
+            var bp = document.createElement("button"); bp.type = "button"; bp.className = "aj-abrir sx-guia-edit sp-guia-pesos"; bp.textContent = "⚖ Pesos";
+            bp.setAttribute("aria-label", "Pesos por apartamento de " + x.obra);
+            bp.onclick = function () { abrirPesosDaObra(x.obraId || ("digitada-" + x.chave), x.obra); };
+            lin.appendChild(bp);
+          }
           box.appendChild(lin);
         } else box.appendChild(b);
       };
@@ -720,6 +728,281 @@
   });
 
 
+  /* ---------- qualidade: separar por apartamento (peso em kg do kit de cada apartamento) · pedido do Márcio 10/12/2026 16h10 ----------
+     Grava em /producaoSetores/pesosAptos/{dia}/{id} (registro original, só acrescenta). Edições vão para
+     /producaoSetores/pesosAptosEdicoes/{dia}/{id} (quem, quando, antes, depois, motivo, e o estado novo completo), só acrescenta.
+     Não mexe em /producaoSetores/eventos nem em /producaoSetores/ajustes: não altera a contagem de imóveis avaliados. */
+  var D = window.HGIAlmox ? window.HGIAlmox.D : null;
+  var FORA_PCT = 10; // alerta visual: peso que se afasta 10% ou mais da média dos outros apartamentos
+  st.pesos = {}; st.pesosEd = {}; st.sep = null; st.pesosLigados = false;
+  function ligarPesos() {
+    if (st.pesosLigados || !temQualidade(st.perfil)) return;
+    st.pesosLigados = true;
+    var ini = S.diaSP(Date.now() - 90 * 86400000);
+    ouvir(db("producaoSetores/pesosAptos").orderByKey().startAt(ini), "value", function (s) { st.pesos = s.val() || {}; pintarSepLista(); }, function () { st.pesos = {}; });
+    ouvir(db("producaoSetores/pesosAptosEdicoes").orderByKey().startAt(ini), "value", function (s) { st.pesosEd = s.val() || {}; pintarSepLista(); }, function () { st.pesosEd = {}; });
+  }
+  function achatarDias(obj) {
+    var out = [];
+    Object.keys(obj || {}).forEach(function (dia) { Object.keys(obj[dia] || {}).forEach(function (id) { if (obj[dia][id]) out.push(Object.assign({ _dia: dia, _id: id }, obj[dia][id])); }); });
+    return out;
+  }
+  /* Separações com o estado atual (última versão) e o histórico. */
+  function separacoes() {
+    var eds = achatarDias(st.pesosEd);
+    return achatarDias(st.pesos).map(function (o) {
+      var h = eds.filter(function (e) { return e.sepId === o._id && e.sepDia === o._dia; }).sort(function (a, b) { return (a.versao || 0) - (b.versao || 0) || (a.ts || 0) - (b.ts || 0); });
+      var ult = h.length ? h[h.length - 1] : null;
+      return { dia: o._dia, id: o._id, orig: o, hist: h, versao: ult ? ult.versao : 1, n: ult ? ult.n : o.n, aptos: (ult ? ult.aptos : o.aptos) || {} };
+    }).sort(function (a, b) { return (b.orig.ts || 0) - (a.orig.ts || 0); });
+  }
+  function mesmaObra(o, obraId, obra) {
+    if (o.obraId && obraId && o.obraId === obraId) return true;
+    return S.chaveObra ? S.chaveObra(o.obra) === S.chaveObra(obra) : norm(o.obra) === norm(obra);
+  }
+  function sepDaObra() {
+    return separacoes().filter(function (s) { return mesmaObra(s.orig, st.atual.obraId, st.atual.obra); });
+  }
+  /* Lê um peso digitado. Vírgula (ou ponto) decimal; o texto guardado usa vírgula e mantém os zeros à direita. */
+  function lerPeso(txt) {
+    var t = String(txt == null ? "" : txt).trim();
+    if (!t || !D) return null;
+    var r = D.ler(t);
+    if (!r || r.f.n <= 0n) return null;
+    if (D.cmp(r.f, D.parse(100000)) > 0) return null;
+    return r;
+  }
+  function kg(f) { return f == null ? "—" : D.fmt(f, 0, true, 3) + " kg"; }
+  /* Estatística dos pesos preenchidos: total, média, menor, maior e quais estão fora da média. */
+  function estatPesos(txts) {
+    var vals = [], soma = D ? D.zero() : null;
+    txts.forEach(function (t, i) { var r = lerPeso(t); if (r) { vals.push({ i: i + 1, f: r.f, txt: r.txt }); soma = D.add(soma, r.f); } });
+    var res = { n: vals.length, total: soma, media: null, menor: null, maior: null, fora: {} };
+    if (!vals.length) return res;
+    res.media = D.div(soma, D.parse(vals.length));
+    vals.forEach(function (v) {
+      if (!res.menor || D.cmp(v.f, res.menor.f) < 0) res.menor = v;
+      if (!res.maior || D.cmp(v.f, res.maior.f) > 0) res.maior = v;
+    });
+    if (vals.length >= 3) {
+      vals.forEach(function (v) {
+        var outros = D.div(D.sub(soma, v.f), D.parse(vals.length - 1));
+        if (D.cmp(outros, D.zero()) <= 0) return;
+        var dif = D.div(D.sub(v.f, outros), outros); // fração
+        var pct = D.num(dif) * 100;
+        if (Math.abs(pct) >= FORA_PCT) res.fora[v.i] = Math.round(pct);
+      });
+    }
+    return res;
+  }
+  function aptoTxt(aptos, i) { return aptos && aptos[String(i)] != null ? String(aptos[String(i)]) : ""; }
+  function resumoSepTxt(n, aptos) {
+    var t = []; for (var i = 1; i <= n; i++) t.push(aptoTxt(aptos, i));
+    var e = estatPesos(t);
+    return e.n + " de " + n + " com peso · total " + kg(e.total) + " · média " + kg(e.media);
+  }
+  function pintarSepLista() {
+    var b = $("sx-separar"), box = $("sx-sep-lista");
+    if (!b || !box) return;
+    var qual = etapaAtual() === "qualidade" && st.atual && st.atual.obraId;
+    b.hidden = !qual;
+    if (!qual) { box.hidden = true; return; }
+    var lst = sepDaObra();
+    if (!lst.length) { box.hidden = true; box.innerHTML = ""; return; }
+    var h = '<p class="sp-lista-tit">Pesos separados por apartamento nesta obra</p>';
+    lst.forEach(function (s) {
+      h += '<div class="sp-item"><div class="sp-item-txt"><b>' + s.n + (s.n === 1 ? " apartamento" : " apartamentos") + '</b> · ' + esc2(dataBR(s.dia)) + " " + esc2(hora(s.orig.ts)) + " · " + esc2(s.orig.nome || "") +
+        "<small>" + esc2(resumoSepTxt(s.n, s.aptos)) + (s.hist.length ? " · editado " + s.hist.length + (s.hist.length === 1 ? " vez" : " vezes") : "") + "</small></div>" +
+        '<button type="button" class="sp-item-ed" data-sep="' + esc2(s.dia + "|" + s.id) + '">Ver / editar</button></div>';
+    });
+    box.innerHTML = h; box.hidden = false;
+  }
+  function esc2(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function avaliadosImoveisObra() {
+    try {
+      if (!st.cadeia) return null;
+      var a = S.validarEtapa(st.cadeia, "qualidade", st.atual.obra, "laje", 1, st.atual.obraId);
+      return a && typeof a.usado === "number" ? a.usado : null;
+    } catch (e) { return null; }
+  }
+  /* Diretoria (fica na lista de obras): abre a separação da obra (a mais recente) ou uma nova, só na memória, sem gravar a obra atual. */
+  function abrirPesosDaObra(obraId, obra) {
+    st.sepVoltaLista = true;
+    st.atual = { setor: "qualidade", obraId: String(obraId).slice(0, 120), obra: String(obra).slice(0, 120) };
+    var lst = sepDaObra();
+    abrirSeparar(lst.length ? lst[0] : null);
+  }
+  function abrirSeparar(sep) {
+    st.sep = sep ? { modo: "editar", sep: sep, n: sep.n, vals: [] } : { modo: "novo", sep: null, n: 0, vals: [] };
+    if (sep) for (var i = 1; i <= sep.n; i++) st.sep.vals.push(aptoTxt(sep.aptos, i));
+    $("sp-titulo").textContent = sep ? "Editar pesos por apartamento" : "Separar por apartamento";
+    $("sp-obra").textContent = (st.atual.obra || "") + (sep ? " · separado em " + dataBR(sep.dia) + " " + hora(sep.orig.ts) + " por " + (sep.orig.nome || "") : "");
+    $("sp-qtd").value = sep ? String(sep.n) : "";
+    $("sp-motivo").value = "";
+    $("sp-motivo-box").hidden = !sep;
+    $("sp-erro").hidden = true;
+    $("sp-salvar").textContent = sep ? "Salvar edição" : "Salvar pesos";
+    montarCampos();
+    pintarHistSep();
+    pintarOutrasSep();
+    mostrar("sx-separar-tela");
+    window.scrollTo(0, 0);
+    if (!sep) setTimeout(function () { $("sp-qtd").focus(); }, 50);
+  }
+  function montarCampos() {
+    var n = parseInt($("sp-qtd").value, 10);
+    if (!(n >= 1)) n = 0;
+    if (n > 200) { n = 200; $("sp-qtd").value = "200"; }
+    var s = st.sep; if (!s) return;
+    // guarda o que já foi digitado
+    var atuais = Array.prototype.map.call($("sp-campos").querySelectorAll("input.sp-peso"), function (i) { return i.value; });
+    if (atuais.length) s.vals = atuais;
+    s.n = n;
+    while (s.vals.length < n) s.vals.push("");
+    s.vals = s.vals.slice(0, n);
+    var h = "";
+    for (var i = 1; i <= n; i++) {
+      h += '<label class="sp-apto" data-apto="' + i + '"><span>Apto ' + i + '</span><input class="sp-peso" data-i="' + i + '" inputmode="decimal" autocomplete="off" enterkeyhint="' + (i < n ? "next" : "done") + '" placeholder="kg" value="' + esc2(s.vals[i - 1]) + '"><small class="sp-fora" hidden></small></label>';
+    }
+    $("sp-campos").innerHTML = h;
+    $("sp-atalho").hidden = n < 2;
+    atualizarResumo();
+  }
+  function valoresCampos() { return Array.prototype.map.call($("sp-campos").querySelectorAll("input.sp-peso"), function (i) { return String(i.value || "").trim(); }); }
+  function atualizarResumo() {
+    var s = st.sep; if (!s) return;
+    var vals = valoresCampos(); s.vals = vals;
+    var e = estatPesos(vals), box = $("sp-resumo");
+    $("sp-campos").querySelectorAll(".sp-apto").forEach(function (l) {
+      var i = +l.getAttribute("data-apto"), f = l.querySelector(".sp-fora"), inp = l.querySelector("input");
+      var fora = e.fora[i];
+      l.classList.toggle("fora", fora != null);
+      f.hidden = fora == null;
+      if (fora != null) f.textContent = "⚠ " + (fora > 0 ? "+" : "−") + Math.abs(fora) + "% da média dos outros · possível falta ou sobra de peça";
+      var t = String(inp.value || "").trim();
+      inp.classList.toggle("ruim", !!t && !lerPeso(t));
+    });
+    if (!s.n) { box.hidden = true; $("sp-alerta").hidden = true; $("sp-compara").hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div><span>Apartamentos com peso</span><b>' + e.n + " de " + s.n + '</b></div>' +
+      '<div><span>Total</span><b>' + esc2(kg(e.total)) + '</b></div>' +
+      '<div><span>Média</span><b>' + esc2(kg(e.media)) + '</b></div>' +
+      '<div><span>Menor</span><b>' + esc2(e.menor ? e.menor.txt + " kg" : "—") + (e.menor ? "<small>Apto " + e.menor.i + "</small>" : "") + '</b></div>' +
+      '<div><span>Maior</span><b>' + esc2(e.maior ? e.maior.txt + " kg" : "—") + (e.maior ? "<small>Apto " + e.maior.i + "</small>" : "") + '</b></div>';
+    var nf = Object.keys(e.fora).length, al = $("sp-alerta");
+    al.hidden = !nf;
+    if (nf) al.textContent = nf + (nf === 1 ? " peso está" : " pesos estão") + " a " + FORA_PCT + "% ou mais da média dos outros apartamentos (destacado" + (nf === 1 ? "" : "s") + " em vermelho). Pode ser falta de peça. Dá para salvar assim mesmo.";
+    var cp = $("sp-compara"), av = avaliadosImoveisObra();
+    var sepTot = 0; sepDaObra().forEach(function (x) { if (!(s.sep && x.id === s.sep.id)) sepTot += x.n; });
+    sepTot += s.n;
+    cp.hidden = false;
+    cp.textContent = "Separados com peso nesta obra (todas as separações): " + sepTot + " apartamento" + (sepTot === 1 ? "" : "s") + (av == null ? "" : " · imóveis avaliados na qualidade (contagem da obra): " + av) + ". Os pesos não mudam a contagem de avaliados.";
+  }
+  function pintarOutrasSep() {
+    var box = $("sp-outras"), s = st.sep; if (!box) return;
+    if (!s || !st.sepVoltaLista) { box.hidden = true; return; }
+    var lst = sepDaObra();
+    if (lst.length < 2 && !(s.modo === "editar" && lst.length)) { box.hidden = true; return; }
+    var h = '<p class="sp-lista-tit">Separações desta obra</p>';
+    lst.forEach(function (x) {
+      var atual = s.sep && x.id === s.sep.id;
+      h += '<div class="sp-item' + (atual ? " atual" : "") + '"><div class="sp-item-txt"><b>' + x.n + (x.n === 1 ? " apartamento" : " apartamentos") + '</b> · ' + esc2(dataBR(x.dia)) + " " + esc2(hora(x.orig.ts)) + " · " + esc2(x.orig.nome || "") + "<small>" + esc2(resumoSepTxt(x.n, x.aptos)) + "</small></div>" +
+        (atual ? '<span class="sp-item-atual">aberta</span>' : '<button type="button" class="sp-item-ed" data-sep="' + esc2(x.dia + "|" + x.id) + '">Ver / editar</button>') + "</div>";
+    });
+    if (s.modo === "editar") h += '<button type="button" class="sp-item-ed" id="sp-nova-sep">+ Nova separação nesta obra</button>';
+    box.innerHTML = h; box.hidden = false;
+  }
+  function erroSep(m) { var e = $("sp-erro"); e.textContent = m; e.hidden = !m; }
+  function salvarSeparar() {
+    var s = st.sep; if (!s) return;
+    var vals = valoresCampos();
+    if (!s.n) return erroSep("Informe a quantidade de apartamentos.");
+    var aptos = {}, ruins = [];
+    vals.forEach(function (t, i) { var r = lerPeso(t); if (!r) ruins.push(i + 1); else aptos[String(i + 1)] = r.txt; });
+    if (ruins.length) return erroSep("Peso inválido ou em branco: Apto " + ruins.join(", Apto ") + ". Use só números, com vírgula para os decimais (ex.: 12,5).");
+    var ts = agora(), quem = { uid: st.uid, nome: String(st.perfil.nome || "").slice(0, 60), setor: st.diretoria ? "diretoria" : "qualidade" };
+    var up = {};
+    if (s.modo === "novo") {
+      var dia = hoje(), id = db("producaoSetores/pesosAptos/" + dia).push().key;
+      up["producaoSetores/pesosAptos/" + dia + "/" + id] = Object.assign({}, quem, { obraId: String(st.atual.obraId).slice(0, 120), obra: String(st.atual.obra).slice(0, 120), ts: ts, unidade: "apto", n: s.n, aptos: aptos });
+    } else {
+      var sep = s.sep, motivo = $("sp-motivo").value.trim().replace(/\s+/g, " ");
+      if (motivo.length < 3) return erroSep("Escreva o motivo da edição (mínimo 3 letras).");
+      var antes = {}, depois = {};
+      var maxN = Math.max(sep.n, s.n);
+      for (var i = 1; i <= maxN; i++) {
+        var a = aptoTxt(sep.aptos, i), d = aptos[String(i)] || "";
+        if (a !== d) { antes[String(i)] = a; depois[String(i)] = d; }
+      }
+      if (sep.n !== s.n) { antes._qtd = String(sep.n); depois._qtd = String(s.n); }
+      if (!Object.keys(depois).length) return erroSep("Nada foi alterado.");
+      var diaE = hoje(), idE = db("producaoSetores/pesosAptosEdicoes/" + diaE).push().key;
+      up["producaoSetores/pesosAptosEdicoes/" + diaE + "/" + idE] = Object.assign({}, quem, { obraId: String(sep.orig.obraId).slice(0, 120), obra: String(sep.orig.obra).slice(0, 120), ts: ts,
+        sepId: sep.id, sepDia: sep.dia, versao: sep.versao + 1, antes: antes, depois: depois, n: s.n, aptos: aptos, motivo: motivo.slice(0, 200) });
+    }
+    var modo = s.modo, btn = $("sp-salvar");
+    btn.disabled = true;
+    erroSep("");
+    Promise.race([db().update(up), new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tempo")); }, 15000); })]).then(function () {
+      btn.disabled = false; st.sep = null; if (st.sepVoltaLista) { st.sepVoltaLista = false; st.atual = {}; } pintar();
+      status(modo === "novo" ? "Pesos de " + s.n + (s.n === 1 ? " apartamento" : " apartamentos") + " salvos." : "Pesos editados · edição registrada.", "ok");
+    }).catch(function () {
+      btn.disabled = false;
+      erroSep("Não foi possível salvar (sem sinal ou sem permissão). Nada foi gravado. Tente de novo.");
+    });
+  }
+  function pintarHistSep() {
+    var box = $("sp-hist"), s = st.sep;
+    if (!s || s.modo !== "editar") { box.hidden = true; return; }
+    var sep = s.sep;
+    var h = '<p class="sp-lista-tit">Histórico</p><div class="sp-hist-item"><b>' + esc2(dataBR(sep.dia)) + " " + esc2(hora(sep.orig.ts)) + "</b> · " + esc2(sep.orig.nome || "") + " · separação original (" + sep.orig.n + (sep.orig.n === 1 ? " apartamento)" : " apartamentos)") + "</div>";
+    sep.hist.forEach(function (e) {
+      h += '<div class="sp-hist-item"><b>' + esc2(dataBR(e._dia)) + " " + esc2(hora(e.ts)) + "</b> · " + esc2(e.nome || "") + (e.setor === "diretoria" ? " (diretoria)" : "");
+      Object.keys(e.depois || {}).sort(function (a, b) { return a === "_qtd" ? -1 : b === "_qtd" ? 1 : (+a) - (+b); }).forEach(function (k) {
+        var rot = k === "_qtd" ? "Quantidade" : "Apto " + k, un = k === "_qtd" ? "" : " kg";
+        h += '<div class="sp-hist-lin"><span>' + rot + "</span><s>" + esc2((e.antes || {})[k] ? (e.antes || {})[k] + un : "—") + "</s> → <b>" + esc2(e.depois[k] ? e.depois[k] + un : "—") + "</b></div>";
+      });
+      h += '<div class="sp-hist-mot">Motivo: ' + esc2(e.motivo || "") + "</div></div>";
+    });
+    box.innerHTML = h; box.hidden = false;
+  }
+  if ($("sx-separar")) {
+    $("sx-separar").addEventListener("click", function () { if (st.atual && st.atual.obraId) abrirSeparar(null); });
+    $("sp-outras").addEventListener("click", function (ev) {
+      if (ev.target.closest("#sp-nova-sep")) { abrirSeparar(null); return; }
+      var b = ev.target.closest("[data-sep]"); if (!b) return;
+      var p = b.getAttribute("data-sep").split("|");
+      var s = separacoes().filter(function (x) { return x.dia === p[0] && x.id === p[1]; })[0];
+      if (s) abrirSeparar(s);
+    });
+    $("sx-sep-lista").addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-sep]"); if (!b) return;
+      var p = b.getAttribute("data-sep").split("|");
+      var s = separacoes().filter(function (x) { return x.dia === p[0] && x.id === p[1]; })[0];
+      if (s) abrirSeparar(s);
+    });
+    $("sp-qtd").addEventListener("input", montarCampos);
+    $("sp-menos").addEventListener("click", function () { var n = parseInt($("sp-qtd").value, 10) || 0; $("sp-qtd").value = String(Math.max(1, n - 1)); montarCampos(); });
+    $("sp-mais").addEventListener("click", function () { var n = parseInt($("sp-qtd").value, 10) || 0; $("sp-qtd").value = String(Math.min(200, n + 1)); montarCampos(); });
+    $("sp-campos").addEventListener("input", atualizarResumo);
+    $("sp-campos").addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return;
+      var inp = ev.target.closest("input.sp-peso"); if (!inp) return;
+      ev.preventDefault();
+      var todos = Array.prototype.slice.call($("sp-campos").querySelectorAll("input.sp-peso"));
+      var prox = todos[todos.indexOf(inp) + 1];
+      if (prox) { prox.focus(); try { prox.select(); } catch (e) {} }
+      else { inp.blur(); $("sp-salvar").focus(); }
+    });
+    $("sp-qtd").addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      var p = $("sp-campos").querySelector("input.sp-peso"); if (p) p.focus();
+    });
+    $("sp-motivo").addEventListener("input", function () { erroSep(""); });
+    $("sp-cancelar").addEventListener("click", function () { st.sep = null; if (st.sepVoltaLista) { st.sepVoltaLista = false; st.atual = {}; } pintar(); });
+    $("sp-salvar").addEventListener("click", salvarSeparar);
+  }
   /* ---------- qualidade: ronda por setor ---------- */
   function abrirRonda() {
     if (!def() || def().id !== "qualidade") return;
