@@ -23,7 +23,7 @@ C.somar(ls, "87654321", { codigo: "87654321", nome: "Disjuntor" });
 assert.strictEqual(ls.length, 2);
 assert.strictEqual(ls[0].qtd, 2);
 ls[0].vu = 1.5; ls[1].vu = 10;
-assert.deepStrictEqual(C.totais(ls, true), { linhas: 2, qtd: 3, valor: 13, semValor: 0 });
+var tt = C.totais(ls, true); assert.deepStrictEqual({ linhas: tt.linhas, qtd: tt.qtd, valor: tt.valor, semValor: tt.semValor }, { linhas: 2, qtd: 3, valor: 13, semValor: 0 });
 ls[1].vu = null;
 assert.strictEqual(C.totais(ls, true).semValor, 1);
 assert.strictEqual(C.problemas(ls, "entrada", null, "").length, 1);

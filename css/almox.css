@@ -365,3 +365,28 @@ body.ax-travado{overflow:hidden}
 .cx-dados>summary small{color:var(--mudo);font-weight:500;margin-left:4px}
 #cx-dados-corpo{padding:0 12px 12px}
 #cx-leitor video{max-height:none}
+
+/* 10/12/2026: valor exato (sem arredondar), IPI e data de chegada */
+.ax-cheg{display:flex;flex-direction:column;gap:4px}
+.ax-cheg small,.ax-ipi-dica{font-size:11px;color:#666;font-weight:500;margin:0}
+.ax-ipi-linha{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#fff8ef;border:1px solid #f1dcc0;border-radius:10px;padding:10px 12px}
+.ax-ipi-linha .ax-ipi-dica{grid-column:1/-1}
+.ax-total{display:flex;flex-direction:column;gap:4px;align-self:stretch;font-size:15px}
+.ax-tot-l{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ax-tot-l b{font-size:18px}
+.ax-tot-l.forte{border-top:1px solid #ddd;padding-top:4px}
+.ax-tot-conta,.ax-tot-aviso{font-size:12px;font-weight:500;color:#555}
+.ax-tot-aviso{color:#9a5b00}
+.ax-extrato td small{display:block;font-size:11px;color:#777;font-weight:500}
+.cx-l-ipi{grid-column:2}
+.cx-cheg{display:block;margin-top:8px}
+@media (max-width:420px){.ax-ipi-linha{grid-template-columns:1fr}}
+.ax-cartao small b{font-size:inherit;color:inherit}
+.ax-extrato .prod{min-width:170px}
+.ax-extrato .obs{overflow-wrap:break-word}
+.ax-extrato td.cheg{white-space:nowrap}
+.ax-extrato td.n{white-space:nowrap}
+@media (min-width:801px){.ax-extrato{overflow-x:auto}}
+.ax-cartao small.ax-lin{display:block}
+.ax-cartao small.ax-lin.forte{font-weight:800;color:#111}
+.ax-extrato{overflow-x:auto}

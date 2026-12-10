@@ -20,7 +20,7 @@
   var meuNome = "";
   var aba = "extrato";
   var limite = 200;
-  var filtro = { busca: "", produto: "", marca: "", obra: "", categoria: "", tipo: "", responsavelNome: "", nf: "", de: "", ate: "" };
+  var filtro = { busca: "", produto: "", marca: "", obra: "", categoria: "", tipo: "", responsavelNome: "", nf: "", de: "", ate: "", chegadaDe: "", chegadaAte: "" };
   var montado = false;
   var EXEMPLO = !!(window.HGI && HGI.exemplo);
   var DEMO = EXEMPLO && /[?&]demo=1(?:&|$)/.test(location.search);
@@ -206,6 +206,23 @@
       });
   }
 
+  /* Lê quantidade, unitário, IPI e alíquota digitados, sem arredondar. Resolve o ponto ambíguo ("1.500") pela vírgula das outras colunas. */
+  function lerNumerosForm(form) {
+    var g = function (sel) { var i = form.querySelector(sel); return i ? String(i.value || "").trim() : ""; };
+    var brutos = { q: g("#ax-qtd"), u: g("#ax-vu"), ipi: g("#ax-ipi"), aliq: g("#ax-ipi-aliq") };
+    var virg = Object.keys(brutos).some(function (k) { return A.D.virgulaDecimal(brutos[k]); });
+    var out = { virg: virg };
+    Object.keys(brutos).forEach(function (k) {
+      var b = brutos[k];
+      if (!b) { out[k] = null; out[k + "Invalido"] = false; return; }
+      var r = A.D.ler(b, { virgulaDecimal: virg });
+      out[k] = r ? Object.assign({ bruto: b }, r) : null;
+      out[k + "Invalido"] = !r;
+    });
+    return out;
+  }
+  function hojeSP() { return A.diaSP(Date.now()); }
+
   /* ---------- formulário (folha) ---------- */
   var folha = null;
   function abrirForm(tipo, codigo) {
@@ -236,8 +253,17 @@
     h += comboHtml("nfSerie", "Série", "Série da NF", { max: 8 });
     h += '<label><span>Emissão da NF</span><input id="ax-nf-emissao" type="date" autocomplete="off"></label>';
     h += '</div>';
-    h += '<label class="meio ax-qtd"><span>Valor unitário (R$)' + (entrada ? ' <i class="obrig">*</i>' : "") + '</span><input id="ax-vu" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>';
-    h += '<p class="ax-total meio" id="ax-total">Total: —</p>';
+    h += '<label class="meio ax-qtd"><span>Valor unitário (R$)' + (entrada ? ' <i class="obrig">*</i>' : "") + '</span><input id="ax-vu" inputmode="decimal" autocomplete="off" placeholder="Ex.: 3,14159"></label>';
+    h += '<div class="ax-cheg meio"><label><span>' + (entrada ? "Data de chegada na fábrica" : "Data da retirada") + '</span><input id="ax-chegada" type="date" autocomplete="off" value="' + esc(A.diaSP(Date.now())) + '" max="' + esc(A.diaSP(Date.now())) + '"></label>' +
+      '<small>Já vem com hoje; pode mudar se ' + (entrada ? "o material chegou antes" : "a retirada foi antes") + '. A data e hora do lançamento é gravada automaticamente.</small></div>';
+    if (entrada) {
+      h += '<div class="ax-ipi-linha">';
+      h += '<label><span>IPI da NF (R$)</span><input id="ax-ipi" inputmode="decimal" autocomplete="off" placeholder="0,00 — em branco se não houver"></label>';
+      h += '<label><span>Alíquota IPI (%)</span><input id="ax-ipi-aliq" inputmode="decimal" autocomplete="off" placeholder="Opcional"></label>';
+      h += '<p class="ax-ipi-dica">IPI é o imposto destacado à parte na nota. Informe o valor em R$ do IPI deste item (como vem na linha da NF). Se souber só a alíquota, digite a % e o valor é calculado.</p>';
+      h += '</div>';
+    }
+    h += '<div class="ax-total" id="ax-total">Total: —</div>';
     h += comboHtml("observacao", "Observação", "Opcional", { max: 300 });
     h += '<p class="ax-resp">Responsável: <b>' + esc(quem().nome) + "</b> · data e hora gravadas na hora de salvar (horário de Brasília)</p>";
     h += "</div>";
@@ -299,13 +325,23 @@
     };
     ligarCombos(folha);
     function recalcTotal() {
-      var q = A.num(form.querySelector("#ax-qtd").value);
-      var u = A.moeda(form.querySelector("#ax-vu").value);
       var el = folha.querySelector("#ax-total");
-      if (q && u !== null) el.textContent = "Total: " + A.fmtMoeda(A.arred2(q * u));
-      else el.textContent = "Total: —";
+      var c = lerNumerosForm(form);
+      if (!c.q || !c.u) { el.innerHTML = "Total: —"; return; }
+      var tot = A.D.mul(c.q.f, c.u.f);
+      var ipi = c.ipi ? c.ipi.f : null;
+      if (!ipi && c.aliq) ipi = A.D.div(A.D.mul(tot, c.aliq.f), A.D.parse(100));
+      var h = '<div class="ax-tot-l"><span>Total sem IPI</span><b>' + esc(A.fmtExatoRS(tot)) + "</b></div>";
+      if (ipi) {
+        h += '<div class="ax-tot-l"><span>IPI' + (!c.ipi && c.aliq ? " (" + esc(c.aliq.txt) + "%)" : "") + '</span><b>' + esc(A.fmtExatoRS(ipi)) + "</b></div>";
+        h += '<div class="ax-tot-l forte"><span>Total com IPI</span><b>' + esc(A.fmtExatoRS(A.D.add(tot, ipi))) + "</b></div>";
+      }
+      h += '<small class="ax-tot-conta">' + esc(c.q.txt) + " × " + esc(c.u.txt) + (A.exatoDifere(tot) ? " · em R$ com 2 casas: " + esc(A.fmtRS(tot)) : "") + "</small>";
+      var amb = [c.q, c.u, c.ipi, c.aliq].filter(function (x) { return x && x.ambiguo; });
+      if (amb.length) h += '<small class="ax-tot-aviso">O ponto em "' + esc(amb.map(function (x) { return x.bruto; }).join('", "')) + '" foi lido como ' + (c.virg ? "separador de milhar (a outra coluna usa vírgula)" : "vírgula decimal") + ". Se não for isso, use vírgula para os centavos.</small>";
+      el.innerHTML = h;
     }
-    ["#ax-qtd", "#ax-vu"].forEach(function (sel) {
+    ["#ax-qtd", "#ax-vu", "#ax-ipi", "#ax-ipi-aliq"].forEach(function (sel) {
       var i = form.querySelector(sel);
       if (i) { i.addEventListener("input", recalcTotal); i.addEventListener("change", recalcTotal); }
     });
@@ -320,9 +356,10 @@
       var vu = form.querySelector("#ax-vu");
       if (!vu) return;
       if (it && it.custoMedio != null) {
-        vu.value = Number(it.custoMedio).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        vu.value = "";
+        vu.placeholder = "Em branco = custo médio";
         var hint = folha.querySelector("#ax-cod-info");
-        if (hint && !entrada) hint.innerHTML = (hint.innerHTML || "") + " · custo médio <b>" + A.fmtMoeda(it.custoMedio) + "</b> (pode editar)";
+        if (hint && !entrada) hint.innerHTML = (hint.innerHTML || "") + " · custo médio <b>" + esc(it.custoMedioEx ? A.fmtMedioRS(it.custoMedioEx) : A.fmtMoeda(it.custoMedio)) + "</b> (pode editar)";
       } else if (!entrada) {
         vu.value = "";
         vu.placeholder = "Sem custo médio ainda — informe se souber";
@@ -360,22 +397,42 @@
     var erro = form.querySelector("#ax-erro");
     var botao = form.querySelector('button[type="submit"]');
     erro.textContent = "";
-    var qtd = A.num(form.querySelector("#ax-qtd").value);
     var eu = quem();
     var falhar = function (m) { erro.textContent = m; };
-    if (qtd === null || qtd <= 0) return falhar("Informe a quantidade (maior que zero).");
-    qtd = Math.round(qtd * 1000) / 1000;
-    var vuBruto = form.querySelector("#ax-vu").value;
-    var unitario = A.moeda(vuBruto);
-    if (vuBruto && String(vuBruto).trim() && unitario === null) return falhar("Valor unitário inválido. Use o formato 1.234,56.");
-    if (unitario !== null && unitario < 0) return falhar("O valor unitário não pode ser negativo.");
-    if (entrada && unitario === null) return falhar("Informe o valor unitário em R$.");
+    var c = lerNumerosForm(form);
+    var Z = A.D.zero();
+    if (c.qInvalido) return falhar("Quantidade inválida. Use só números, com vírgula ou ponto para os decimais (ex.: 2,5).");
+    if (!c.q || A.D.cmp(c.q.f, Z) <= 0) return falhar("Informe a quantidade (maior que zero).");
+    if (c.uInvalido) return falhar("Valor unitário inválido. Use só números, com vírgula ou ponto para os decimais (ex.: 3,14159).");
+    if (c.u && A.D.cmp(c.u.f, Z) < 0) return falhar("O valor unitário não pode ser negativo.");
+    if (entrada && !c.u) return falhar("Informe o valor unitário em R$.");
+    if (c.ipiInvalido) return falhar("IPI inválido. Use só números, com vírgula ou ponto para os centavos (ex.: 12,34).");
+    if (c.ipi && A.D.cmp(c.ipi.f, Z) < 0) return falhar("O IPI não pode ser negativo.");
+    if (c.aliqInvalido) return falhar("Alíquota do IPI inválida (ex.: 5 ou 3,25).");
+    if (c.aliq && (A.D.cmp(c.aliq.f, Z) < 0 || A.D.cmp(c.aliq.f, A.D.parse(100)) > 0)) return falhar("A alíquota do IPI deve ficar entre 0 e 100%.");
+    var chEl = form.querySelector("#ax-chegada");
+    var chegada = chEl ? (chEl.value || "").trim() : "";
+    if (!chegada) chegada = hojeSP();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(chegada)) return falhar("Data de chegada inválida.");
+    if (chegada > hojeSP()) return falhar("A data de chegada não pode ser no futuro.");
+    var qtdEx = c.q.f, qtd = A.D.num(qtdEx);
     var nf = A.limparNf(val("nf"));
     var nfSerie = A.limpar(val("nfSerie"));
     var nfEmissao = (form.querySelector("#ax-nf-emissao").value || "").trim();
     if (nfEmissao && !/^\d{4}-\d{2}-\d{2}$/.test(nfEmissao)) return falhar("Data de emissão da NF inválida.");
-    var mov = { qtd: qtd, obra: val("obra"), observacao: val("observacao"), em: agora(), responsavelUid: eu.uid, responsavelNome: eu.nome, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao };
-    if (unitario !== null) { mov.valorUnitario = unitario; mov.valorTotal = A.arred2(qtd * unitario); }
+    var mov = { qtd: qtd, qtdTxt: c.q.txt, obra: val("obra"), observacao: val("observacao"), em: agora(), responsavelUid: eu.uid, responsavelNome: eu.nome, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada };
+    if (c.u) {
+      var totEx = A.D.mul(qtdEx, c.u.f);
+      mov.valorUnitario = A.D.num(c.u.f); mov.valorUnitarioTxt = c.u.txt;
+      mov.valorTotal = A.D.num(totEx); mov.valorTotalTxt = A.D.fmt(totEx, 0, false);
+    }
+    if (entrada) {
+      var ipiEx = null;
+      if (c.ipi) ipiEx = c.ipi.f;
+      else if (c.aliq && c.u) ipiEx = A.D.div(A.D.mul(A.D.mul(qtdEx, c.u.f), c.aliq.f), A.D.parse(100));
+      if (ipiEx) { mov.ipi = A.D.num(ipiEx); mov.ipiTxt = c.ipi ? c.ipi.txt : A.D.fmt(ipiEx, 2, false, 6); }
+      if (c.aliq) { mov.ipiAliquota = A.D.num(c.aliq.f); mov.ipiAliquotaTxt = c.aliq.txt; }
+    }
     var up = {};
     var tentar;
     if (entrada) {
@@ -402,7 +459,7 @@
       if (!itemSaida) return falhar("Escolha o item na lista (pelo código ou pelo nome).");
       var atual = A.saldos(itens, movs)[itemSaida.codigo];
       if (!atual) return falhar("Item não encontrado.");
-      if (qtd > atual.saldo + 1e-9) return falhar("Saldo de " + atual.produto + " é " + A.fmtQtd(atual.saldo) + " " + (atual.unidade || "") + ". Não dá para retirar " + A.fmtQtd(qtd) + ".");
+      if (A.D.cmp(qtdEx, atual.saldoEx || A.D.parse(atual.saldo) || A.D.zero()) > 0) return falhar("Saldo de " + atual.produto + " é " + A.fmtQtd(atual.saldoEx || atual.saldo) + " " + (atual.unidade || "") + ". Não dá para retirar " + A.fmtQtd(qtd) + ".");
       if (!mov.obra) return falhar("Informe a obra da retirada.");
       tentar = function () {
         up = {};
@@ -450,7 +507,8 @@
       h += "<label>" + c[1] + '<select id="f-' + c[0] + '"><option value="">Todos</option></select></label>';
     });
     h += '<label>Tipo<select id="f-tipo"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select></label>';
-    h += '<label>De<input id="f-de" type="date"></label><label>Até<input id="f-ate" type="date"></label>';
+    h += '<label>Lançado de<input id="f-de" type="date"></label><label>Lançado até<input id="f-ate" type="date"></label>';
+    h += '<label>Chegada de<input id="f-chegadaDe" type="date"></label><label>Chegada até<input id="f-chegadaAte" type="date"></label>';
     h += '<div class="ax-fbot"><button type="button" class="btn sec" id="f-limpar">Limpar filtros</button><button type="button" class="btn sec" id="f-csv">Exportar CSV</button></div>';
     h += "</div></details></section>";
     h += '<nav class="ax-abas" role="tablist"><button type="button" role="tab" data-aba="extrato">Extrato</button><button type="button" role="tab" data-aba="saldo">Saldo por item</button></nav>';
@@ -506,13 +564,29 @@
     var c = "";
     c += '<div class="ax-cartao"><span>Itens cadastrados</span><b>' + nItens + "</b><small>" + comSaldo + " com saldo</small></div>";
     c += '<div class="ax-cartao"><span>Movimentos' + recorte + "</span><b>" + lin.length + "</b><small>de " + todas.length + " no total</small></div>";
-    c += '<div class="ax-cartao ent"><span>Entradas' + recorte + "</span><b>" + A.fmtMoeda(t.valorEntradas) + "</b><small>" + t.nEntradas + " lançamento" + (t.nEntradas === 1 ? "" : "s") + "</small></div>";
-    c += '<div class="ax-cartao sai"><span>Saídas' + recorte + "</span><b>" + A.fmtMoeda(t.valorSaidas) + "</b><small>" + t.nSaidas + " lançamento" + (t.nSaidas === 1 ? "" : "s") + "</small></div>";
-    c += '<div class="ax-cartao saldo"><span>Saldo' + recorte + "</span><b>" + A.fmtMoeda(t.saldoValor) + "</b><small>entradas menos saídas do recorte</small></div>";
+    var rsE = function (f) { return esc(A.fmtExatoRS(f)); };
+    c += '<div class="ax-cartao ent"><span>Entradas sem IPI' + recorte + "</span><b>" + rsE(t.valorEntradasEx) + "</b><small>" + t.nEntradas + " lançamento" + (t.nEntradas === 1 ? "" : "s") + (A.D.cmp(t.ipiEntradasEx, A.D.zero()) !== 0 ? " · IPI " + rsE(t.ipiEntradasEx) + " · com IPI " + rsE(t.entradasComIpiEx) : "") + "</small></div>";
+    c += '<div class="ax-cartao sai"><span>Saídas' + recorte + "</span><b>" + rsE(t.valorSaidasEx) + "</b><small>" + t.nSaidas + " lançamento" + (t.nSaidas === 1 ? "" : "s") + "</small></div>";
+    var est = valorEstoqueTotal(sal);
+    c += '<div class="ax-cartao saldo"><span>Estoque atual (todos os itens)</span><b>' + rsE(est.v) + '</b><small class="ax-lin">sem IPI</small>' +
+      (A.D.cmp(est.ipi, A.D.zero()) !== 0 ? '<small class="ax-lin">IPI: ' + rsE(est.ipi) + '</small><small class="ax-lin forte">com IPI: ' + rsE(est.com) + '</small>' : '<small class="ax-lin">IPI: R$ 0,00</small>') + "</div>";
     document.getElementById("ax-cartoes").innerHTML = c;
     app.querySelectorAll("[data-aba]").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-aba") === aba ? "true" : "false"); });
     var alvo = document.getElementById("ax-conteudo");
     alvo.innerHTML = aba === "extrato" ? htmlExtrato(lin, todas.length) : htmlSaldo(sal, lin);
+  }
+  function valorEstoqueTotal(sal) {
+    var z = A.D.zero(), r = { v: z, ipi: z };
+    Object.keys(sal || {}).forEach(function (c) { r.v = A.D.add(r.v, sal[c].valorEstoqueEx || z); r.ipi = A.D.add(r.ipi, sal[c].ipiEstoqueEx || z); });
+    r.com = A.D.add(r.v, r.ipi);
+    return r;
+  }
+  /* Valor em R$ exato (todas as casas). Se passar de 2 casas, mostra embaixo o valor em R$ com 2 casas. */
+  function rsEx(f, sinal) {
+    if (f == null) return "—";
+    var h = (sinal === 1 ? "+" : sinal === -1 ? "−" : "") + esc(A.fmtExatoRS(f).replace(/^R\$\s?/, sinal ? "" : "R$ "));
+    if (sinal && h.indexOf("R$") < 0) h = h; // sinal antes do número
+    return h;
   }
   function diaLongo(ms) {
     var t = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
@@ -528,7 +602,7 @@
   function htmlExtrato(lin, total) {
     if (!lin.length) return vazio(total);
     var rev = lin.slice().reverse();
-    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Código</th><th>Produto</th><th>NF</th><th>Marca</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total</th><th class="n">Saldo após</th><th class="n">Saldo R$</th></tr></thead><tbody>';
+    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Chegada</th><th>Código</th><th>Produto</th><th>NF</th><th>Marca</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total sem IPI</th><th class="n">IPI</th><th class="n">Total com IPI</th><th class="n">Saldo após</th><th class="n">Saldo R$</th></tr></thead><tbody>';
     var diaAt = "";
     rev.slice(0, limite).forEach(function (m) {
       var d = A.diaSP(m.em);
@@ -537,22 +611,25 @@
         var doDia = rev.filter(function (x) { return A.diaSP(x.em) === d; });
         var ne = doDia.filter(function (x) { return x.tipo === "entrada"; }).length;
         var vt = A.totais(doDia);
-        h += '<tr class="ax-dia"><td colspan="12"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + A.fmtMoeda(vt.valorEntradas) + " ent. / " + A.fmtMoeda(vt.valorSaidas) + " saídas</span></td></tr>";
+        h += '<tr class="ax-dia"><td colspan="15"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + esc(A.fmtExatoRS(vt.valorEntradasEx)) + " ent. / " + esc(A.fmtExatoRS(vt.valorSaidasEx)) + " saídas" + (A.D.cmp(vt.ipiEntradasEx, A.D.zero()) !== 0 ? " · IPI " + esc(A.fmtExatoRS(vt.ipiEntradasEx)) : "") + "</span></td></tr>";
       }
       var e = m.tipo === "entrada";
       h += '<tr class="' + (e ? "mv-e" : "mv-s") + '">';
       h += '<td class="hora" data-l="Hora"><i class="tipo">' + (e ? "Entrada" : "Saída") + "</i>" + esc(horaSP(m.em)) + "</td>";
+      h += '<td class="cheg" data-l="Chegada">' + esc(A.dataBR(m.dataChegada)) + (m.chegadaInformada && m.dataChegada !== A.diaSP(m.em) ? "<small>lançado " + esc(A.dataBR(A.diaSP(m.em))) + "</small>" : "") + "</td>";
       h += '<td class="cod" data-l="Código">' + esc(m.codigo) + "</td>";
       h += '<td class="prod" data-l="Produto"><b>' + esc(m.produto) + "</b>" + (m.categoria ? "<small>" + esc(m.categoria) + "</small>" : "") + (m.observacao ? '<small class="obs">' + esc(m.observacao) + "</small>" : "") + "</td>";
       h += '<td class="nf" data-l="NF">' + (m.nf ? esc(m.nf) + (m.nfSerie ? "<small>Série " + esc(m.nfSerie) + "</small>" : "") + (m.nfEmissao ? "<small>" + esc(m.nfEmissao.split("-").reverse().join("/")) + "</small>" : "") : "—") + "</td>";
       h += '<td data-l="Marca">' + esc(m.marca || "—") + "</td>";
       h += '<td data-l="Obra">' + esc(m.obra || "—") + "</td>";
       h += '<td data-l="Responsável">' + esc(m.responsavelNome || "—") + "</td>";
-      h += '<td class="n qtd" data-l="Quantidade">' + (e ? "+" : "−") + A.fmtQtd(m.qtd) + " <small>" + esc(m.unidade) + "</small></td>";
-      h += '<td class="n vu" data-l="Unitário">' + (m.valorUnitario == null ? "—" : A.fmtMoeda(m.valorUnitario)) + "</td>";
-      h += '<td class="n vt" data-l="Total">' + (m.valorTotal == null ? "—" : ((e ? "+" : "−") + A.fmtMoeda(m.valorTotal).replace(/^R\$\s?/, ""))) + "</td>";
-      h += '<td class="n saldo" data-l="Saldo após">' + A.fmtQtd(m.saldoApos) + " <small>" + esc(m.unidade) + "</small></td>";
-      h += '<td class="n saldo-r" data-l="Saldo R$">' + A.fmtMoeda(m.saldoValorApos) + "</td>";
+      h += '<td class="n qtd" data-l="Quantidade">' + (e ? "+" : "−") + esc(A.fmtQtd(m.qtdEx)) + " <small>" + esc(m.unidade) + "</small></td>";
+      h += '<td class="n vu" data-l="Unitário">' + (m.unitarioTxt == null ? "—" : "R$ " + esc(m.unitarioTxt) + (!m.unitarioInformado && !e ? "<small>custo médio</small>" : "")) + "</td>";
+      h += '<td class="n vt" data-l="Total sem IPI">' + (e ? "+" : "−") + esc(m.totalTxt) + "</td>";
+      h += '<td class="n ipi" data-l="IPI">' + (A.D.cmp(m.ipiEx, A.D.zero()) === 0 ? "—" : (e ? "+" : "−") + esc(m.ipiTxt) + (m.ipiAliquotaTxt ? "<small>" + esc(m.ipiAliquotaTxt) + "%</small>" : "")) + "</td>";
+      h += '<td class="n vtc" data-l="Total com IPI">' + (e ? "+" : "−") + esc(A.D.fmt(m.totalComIpiEx, 2, true, 6)) + "</td>";
+      h += '<td class="n saldo" data-l="Saldo após">' + esc(A.fmtQtd(m.saldoAposEx)) + " <small>" + esc(m.unidade) + "</small></td>";
+      h += '<td class="n saldo-r" data-l="Saldo R$">' + esc(A.fmtExatoRS(m.saldoValorEx)) + (A.D.cmp(m.saldoIpiEx, A.D.zero()) !== 0 ? "<small>com IPI " + esc(A.fmtExatoRS(m.saldoComIpiEx)) + "</small>" : "") + "</td>";
       h += "</tr>";
     });
     h += "</tbody></table></div>";
@@ -569,7 +646,7 @@
     }
     if (!lista.length) return vazio(Object.keys(sal).length);
     lista.sort(function (a, b) { return A.norm(a.produto) < A.norm(b.produto) ? -1 : A.norm(a.produto) > A.norm(b.produto) ? 1 : 0; });
-    var h = '<div class="ax-extrato ax-saldo"><table><thead><tr><th>Código</th><th>Produto</th><th>Marca</th><th>Categoria</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo atual</th><th class="n">Custo médio</th><th class="n">Valor em estoque</th><th>Última movimentação</th><th></th></tr></thead><tbody>';
+    var h = '<div class="ax-extrato ax-saldo"><table><thead><tr><th>Código</th><th>Produto</th><th>Marca</th><th>Categoria</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo atual</th><th class="n">Custo médio</th><th class="n">Valor em estoque sem IPI</th><th class="n">IPI no estoque</th><th class="n">Valor em estoque com IPI</th><th>Última movimentação</th><th></th></tr></thead><tbody>';
     lista.forEach(function (o) {
       h += '<tr class="' + (o.saldo > 0 ? "" : "zero") + '">';
       h += '<td class="cod" data-l="Código">' + esc(o.codigo) + "</td>";
@@ -577,11 +654,13 @@
       h += '<td class="prod" data-l="Produto"><b>' + esc(o.produto) + "</b>" + (ee.length ? "<small>EAN: " + esc(ee.join(", ")) + "</small>" : "") + "</td>";
       h += '<td data-l="Marca">' + esc(o.marca || "—") + "</td>";
       h += '<td data-l="Categoria">' + esc(o.categoria || "—") + "</td>";
-      h += '<td class="n ent" data-l="Entradas">+' + A.fmtQtd(o.entradas) + "</td>";
-      h += '<td class="n sai" data-l="Saídas">−' + A.fmtQtd(o.saidas) + "</td>";
-      h += '<td class="n saldo" data-l="Saldo atual"><b>' + A.fmtQtd(o.saldo) + "</b> <small>" + esc(o.unidade) + "</small></td>";
-      h += '<td class="n" data-l="Custo médio">' + (o.custoMedio == null ? "—" : A.fmtMoeda(o.custoMedio)) + "</td>";
-      h += '<td class="n saldo-r" data-l="Valor em estoque"><b>' + A.fmtMoeda(o.valorEstoque || 0) + "</b></td>";
+      h += '<td class="n ent" data-l="Entradas">+' + esc(A.fmtQtd(o.entradasEx)) + "</td>";
+      h += '<td class="n sai" data-l="Saídas">−' + esc(A.fmtQtd(o.saidasEx)) + "</td>";
+      h += '<td class="n saldo" data-l="Saldo atual"><b>' + esc(A.fmtQtd(o.saldoEx)) + "</b> <small>" + esc(o.unidade) + "</small></td>";
+      h += '<td class="n" data-l="Custo médio">' + (o.custoMedioEx == null ? "—" : esc(A.fmtMedioRS(o.custoMedioEx))) + "</td>";
+      h += '<td class="n saldo-r" data-l="Valor em estoque sem IPI"><b>' + esc(A.fmtExatoRS(o.valorEstoqueEx)) + "</b></td>";
+      h += '<td class="n" data-l="IPI no estoque">' + esc(A.fmtExatoRS(o.ipiEstoqueEx)) + "</td>";
+      h += '<td class="n saldo-r" data-l="Valor em estoque com IPI"><b>' + esc(A.fmtExatoRS(o.estoqueComIpiEx)) + "</b></td>";
       h += '<td data-l="Última mov.">' + (o.ultimaEm ? esc(A.dataHoraSP(o.ultimaEm)) : "—") + "</td>";
       h += '<td class="acoes"><button type="button" class="mini ok" data-acao="entrada" data-cod="' + esc(o.codigo) + '" title="Entrada">+ Entrada</button>' + (o.saldo > 0 ? '<button type="button" class="mini sai" data-acao="saida" data-cod="' + esc(o.codigo) + '" title="Retirada">− Saída</button>' : "") + '<button type="button" class="mini etb" data-acao="etiquetas" data-cod="' + esc(o.codigo) + '" title="Etiqueta com código de barras">Etiqueta</button></td>';
       h += "</tr>";

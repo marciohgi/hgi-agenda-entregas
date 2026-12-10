@@ -46,6 +46,115 @@
     var n = Number(s);
     return isFinite(n) ? n : null;
   }
+  /* Valor guardado como fração {n, d} de BigInt; o texto digitado fica guardado à parte para mostrar todas as casas. */
+  var D = {
+    zero: function () { return { n: 0n, d: 1n }; },
+    /* ---------- separador decimal x milhar ----------
+       Vírgula ou ponto valem como decimal. Um separador só, uma vez só = decimal ("2.1625", "3.14159", "2,162").
+       Separador repetido, ou os dois tipos juntos (o último é o decimal) = milhar ("1.234.567", "1.234,56").
+       Caso ambíguo: ponto único com exatamente 3 casas e parte inteira de 1 a 3 dígitos ("1.500"). Se a outra coluna do
+       mesmo lançamento usa vírgula decimal, o ponto é milhar; sem pista, vale decimal. Prefira vírgula para o decimal. */
+    analisar: function (v, o) {
+      o = o || {};
+      var s = String(v).trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+      var neg = s[0] === "-"; if (s[0] === "-" || s[0] === "+") s = s.slice(1);
+      if (!/^[0-9.,]+$/.test(s) || !/[0-9]/.test(s)) return null;
+      var nc = (s.match(/,/g) || []).length, np = (s.match(/\./g) || []).length;
+      var inteiro, frac = "", ambiguo = false;
+      if (nc && np) {
+        var dec = s.lastIndexOf(",") > s.lastIndexOf(".") ? "," : ".";
+        var i = s.lastIndexOf(dec);
+        inteiro = s.slice(0, i).replace(/[.,]/g, ""); frac = s.slice(i + 1);
+        if (/[.,]/.test(frac)) return null;
+      } else if (nc || np) {
+        var sep = nc ? "," : ".", partes = s.split(sep);
+        var milhar;
+        if (partes.length > 2) milhar = true;
+        else if (sep === "." && /^\d{1,3}$/.test(partes[0]) && partes[0] !== "0" && /^\d{3}$/.test(partes[1])) {
+          ambiguo = true;
+          milhar = !!o.virgulaDecimal;
+        } else milhar = false;
+        if (milhar) {
+          if (!/^\d{1,3}$/.test(partes[0]) || partes[0] === "0") return null;
+          for (var k = 1; k < partes.length; k++) if (!/^\d{3}$/.test(partes[k])) return null;
+          inteiro = partes.join("");
+        } else { inteiro = partes[0]; frac = partes[1]; }
+      } else inteiro = s;
+      if (!/^\d*$/.test(inteiro) || !/^\d*$/.test(frac)) return null;
+      inteiro = inteiro.replace(/^0+(?=\d)/, ""); if (inteiro === "") inteiro = "0";
+      return { neg: neg && /[1-9]/.test(inteiro + frac), inteiro: inteiro, frac: frac, ambiguo: ambiguo };
+    },
+    /* Tem vírgula usada como decimal? (pista para o caso ambíguo do ponto) */
+    virgulaDecimal: function (v) {
+      var s = String(v == null ? "" : v);
+      var c = s.lastIndexOf(","), p = s.lastIndexOf(".");
+      return c >= 0 && c > p;
+    },
+    parse: function (v, o) {
+      if (v === null || v === undefined) return null;
+      if (typeof v === "object" && typeof v.n === "bigint") return v;
+      if (typeof v === "number") { if (!isFinite(v)) return null; v = String(v); if (/e/i.test(v)) v = Number(v).toFixed(20).replace(/0+$/, ""); }
+      var a = D.analisar(v, o);
+      if (!a) return null;
+      var n = BigInt((a.inteiro + a.frac).replace(/^0+/, "") || "0");
+      if (a.neg) n = -n;
+      return { n: n, d: 10n ** BigInt(a.frac.length) };
+    },
+    /* Devolve {f, txt, ambiguo}: f = fração exata; txt = como foi digitado (vírgula decimal, sem milhar, zeros à direita mantidos). */
+    ler: function (v, o) {
+      var f = D.parse(v, o);
+      if (!f) return null;
+      var txt, amb = false;
+      if (typeof v === "object") txt = D.fmt(f, 0, false);
+      else {
+        var a = D.analisar(v, o);
+        amb = a.ambiguo;
+        txt = (a.neg ? "-" : "") + a.inteiro + (a.frac ? "," + a.frac : "");
+      }
+      return { f: f, txt: txt, ambiguo: amb };
+    },
+    cmp: function (a, b) { var x = a.n * b.d - b.n * a.d; return x < 0n ? -1 : x > 0n ? 1 : 0; },
+    add: function (a, b) { return { n: a.n * b.d + b.n * a.d, d: a.d * b.d }; },
+    sub: function (a, b) { return { n: a.n * b.d - b.n * a.d, d: a.d * b.d }; },
+    mul: function (a, b) { return { n: a.n * b.n, d: a.d * b.d }; },
+    div: function (a, b) { if (b.n === 0n) return null; var d = a.d * b.n, n = a.n * b.d; if (d < 0n) { d = -d; n = -n; } return { n: n, d: d }; },
+    neg: function (a) { return { n: -a.n, d: a.d }; },
+    zero_: function (a) { return !a || a.n === 0n; },
+    num: function (a) { return a ? Number(a.n) / Number(a.d) : null; },
+    /* Expansão decimal: até 'min' casas no mínimo; se terminar, mostra todas as casas (até 'max'); se não terminar (dízima),
+       corta em 'max' casas. reduzZeros: tira zeros à direita acima de 'min'. */
+    partes: function (a, min, max) {
+      min = min || 0; max = max == null ? 12 : max;
+      var neg = a.n < 0n, n = neg ? -a.n : a.n;
+      var ip = n / a.d, r = n % a.d, fr = "";
+      while (r !== 0n && fr.length < max) { r *= 10n; fr += String(r / a.d); r = r % a.d; }
+      return { neg: neg, ip: String(ip), fr: fr, dizima: r !== 0n };
+    },
+    fmt: function (a, min, milhar, max) {
+      if (!a) return "—";
+      var p = D.partes(a, 0, max == null ? 12 : max);
+      var fr = p.fr;
+      while (fr.length > (min || 0) && fr[fr.length - 1] === "0") fr = fr.slice(0, -1);
+      while (fr.length < (min || 0)) fr += "0";
+      var ip = milhar === false ? p.ip : p.ip.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      return (p.neg ? "-" : "") + ip + (fr ? "," + fr : "") + (max != null && p.dizima ? "…" : "");
+    },
+    /* Arredonda (meio para cima) para 'casas' casas — só para exibição em R$. */
+    arred: function (a, casas) {
+      var f = 10n ** BigInt(casas);
+      var n = a.n * f, q = n / a.d, r = n % a.d;
+      var neg = n < 0n; if (neg) r = -r;
+      if (r * 2n >= a.d) q += neg ? -1n : 1n;
+      return { n: q, d: f };
+    },
+    moeda: function (a) {
+      if (!a) return "—";
+      var r = D.arred(a, 2);
+      var neg = r.n < 0n, n = neg ? -r.n : r.n;
+      var ip = String(n / 100n).replace(/\B(?=(\d{3})+(?!\d))/g, "."), fr = String(n % 100n).padStart(2, "0");
+      return (neg ? "-" : "") + "R$\u00a0" + ip + "," + fr;
+    }
+  };
   function arred(n) { return Math.round(n * 1000) / 1000; }
   function arred2(n) { return Math.round(n * 100) / 100; }
   /* Moeda pt-BR: aceita 1.234,56, 1234,56 ou 1234.56. */
@@ -78,37 +187,57 @@
       .filter(function (m) { return m && (m.tipo === "entrada" || m.tipo === "saida") && typeof m.qtd === "number"; })
       .sort(function (a, b) { return (a.em || 0) - (b.em || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
   }
-  /* Custo médio ponderado: a entrada soma quantidade × unitário no estoque em R$;
-     a saída baixa o estoque pelo unitário informado (se houver) ou, na falta, pelo custo médio até então.
-     Se o saldo em quantidade zera, o saldo em R$ também zera (evita resto de arredondamento). */
-  function aplicarCusto(est, tipo, qtd, unitario) {
-    est = est || { qtd: 0, valor: 0 };
-    var q0 = est.qtd || 0, v0 = est.valor || 0;
-    var medio = q0 > 0 ? arred2(v0 / q0) : null;
-    var un, tot, q1, v1;
-    if (tipo === "entrada") {
-      un = (unitario === null || unitario === undefined) ? null : arred2(unitario);
-      tot = un === null ? 0 : arred2(qtd * un);
-      q1 = arred(q0 + qtd);
-      v1 = arred2(v0 + tot);
-    } else {
-      un = (unitario === null || unitario === undefined) ? medio : arred2(unitario);
-      tot = un === null ? 0 : arred2(qtd * un);
-      q1 = arred(q0 - qtd);
-      if (q1 <= 0.0000005) { q1 = 0; v1 = 0; }
-      else v1 = arred2(v0 - tot);
-    }
-    var medioApos = q1 > 0 ? arred2(v1 / q1) : (tipo === "entrada" ? un : medio);
-    return { qtd: q1, valor: v1, unitario: un, total: tot, medioAntes: medio, medioApos: medioApos };
+  /* Lê um valor do banco: prefere o texto digitado (campo Txt, guarda todas as casas); senão o número antigo. */
+  function lerBanco(txt, numero) {
+    if (typeof txt === "string" && txt.trim()) { var r = D.ler(txt); if (r) return r; }
+    if (typeof numero === "number" && isFinite(numero)) return D.ler(numero);
+    return null;
   }
+  function dataBR(iso) { return iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split("-").reverse().join("/") : ""; }
+  /* Custo médio ponderado, exato (frações): a entrada soma quantidade × unitário no estoque em R$;
+     a saída baixa o estoque pelo unitário informado (se houver) ou, na falta, pelo custo médio exato até então.
+     Se o saldo em quantidade zera, o saldo em R$ também zera. O IPI acompanha o valor, proporcional na saída. */
+  function aplicarCusto(est, tipo, qtd, unitario, ipi) {
+    est = est || {};
+    var q0 = est.q || D.zero(), v0 = est.v || D.zero(), i0 = est.ipi || D.zero();
+    var medio = D.cmp(q0, D.zero()) > 0 ? D.div(v0, q0) : null;
+    var un, tot, q1, v1, ipiMov, i1;
+    if (tipo === "entrada") {
+      un = unitario || null;
+      tot = un === null ? D.zero() : D.mul(qtd, un);
+      ipiMov = ipi || D.zero();
+      q1 = D.add(q0, qtd);
+      v1 = D.add(v0, tot);
+      i1 = D.add(i0, ipiMov);
+    } else {
+      if (unitario) { un = unitario; tot = D.mul(qtd, un); }
+      else if (medio) { tot = D.div(D.mul(v0, qtd), q0); un = medio; }
+      else { un = null; tot = D.zero(); }
+      q1 = D.sub(q0, qtd);
+      if (D.cmp(q1, D.zero()) <= 0) { ipiMov = i0; q1 = D.zero(); v1 = D.zero(); i1 = D.zero(); }
+      else {
+        v1 = D.sub(v0, tot);
+        ipiMov = D.cmp(q0, D.zero()) > 0 ? D.div(D.mul(i0, qtd), q0) : D.zero();
+        i1 = D.sub(i0, ipiMov);
+      }
+    }
+    var medioApos = D.cmp(q1, D.zero()) > 0 ? D.div(v1, q1) : (tipo === "entrada" ? un : medio);
+    return { q: q1, v: v1, ipi: i1, unitario: un, total: tot, ipiMov: ipiMov, medioAntes: medio, medioApos: medioApos };
+  }
+  function rs(f) { return f == null ? null : D.moeda(f); }
   /* Extrato em ordem cronológica, com o saldo do item (qtd e R$) depois de cada movimento. */
   function extrato(itens, movs) {
     var est = {};
     return lista(movs).map(function (m) {
       var it = (itens || {})[m.codigo] || {};
-      var un = moeda(m.valorUnitario);
-      var r = aplicarCusto(est[m.codigo], m.tipo, m.qtd, un);
-      est[m.codigo] = { qtd: r.qtd, valor: r.valor };
+      var qL = lerBanco(m.qtdTxt, m.qtd) || { f: D.zero(), txt: "0" };
+      var uL = lerBanco(m.valorUnitarioTxt, m.valorUnitario);
+      var iL = lerBanco(m.ipiTxt, m.ipi);
+      var r = aplicarCusto(est[m.codigo], m.tipo, qL.f, uL ? uL.f : null, iL ? iL.f : null);
+      est[m.codigo] = { q: r.q, v: r.v, ipi: r.ipi };
+      var un = r.unitario;
+      var totComIpi = D.add(r.total, r.ipiMov || D.zero());
+      var saldoComIpi = D.add(r.v, r.ipi);
       return Object.assign({}, m, {
         produto: m.produto || it.produto || "",
         marca: m.marca != null ? m.marca : (it.marca || ""),
@@ -118,35 +247,63 @@
         nfSerie: m.nfSerie || "",
         nfEmissao: m.nfEmissao || "",
         sinal: m.tipo === "entrada" ? 1 : -1,
-        saldoApos: r.qtd,
-        valorUnitario: r.unitario,
-        valorTotal: r.total,
-        saldoValorApos: r.valor,
-        custoMedioApos: r.medioApos,
-        custoMedioAntes: r.medioAntes
+        qtd: D.num(qL.f),
+        qtdEx: qL.f,
+        qtdTxt: qL.txt,
+        saldoApos: D.num(r.q),
+        saldoAposEx: r.q,
+        valorUnitario: un == null ? null : D.num(un),
+        unitarioEx: un,
+        /* unitário exatamente como digitado; na saída sem unitário, o custo médio (calculado) */
+        unitarioTxt: uL ? uL.txt : (un == null ? null : D.fmt(un, 2, false, 6)),
+        unitarioInformado: !!uL,
+        valorTotal: D.num(r.total),
+        totalEx: r.total,
+        totalTxt: D.fmt(r.total, 2, true, 6),
+        ipiEx: r.ipiMov || D.zero(),
+        ipiTxt: iL ? iL.txt : D.fmt(r.ipiMov || D.zero(), 2, true, 6),
+        ipiInformado: !!iL,
+        ipiAliquota: m.ipiAliquota != null ? m.ipiAliquota : null,
+        ipiAliquotaTxt: m.ipiAliquotaTxt || (m.ipiAliquota != null ? D.fmt(D.ler(m.ipiAliquota).f, 0) : ""),
+        totalComIpiEx: totComIpi,
+        saldoValorApos: D.num(r.v),
+        saldoValorEx: r.v,
+        saldoIpiEx: r.ipi,
+        saldoComIpiEx: saldoComIpi,
+        custoMedioApos: r.medioApos == null ? null : D.num(r.medioApos),
+        custoMedioAntes: r.medioAntes == null ? null : D.num(r.medioAntes),
+        custoMedioAposEx: r.medioApos,
+        custoMedioAntesEx: r.medioAntes,
+        dataChegada: m.dataChegada || diaSP(m.em),
+        chegadaInformada: !!m.dataChegada
       });
     });
   }
   /* Saldo atual de cada item cadastrado (quantidade, custo médio e valor em estoque). */
   function saldos(itens, movs) {
     var out = {};
+    var z = D.zero();
     Object.keys(itens || {}).forEach(function (c) {
       var it = itens[c];
-      out[c] = Object.assign({}, it, { codigo: c, entradas: 0, saidas: 0, saldo: 0, valorEntradas: 0, valorSaidas: 0, valorEstoque: 0, custoMedio: null, ultimaEm: null, obras: [], notas: [] });
+      out[c] = Object.assign({}, it, { codigo: c, entradas: 0, saidas: 0, saldo: 0, valorEntradas: 0, valorSaidas: 0, valorEstoque: 0, custoMedio: null, ultimaEm: null, obras: [], notas: [],
+        entradasEx: z, saidasEx: z, saldoEx: z, valorEntradasEx: z, valorSaidasEx: z, valorEstoqueEx: z, ipiEstoqueEx: z, estoqueComIpiEx: z, custoMedioEx: null });
     });
     extrato(itens, movs).forEach(function (m) {
       var o = out[m.codigo];
       if (!o) return;
       if (m.tipo === "entrada") {
-        o.entradas = arred(o.entradas + m.qtd);
-        o.valorEntradas = arred2(o.valorEntradas + (m.valorTotal || 0));
+        o.entradasEx = D.add(o.entradasEx, m.qtdEx);
+        o.valorEntradasEx = D.add(o.valorEntradasEx, m.totalEx);
       } else {
-        o.saidas = arred(o.saidas + m.qtd);
-        o.valorSaidas = arred2(o.valorSaidas + (m.valorTotal || 0));
+        o.saidasEx = D.add(o.saidasEx, m.qtdEx);
+        o.valorSaidasEx = D.add(o.valorSaidasEx, m.totalEx);
       }
-      o.saldo = m.saldoApos;
-      o.valorEstoque = m.saldoValorApos;
-      o.custoMedio = m.custoMedioApos;
+      o.entradas = D.num(o.entradasEx); o.saidas = D.num(o.saidasEx);
+      o.valorEntradas = D.num(o.valorEntradasEx); o.valorSaidas = D.num(o.valorSaidasEx);
+      o.saldo = m.saldoApos; o.saldoEx = m.saldoAposEx;
+      o.valorEstoque = m.saldoValorApos; o.valorEstoqueEx = m.saldoValorEx;
+      o.ipiEstoqueEx = m.saldoIpiEx; o.estoqueComIpiEx = m.saldoComIpiEx;
+      o.custoMedio = m.custoMedioApos; o.custoMedioEx = m.custoMedioAposEx;
       o.ultimaEm = m.em || o.ultimaEm;
       if (m.obra && o.obras.indexOf(m.obra) < 0) o.obras.push(m.obra);
       if (m.nf && o.notas.indexOf(m.nf) < 0) o.notas.push(m.nf);
@@ -155,13 +312,19 @@
   }
   /* Totais do recorte atual (filtro), no modelo de extrato bancário. */
   function totais(linhas) {
-    var t = { entradas: 0, saidas: 0, valorEntradas: 0, valorSaidas: 0, nEntradas: 0, nSaidas: 0 };
+    var z = D.zero();
+    var t = { entradas: 0, saidas: 0, valorEntradas: 0, valorSaidas: 0, nEntradas: 0, nSaidas: 0,
+      entradasEx: z, saidasEx: z, valorEntradasEx: z, valorSaidasEx: z, ipiEntradasEx: z, ipiSaidasEx: z };
     (linhas || []).forEach(function (m) {
-      if (m.tipo === "entrada") { t.entradas = arred(t.entradas + m.qtd); t.valorEntradas = arred2(t.valorEntradas + (m.valorTotal || 0)); t.nEntradas++; }
-      else { t.saidas = arred(t.saidas + m.qtd); t.valorSaidas = arred2(t.valorSaidas + (m.valorTotal || 0)); t.nSaidas++; }
+      if (m.tipo === "entrada") { t.entradasEx = D.add(t.entradasEx, m.qtdEx); t.valorEntradasEx = D.add(t.valorEntradasEx, m.totalEx); t.ipiEntradasEx = D.add(t.ipiEntradasEx, m.ipiEx); t.nEntradas++; }
+      else { t.saidasEx = D.add(t.saidasEx, m.qtdEx); t.valorSaidasEx = D.add(t.valorSaidasEx, m.totalEx); t.ipiSaidasEx = D.add(t.ipiSaidasEx, m.ipiEx); t.nSaidas++; }
     });
-    t.saldoQtd = arred(t.entradas - t.saidas);
-    t.saldoValor = arred2(t.valorEntradas - t.valorSaidas);
+    t.saldoQtdEx = D.sub(t.entradasEx, t.saidasEx);
+    t.saldoValorEx = D.sub(t.valorEntradasEx, t.valorSaidasEx);
+    t.ipiSaldoEx = D.sub(t.ipiEntradasEx, t.ipiSaidasEx);
+    t.entradasComIpiEx = D.add(t.valorEntradasEx, t.ipiEntradasEx);
+    ["entradas", "saidas", "saldoQtd"].forEach(function (k) { t[k] = D.num(t[k + "Ex"]); });
+    ["valorEntradas", "valorSaidas", "saldoValor"].forEach(function (k) { t[k] = D.num(t[k + "Ex"]); });
     return t;
   }
   /* Valores já usados em cada coluna (para o menu suspenso), sem repetir maiúsc./acentos. */
@@ -209,6 +372,9 @@
       var d = diaSP(m.em);
       if (f.de && d < f.de) return false;
       if (f.ate && d > f.ate) return false;
+      var dc = m.dataChegada || d;
+      if (f.chegadaDe && dc < f.chegadaDe) return false;
+      if (f.chegadaAte && dc > f.chegadaAte) return false;
       if (b) {
         var alvo = norm([m.codigo, m.produto, m.marca, m.categoria, m.unidade, m.obra, m.observacao, m.responsavelNome, m.nf, m.nfSerie].join(" "));
         var partes = b.split(" ");
@@ -218,23 +384,45 @@
     });
   }
   function fmtQtd(n) {
-    if (n === null || n === undefined || !isFinite(n)) return "—";
-    return Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+    if (n === null || n === undefined) return "—";
+    if (typeof n === "object" && typeof n.n === "bigint") return D.fmt(n);
+    if (!isFinite(n)) return "—";
+    var f = D.parse(n);
+    return f ? D.fmt(f) : "—";
   }
+  /* R$ com 2 casas (arredondado só na exibição). Se o valor exato tem mais casas e muda nos centavos, mostra o exato embaixo. */
+  function fmtRS(f) { return f == null ? "—" : D.moeda(f); }
+  /* Custo médio é calculado (divisão) e pode ser dízima: mostra até 6 casas e "…" se não terminar. */
+  function fmtMedioRS(f) { return f == null ? "—" : (f.n < 0n ? "-" : "") + "R$\u00a0" + D.fmt({ n: f.n < 0n ? -f.n : f.n, d: f.d }, 2, true, 6); }
+  function exatoDifere(f) {
+    if (!f) return false;
+    var r = D.arred(f, 2);
+    return D.cmp(r, f) !== 0;
+  }
+  function fmtExatoRS(f) { return f == null ? "" : (f.n < 0n ? "-" : "") + "R$\u00a0" + D.fmt({ n: f.n < 0n ? -f.n : f.n, d: f.d }, 2); }
   function csvCampo(v) {
     var s = String(v == null ? "" : v);
     return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
+  function csvDec(f, sinal, min) {
+    if (f == null) return "";
+    var x = sinal === -1 ? D.neg(f) : f;
+    return D.fmt(x, min || 0, false, 6);
+  }
   function csvExtrato(linhas) {
-    var cab = ["Data e hora", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF", "Valor unitário", "Valor total", "Saldo em R$ após", "Obra", "Responsável", "Observação"];
+    var cab = ["Data de chegada", "Lançado em (data e hora)", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF",
+      "Valor unitário", "Total sem IPI", "IPI", "Alíquota IPI (%)", "Total com IPI", "Saldo em R$ após (sem IPI)", "IPI no saldo", "Saldo em R$ após (com IPI)", "Obra", "Responsável", "Observação"];
     var out = [cab.join(";")];
     linhas.forEach(function (m) {
-      out.push([dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.categoria, m.unidade,
-        String(m.sinal * m.qtd).replace(".", ","), String(m.saldoApos).replace(".", ","),
-        m.nf || "", m.nfSerie || "", m.nfEmissao || "",
-        m.valorUnitario == null ? "" : String(m.valorUnitario).replace(".", ","),
-        m.valorTotal == null ? "" : String(m.sinal * m.valorTotal).replace(".", ","),
-        m.saldoValorApos == null ? "" : String(m.saldoValorApos).replace(".", ","),
+      out.push([dataBR(m.dataChegada), dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.categoria, m.unidade,
+        csvDec(m.qtdEx, m.sinal), csvDec(m.saldoAposEx),
+        m.nf || "", m.nfSerie || "", m.nfEmissao ? dataBR(m.nfEmissao) : "",
+        m.unitarioTxt == null ? "" : (m.sinal === -1 ? "" : "") + m.unitarioTxt,
+        csvDec(m.totalEx, m.sinal, 2),
+        csvDec(m.ipiEx, m.sinal, 2),
+        m.ipiAliquotaTxt || "",
+        csvDec(m.totalComIpiEx, m.sinal, 2),
+        csvDec(m.saldoValorEx, 1, 2), csvDec(m.saldoIpiEx, 1, 2), csvDec(m.saldoComIpiEx, 1, 2),
         m.obra, m.responsavelNome, m.observacao].map(csvCampo).join(";"));
     });
     return "\ufeff" + out.join("\r\n");
@@ -249,6 +437,7 @@
     acharItem: acharItem,
     gerarCodigo: gerarCodigo,
     num: num,
+    D: D,
     moeda: moeda,
     arred2: arred2,
     fmtMoeda: fmtMoeda,
@@ -262,6 +451,12 @@
     dataHoraSP: dataHoraSP,
     filtrar: filtrar,
     fmtQtd: fmtQtd,
-    csvExtrato: csvExtrato
+    csvExtrato: csvExtrato,
+    fmtRS: fmtRS,
+    fmtExatoRS: fmtExatoRS,
+    exatoDifere: exatoDifere,
+    fmtMedioRS: fmtMedioRS,
+    dataBR: dataBR,
+    lerBanco: lerBanco
   };
 });

@@ -39,22 +39,30 @@
   function arred(n) { return Math.round(n * 1000) / 1000; }
   function arred2(n) { return Math.round(n * 100) / 100; }
   /* linha: {chave, codigo|null, novo|null, eans:[], qtd, vu (número|null)} */
+  /* Exato (10/12/2026): quantidade e unitário como digitados; l.vu é o texto digitado. Sem arredondar. */
+  var D = (globalThis.HGIAlmox || (typeof require === "function" ? require("./almox-calc.js") : null)).D;
+  function qtdF(l) { var r = l.qtdTxt ? D.ler(l.qtdTxt) : null; return r ? r.f : (D.parse(l.qtd || 0) || D.zero()); }
+  function vuF(l) { if (l.vu === null || l.vu === undefined || String(l.vu).trim() === "") return null; var r = D.ler(l.vu); return r ? r.f : null; }
   function totais(linhas, entrada) {
-    var t = { linhas: linhas.length, qtd: 0, valor: 0, semValor: 0 };
+    var t = { linhas: linhas.length, qtd: 0, valor: 0, semValor: 0, qtdEx: D.zero(), valorEx: D.zero(), ipiEx: D.zero() };
     linhas.forEach(function (l) {
-      t.qtd = arred(t.qtd + (l.qtd || 0));
+      t.qtdEx = D.add(t.qtdEx, qtdF(l));
       if (entrada) {
-        if (l.vu === null || l.vu === undefined || !isFinite(l.vu)) t.semValor++;
-        else t.valor = arred2(t.valor + arred2((l.qtd || 0) * l.vu));
+        var u = vuF(l);
+        if (u === null) t.semValor++;
+        else t.valorEx = D.add(t.valorEx, D.mul(qtdF(l), u));
+        var ip = l.ipi ? D.ler(l.ipi) : null;
+        if (ip) t.ipiEx = D.add(t.ipiEx, ip.f);
       }
     });
+    t.qtd = D.num(t.qtdEx); t.valor = D.num(t.valorEx);
     return t;
   }
   /* Soma 1 (ou n) à linha com a chave; cria se não existir. Devolve a linha. */
   function somar(linhas, chave, criar, n) {
     n = n || 1;
     for (var i = 0; i < linhas.length; i++) {
-      if (linhas[i].chave === chave) { linhas[i].qtd = arred(linhas[i].qtd + n); return linhas[i]; }
+      if (linhas[i].chave === chave) { linhas[i].qtd = D.num(D.add(qtdF(linhas[i]), D.parse(n))); linhas[i].qtdTxt = null; return linhas[i]; }
     }
     var l = Object.assign({ chave: chave, qtd: n, vu: null, eans: [] }, criar || {});
     l.qtd = n;
@@ -69,8 +77,9 @@
       var nome = (l.nome || l.chave);
       if (!(l.qtd > 0)) erros.push("Quantidade de " + nome + " precisa ser maior que zero.");
       if (tipo === "entrada") {
-        if (l.vu === null || l.vu === undefined || !isFinite(l.vu)) erros.push("Informe o valor unitário de " + nome + ".");
-        else if (l.vu < 0) erros.push("Valor unitário de " + nome + " não pode ser negativo.");
+        var u = vuF(l);
+        if (u === null) erros.push("Informe o valor unitário de " + nome + ".");
+        else if (D.cmp(u, D.zero()) < 0) erros.push("Valor unitário de " + nome + " não pode ser negativo.");
       } else {
         var s = saldoDe(l.codigo);
         if (s === null || s === undefined) erros.push(nome + " não está cadastrado.");

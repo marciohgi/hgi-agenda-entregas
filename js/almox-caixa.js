@@ -13,6 +13,7 @@
   var raiz = null;          // overlay do caixa
   var tipo = "entrada";     // entrada | saida
   var linhas = [];          // carrinho
+  var chegada = "";         // data de chegada na fábrica (AAAA-MM-DD); vazio = hoje
   var scanner = null, camLigada = false, camBusy = false;
   var ultimo = { cod: "", em: 0 };
   var pausado = false;      // true enquanto o diálogo de código desconhecido está aberto
@@ -31,11 +32,14 @@
   function precoSugerido(cod) {
     var s = saldos()[cod], ult = null;
     var ex = A.extrato(I.itens(), I.movs());
-    for (var i = ex.length - 1; i >= 0; i--) if (ex[i].codigo === cod && ex[i].tipo === "entrada" && ex[i].valorUnitario != null) { ult = ex[i].valorUnitario; break; }
+    for (var i = ex.length - 1; i >= 0; i--) if (ex[i].codigo === cod && ex[i].tipo === "entrada" && ex[i].unitarioTxt != null) { ult = ex[i].unitarioTxt; break; }
     if (ult !== null) return ult;
-    return s && s.custoMedio != null ? s.custoMedio : null;
+    return s && s.custoMedioEx ? A.D.fmt(s.custoMedioEx, 2, false) : null;
   }
-  function moedaTxt(n) { return n == null ? "" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* Linha do carrinho: l.vu = texto digitado do unitário (todas as casas); l.qtd = número; l.qtdTxt = texto digitado da quantidade. */
+  function vuEx(l) { return l.vu != null && String(l.vu).trim() !== "" ? A.D.ler(l.vu) : null; }
+  function qtdExL(l) { var r = l.qtdTxt ? A.D.ler(l.qtdTxt) : null; return r ? r.f : (A.D.parse(l.qtd) || A.D.zero()); }
+  function totLinhaTxt(l) { var u = vuEx(l); return u == null ? "—" : A.fmtExatoRS(A.D.mul(qtdExL(l), u.f)); }
 
   /* ---------- bip e vibração ---------- */
   function destravarAudio() {
@@ -185,7 +189,7 @@
     var entrada = tipo === "entrada";
     var l = achaLinhaPorEan(k);
     if (l && !l.codigo) { // item novo ainda no carrinho
-      l.qtd = Math.round((l.qtd + 1) * 1000) / 1000;
+      l.qtd = A.D.num(A.D.add(qtdExL(l), A.D.parse(1))); l.qtdTxt = null;
       bip("ok"); refrescar(l.chave); mostrarUltimo("✔ <b>" + esc(l.nome) + "</b> · " + A.fmtQtd(l.qtd) + " " + fmtUn(l));
       return;
     }
@@ -218,8 +222,9 @@
     h += "</div>";
     h += '<div class="cx-l-qtd"><button type="button" class="cx-pm" data-dec aria-label="Diminuir">−</button><input class="cx-q" inputmode="decimal" autocomplete="off" aria-label="Quantidade" value="' + esc(A.fmtQtd(l.qtd)) + '"><button type="button" class="cx-pm" data-inc aria-label="Aumentar">+</button><span class="cx-un">' + fmtUn(l) + "</span></div>";
     if (entrada) {
-      h += '<label class="cx-l-vu">Unitário R$<input class="cx-v" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(moedaTxt(l.vu)) + '"></label>';
-      h += '<b class="cx-l-tot">' + (l.vu == null ? "—" : A.fmtMoeda(A.arred2(l.qtd * l.vu))) + "</b>";
+      h += '<label class="cx-l-vu">Unitário R$<input class="cx-v" inputmode="decimal" autocomplete="off" placeholder="Ex.: 3,14159" value="' + esc(l.vu == null ? "" : l.vu) + '"></label>';
+      h += '<b class="cx-l-tot">' + totLinhaTxt(l) + "</b>";
+      h += '<label class="cx-l-vu cx-l-ipi">IPI R$<input class="cx-ipi" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(l.ipi == null ? "" : l.ipi) + '"></label>';
     }
     h += '<button type="button" class="cx-rm" data-rm aria-label="Remover ' + esc(l.nome) + '">×</button>';
     return h + "</div>";
@@ -253,13 +258,13 @@
     var q = d.querySelector(".cx-q");
     if (q && document.activeElement !== q) q.value = A.fmtQtd(l.qtd);
     var t = d.querySelector(".cx-l-tot");
-    if (t) t.textContent = l.vu == null ? "—" : A.fmtMoeda(A.arred2(l.qtd * l.vu));
+    if (t) t.textContent = totLinhaTxt(l);
   }
   function totaisPe() {
     var t = C.totais(linhas, tipo === "entrada");
     var el = raiz.querySelector("#cx-tot");
     var h = '<span><b>' + A.fmtQtd(t.qtd) + "</b> unidade" + (t.qtd === 1 ? "" : "s") + " · <b>" + t.linhas + "</b>" + (t.linhas === 1 ? " item" : " itens") + "</span>";
-    if (tipo === "entrada") h += '<span class="cx-rs">' + A.fmtMoeda(t.valor) + (t.semValor ? ' <small>(falta o valor de ' + t.semValor + ")</small>" : "") + "</span>";
+    if (tipo === "entrada") h += '<span class="cx-rs">' + esc(A.fmtExatoRS(t.valorEx)) + (A.D.cmp(t.ipiEx, A.D.zero()) !== 0 ? ' <small>+ IPI ' + esc(A.fmtExatoRS(t.ipiEx)) + ' = ' + esc(A.fmtExatoRS(A.D.add(t.valorEx, t.ipiEx))) + '</small>' : '') + (t.semValor ? ' <small>(falta o valor de ' + t.semValor + ")</small>" : "") + "</span>";
     el.innerHTML = h;
     var f = raiz.querySelector("#cx-fin");
     f.disabled = !linhas.length || gravando;
@@ -293,7 +298,8 @@
       h += I.comboHtml("nfSerie", "Série", "Série", { max: 8 });
       h += '<label><span>Emissão</span><input id="cx-emissao" type="date" autocomplete="off"></label>';
       h += "</div>";
-      h += '<p class="cx-dica">NF é opcional, mas vale preencher: ela vai em todos os itens desta entrada. O valor unitário de cada item aparece no carrinho.</p>';
+      h += '<label class="cx-cheg"><span>Data de chegada na fábrica</span><input id="cx-chegada" type="date" autocomplete="off" value="' + esc(chegada || A.diaSP(Date.now())) + '" max="' + esc(A.diaSP(Date.now())) + '"></label>';
+      h += '<p class="cx-dica">NF é opcional, mas vale preencher: ela vai em todos os itens desta entrada. O valor unitário de cada item aparece no carrinho. A data de chegada já vem com hoje e pode ser mudada; a data e hora do lançamento é gravada automaticamente.</p>';
     } else {
       h += I.comboHtml("obra", "Obra", "Para qual obra vai", { obrig: true });
     }
@@ -385,7 +391,7 @@
       }
       var chave = "novo:" + A.chaveItem(produto, marca, unidade);
       var igual = linhas.filter(function (x) { return x.chave === chave; })[0];
-      if (igual) { if (igual.eans.indexOf(k) < 0) igual.eans.push(k); igual.qtd = Math.round((igual.qtd + 1) * 1000) / 1000; }
+      if (igual) { if (igual.eans.indexOf(k) < 0) igual.eans.push(k); igual.qtd = A.D.num(A.D.add(qtdExL(igual), A.D.parse(1))); igual.qtdTxt = null; }
       else linhas.push({ chave: chave, codigo: null, nome: produto, marca: marca, categoria: categoria, unidade: unidade, qtd: 1, vu: null, eans: [k] });
       fecharDlg();
       bip("ok");
@@ -454,6 +460,15 @@
       var emi = (raiz.querySelector("#cx-emissao").value || "").trim();
       if (emi && !/^\d{4}-\d{2}-\d{2}$/.test(emi)) erros.push("Data de emissão da NF inválida.");
     }
+    var chEl = raiz.querySelector("#cx-chegada");
+    if (chEl) chegada = (chEl.value || "").trim();
+    if (!chegada) chegada = A.diaSP(Date.now());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(chegada)) erros.push("Data de chegada inválida.");
+    else if (chegada > A.diaSP(Date.now())) erros.push("A data de chegada não pode ser no futuro.");
+    linhas.forEach(function (l) {
+      if (entrada && l.vu != null && String(l.vu).trim() !== "" && !A.D.ler(l.vu)) erros.push("Valor unitário de " + (l.nome || "") + " inválido.");
+      if (entrada && l.ipi != null && String(l.ipi).trim() !== "" && !A.D.ler(l.ipi)) erros.push("IPI de " + (l.nome || "") + " inválido.");
+    });
     if (erros.length && /obra|emiss/i.test(erros.join(" "))) raiz.querySelector("#cx-dados").open = true;
     if (erros.length) { erroEl.textContent = erros[0] + (erros.length > 1 ? " (+" + (erros.length - 1) + ")" : ""); bip("erro"); return; }
     gravando = true; totaisPe();
@@ -472,9 +487,12 @@
             up["almoxarifado/itens/" + cod] = { codigo: cod, produto: l.nome, marca: l.marca || "", categoria: l.categoria, unidade: l.unidade, criadoEm: I.agora(), criadoPorUid: eu.uid, criadoPorNome: eu.nome };
             (l.eans || []).forEach(function (e) { up["almoxarifado/eans/" + e] = { codigo: cod, em: I.agora(), porUid: eu.uid, porNome: eu.nome }; });
           }
-          var mov = { tipo: tipo, codigo: cod, produto: l.nome, marca: l.marca || "", categoria: l.categoria || "", unidade: l.unidade || "", qtd: Math.round(l.qtd * 1000) / 1000, obra: obra, observacao: "Modo caixa", em: I.agora(), responsavelUid: eu.uid, responsavelNome: eu.nome, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao };
-          var vu = entrada ? l.vu : (s && s.custoMedio != null ? s.custoMedio : null);
-          if (vu !== null && vu !== undefined) { mov.valorUnitario = A.arred2(vu); mov.valorTotal = A.arred2(mov.qtd * mov.valorUnitario); }
+          var qL = qtdExL(l);
+          var mov = { tipo: tipo, codigo: cod, produto: l.nome, marca: l.marca || "", categoria: l.categoria || "", unidade: l.unidade || "", qtd: A.D.num(qL), qtdTxt: l.qtdTxt || A.D.fmt(qL, 0, false), obra: obra, observacao: "Modo caixa", em: I.agora(), responsavelUid: eu.uid, responsavelNome: eu.nome, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada };
+          var vuL = entrada ? vuEx(l) : null; // saída sem unitário: o extrato baixa pelo custo médio exato
+          if (vuL) { var tL = A.D.mul(qL, vuL.f); mov.valorUnitario = A.D.num(vuL.f); mov.valorUnitarioTxt = vuL.txt; mov.valorTotal = A.D.num(tL); mov.valorTotalTxt = A.D.fmt(tL, 0, false); }
+          var ipiL = entrada && l.ipi ? A.D.ler(l.ipi) : null;
+          if (ipiL && A.D.cmp(ipiL.f, A.D.zero()) > 0) { mov.ipi = A.D.num(ipiL.f); mov.ipiTxt = ipiL.txt; }
           up["almoxarifado/movimentos/" + I.novaChave()] = mov;
         });
         return I.gravar(up).catch(function (e) {
@@ -491,7 +509,7 @@
       linhas = [];
       montarDados(); // limpa NF/obra: a próxima remessa começa em branco
       pintarLista();
-      mostrarUltimo("✔ <b>" + r.nl + " lançamento" + (r.nl === 1 ? "" : "s") + " gravado" + (r.nl === 1 ? "" : "s") + "</b> · " + A.fmtQtd(r.resumo.qtd) + " un" + (entrada ? " · " + A.fmtMoeda(r.resumo.valor) : "") + " · " + esc(quando), "ok");
+      mostrarUltimo("✔ <b>" + r.nl + " lançamento" + (r.nl === 1 ? "" : "s") + " gravado" + (r.nl === 1 ? "" : "s") + "</b> · " + A.fmtQtd(r.resumo.qtd) + " un" + (entrada ? " · " + A.fmtExatoRS(r.resumo.valorEx) : "") + " · " + esc(quando), "ok");
       I.aviso((entrada ? "Entrada" : "Retirada") + " gravada: " + r.nl + " lançamento" + (r.nl === 1 ? "" : "s"));
     }).catch(function (e) {
       gravando = false; totaisPe();
@@ -504,7 +522,7 @@
   /* ---------- abrir / fechar ---------- */
   function abrir() {
     if (raiz) return;
-    tipo = "entrada"; linhas = []; pausado = false; gravando = false; ultimo = { cod: "", em: 0 };
+    tipo = "entrada"; linhas = []; chegada = ""; pausado = false; gravando = false; ultimo = { cod: "", em: 0 };
     destravarAudio();
     raiz = document.createElement("div");
     raiz.className = "cx m-entrada";
@@ -546,27 +564,32 @@
       if (e.target.closest("[data-rm]")) { linhas = linhas.filter(function (x) { return x !== l; }); pintarLista(); return; }
       var d = e.target.closest("[data-dec],[data-inc]");
       if (d) {
-        var novo = Math.round((l.qtd + (d.hasAttribute("data-inc") ? 1 : -1)) * 1000) / 1000;
+        var novoEx = d.hasAttribute("data-inc") ? A.D.add(qtdExL(l), A.D.parse(1)) : A.D.sub(qtdExL(l), A.D.parse(1));
+        var novo = A.D.num(novoEx);
+        l.qtdTxt = null;
         if (novo <= 0) { linhas = linhas.filter(function (x) { return x !== l; }); pintarLista(); return; }
         if (tipo === "saida" && l.codigo && novo > saldoDe(l.codigo) + 1e-9) { bip("erro"); mostrarUltimo("✖ Saldo de <b>" + esc(l.nome) + "</b> é " + A.fmtQtd(saldoDe(l.codigo)) + " " + fmtUn(l), "erro"); return; }
         l.qtd = novo;
         atualizarLinhaDom(ln, l); totaisPe();
       }
     });
+    raiz.addEventListener("change", function (e) { if (e.target && e.target.id === "cx-chegada") chegada = e.target.value; });
     raiz.addEventListener("input", function (e) {
       var ln = e.target.closest(".cx-linha");
       if (!ln) return;
       var l = linhas.filter(function (x) { return x.chave === ln.getAttribute("data-k"); })[0];
       if (!l) return;
       if (e.target.classList.contains("cx-q")) {
-        var q = A.num(e.target.value);
-        if (q !== null && q > 0) { l.qtd = Math.round(q * 1000) / 1000; }
+        var qr = A.D.ler(e.target.value);
+        if (qr !== null && A.D.cmp(qr.f, A.D.zero()) > 0) { l.qtd = A.D.num(qr.f); l.qtdTxt = qr.txt; }
         else if (e.target.value.trim() === "") { return; }
-        var t = ln.querySelector(".cx-l-tot"); if (t) t.textContent = l.vu == null ? "—" : A.fmtMoeda(A.arred2(l.qtd * l.vu));
+        var t = ln.querySelector(".cx-l-tot"); if (t) t.textContent = totLinhaTxt(l);
         totaisPe();
+      } else if (e.target.classList.contains("cx-ipi")) {
+        l.ipi = e.target.value;
       } else if (e.target.classList.contains("cx-v")) {
-        l.vu = A.moeda(e.target.value);
-        var t2 = ln.querySelector(".cx-l-tot"); if (t2) t2.textContent = l.vu == null ? "—" : A.fmtMoeda(A.arred2(l.qtd * l.vu));
+        l.vu = e.target.value;
+        var t2 = ln.querySelector(".cx-l-tot"); if (t2) t2.textContent = totLinhaTxt(l);
         totaisPe();
       }
     });
