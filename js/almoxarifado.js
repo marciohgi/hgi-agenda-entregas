@@ -20,11 +20,13 @@
   var meuNome = "";
   var aba = "extrato";
   var limite = 200;
-  var filtro = { busca: "", produto: "", marca: "", obra: "", categoria: "", tipo: "", responsavelNome: "", nf: "", de: "", ate: "", chegadaDe: "", chegadaAte: "" };
+  var filtro = { busca: "", produto: "", marca: "", obra: "", categoria: "", tipo: "", tipoDoc: "", responsavelNome: "", nf: "", de: "", ate: "", chegadaDe: "", chegadaAte: "" };
   var montado = false;
   var EXEMPLO = !!(window.HGI && HGI.exemplo);
   var DEMO = EXEMPLO && /[?&]demo=1(?:&|$)/.test(location.search);
-  var mem = { itens: {}, movimentos: {}, eans: {} };
+  var mem = { itens: {}, movimentos: {}, eans: {}, edicoes: {} };
+  var meuPapel = "";
+  var edicoes = null; // registro de auditoria: só é carregado na tela de edição e na aba da diretoria
   var vv = document.getElementById("ax-versao");
   if (vv) vv.textContent = "v" + (document.querySelector('script[src*="almoxarifado.js"]').src.split("v=")[1] || "");
 
@@ -70,8 +72,9 @@
   function gravar(obj) {
     if (EXEMPLO) {
       Object.keys(obj).forEach(function (k) {
-        var p = k.split("/");
-        mem[p[1]][p[2]] = obj[k];
+        var p = k.split("/").slice(1), o = mem;
+        for (var i = 0; i < p.length - 1; i++) { if (o[p[i]] == null || typeof o[p[i]] !== "object") o[p[i]] = {}; o = o[p[i]]; }
+        if (obj[k] === null) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = obj[k];
       });
       itens = mem.itens; movs = mem.movimentos; pintar();
       return Promise.resolve();
@@ -240,6 +243,28 @@
   }
   function cbLinha(li, campo) { var i = li.querySelector('.cb[data-campo="' + campo + '"] input'); return i ? A.limpar(i.value) : ""; }
 
+  /* ---------- tipo de documento: nota fiscal, cupom fiscal ou recibo (pedido do Márcio, 10/12/2026 14h22) ---------- */
+  function tiposDocOpcoes(sel) {
+    return Object.keys(A.TIPOS_DOC).map(function (k) { return '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + esc(A.TIPOS_DOC[k].nome) + "</option>"; }).join("");
+  }
+  var RODAPE_DOC = { nota: "Total da nota", cupom: "Total do cupom", recibo: "Total do recibo" };
+  /* Ajusta rótulos e campos do cabeçalho ao tipo escolhido (série só para NF; recibo com número opcional). */
+  function aplicarTipoDoc(raiz) {
+    var sel = raiz.querySelector("#ax-tipodoc");
+    var td = A.tipoDocDe(sel ? sel.value : "nota");
+    var nfc = raiz.querySelector('.cb[data-campo="nf"]');
+    if (nfc) {
+      nfc.querySelector("label").innerHTML = esc(td.numero) + (td.obrigNumero ? ' <i class="obrig">*</i>' : ' <small class="opc">(opcional)</small>');
+      nfc.querySelector("input").placeholder = td.numero.replace("Nº", "Número") + (td.obrigNumero ? "" : ", se tiver");
+    }
+    var sc = raiz.querySelector('.cb[data-campo="nfSerie"]');
+    if (sc) { sc.hidden = !td.serie; if (!td.serie) sc.querySelector("input").value = ""; }
+    var er = raiz.querySelector("#ax-emissao-rot"); if (er) er.textContent = td.emissao;
+    var tt = raiz.querySelector("#ax-doc-tit"); if (tt) tt.textContent = "Dados do " + (td.id === "nota" ? "documento · nota fiscal" : td.id === "cupom" ? "documento · cupom fiscal" : "documento · recibo");
+    var n = raiz.querySelector("#ax-nota-total .ax-nota-tit"); if (n) n.firstChild.textContent = RODAPE_DOC[td.id] + " · ";
+    return td;
+  }
+
   /* ---------- lançamento por nota (pedido do Márcio, 10/12/2026 10h44): cabeçalho da NF + vários itens ---------- */
   var notaSeq = 0;
   function linhaNotaHtml(n) {
@@ -273,10 +298,12 @@
     var h = '<form class="ax-form f-entrada f-nota" novalidate>';
     h += '<div class="ax-form-cab"><h2>Lançar nota <span>entrada no estoque · vários itens na mesma NF</span></h2><button type="button" class="ax-x" data-fechar aria-label="Fechar">×</button></div>';
     h += '<div class="ax-form-corpo">';
-    h += '<div class="ax-nota-cab"><p class="ax-nota-tit">Dados da nota</p><div class="ax-nf-linha">';
-    h += comboHtml("nf", "Nota fiscal", "Número da NF", { max: 20 });
+    h += '<div class="ax-nota-cab"><p class="ax-nota-tit" id="ax-doc-tit">Dados da nota</p>';
+    h += '<label class="ax-tipodoc"><span>Tipo de documento</span><select id="ax-tipodoc">' + tiposDocOpcoes("nota") + '</select></label>';
+    h += '<div class="ax-nf-linha">';
+    h += comboHtml("nf", "Nº da NF", "Número da NF", { max: 20 });
     h += comboHtml("nfSerie", "Série", "Série da NF", { max: 8 });
-    h += '<label><span>Emissão da NF</span><input id="ax-nf-emissao" type="date" autocomplete="off"></label>';
+    h += '<label><span id="ax-emissao-rot">Emissão da NF</span><input id="ax-nf-emissao" type="date" autocomplete="off"></label>';
     h += '</div>';
     h += '<div class="ax-cheg"><label><span>Data de chegada na fábrica</span><input id="ax-chegada" type="date" autocomplete="off" value="' + esc(hoje) + '" max="' + esc(hoje) + '"></label>' +
       '<small>Já vem com hoje; pode mudar se o material chegou antes. A data e hora do lançamento é gravada automaticamente.</small></div>';
@@ -348,7 +375,8 @@
       });
       var el = folha.querySelector("#ax-nota-total");
       var com = A.D.add(sem, ipi);
-      el.innerHTML = '<p class="ax-nota-tit">Total da nota · ' + n + (n === 1 ? " item" : " itens") + "</p>" +
+      var tsel = folha.querySelector("#ax-tipodoc");
+      el.innerHTML = '<p class="ax-nota-tit"><span>' + RODAPE_DOC[A.tipoDocId(tsel ? tsel.value : "nota")] + " · </span>" + n + (n === 1 ? " item" : " itens") + "</p>" +
         '<div class="ax-tot-l"><span>Soma sem IPI</span><b>' + esc(A.fmtExatoRS(sem)) + "</b></div>" +
         '<div class="ax-tot-l"><span>IPI</span><b>' + esc(A.fmtExatoRS(ipi)) + "</b></div>" +
         '<div class="ax-tot-l forte"><span>Total com IPI</span><b>' + esc(A.fmtExatoRS(com)) + "</b></div>" +
@@ -378,12 +406,15 @@
       nfSerie: { novo: true, opts: function () { return opcoesCampo("nfSerie"); } }
     };
     ligarCombos(folha);
+    var selTipo = folha.querySelector("#ax-tipodoc");
+    selTipo.addEventListener("change", function () { aplicarTipoDoc(folha); totalNota(); });
     var l0 = addLinha();
     if (codigo && itens && itens[codigo]) {
       var it0 = itens[codigo];
       ["produto", "marca", "unidade"].forEach(function (c) { var i = l0.querySelector('.cb[data-campo="' + c + '"] input'); if (i) i.value = it0[c] || ""; });
       conferirLinha(l0);
     }
+    aplicarTipoDoc(folha);
     folha.addEventListener("input", function (e) {
       var li = e.target.closest(".ax-nitem");
       if (li) {
@@ -585,10 +616,13 @@
     var falhar = function (m) { erro.textContent = m; };
     var eu = quem(), Z = A.D.zero();
     var cb = function (c) { var i = form.querySelector('.ax-nota-cab .cb[data-campo="' + c + '"] input'); return i ? A.limpar(i.value) : ""; };
+    var tipoDoc = A.tipoDocId(form.querySelector("#ax-tipodoc").value);
+    var td = A.TIPOS_DOC[tipoDoc];
     var nf = A.limparNf(cb("nf"));
-    var nfSerie = A.limpar(cb("nfSerie"));
+    if (!nf && td.obrigNumero) return falhar("Informe " + td.numero.replace("Nº do ", "o número do ").replace("Nº da ", "o número da ") + ".");
+    var nfSerie = td.serie ? A.limpar(cb("nfSerie")) : "";
     var nfEmissao = (form.querySelector("#ax-nf-emissao").value || "").trim();
-    if (nfEmissao && !/^\d{4}-\d{2}-\d{2}$/.test(nfEmissao)) return falhar("Data de emissão da NF inválida.");
+    if (nfEmissao && !/^\d{4}-\d{2}-\d{2}$/.test(nfEmissao)) return falhar("Data de emissão inválida.");
     var chegada = (form.querySelector("#ax-chegada").value || "").trim() || hojeSP();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(chegada)) return falhar("Data de chegada inválida.");
     if (chegada > hojeSP()) return falhar("A data de chegada não pode ser no futuro.");
@@ -635,7 +669,7 @@
         var totEx = A.D.mul(c.q.f, c.u.f);
         var mov = { tipo: "entrada", codigo: cod, produto: produto, marca: marca, categoria: categoria, unidade: unidade,
           qtd: A.D.num(c.q.f), qtdTxt: c.q.txt, obra: L.obra, observacao: L.observacao, em: agora(), responsavelUid: eu.uid, responsavelNome: eu.nome,
-          nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada,
+          tipoDoc: tipoDoc, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada,
           valorUnitario: A.D.num(c.u.f), valorUnitarioTxt: c.u.txt, valorTotal: A.D.num(totEx), valorTotalTxt: A.D.fmt(totEx, 0, false),
           notaId: notaId, notaItem: idx + 1 };
         var ipiEx = c.ipi ? c.ipi.f : (c.aliq ? A.D.div(A.D.mul(totEx, c.aliq.f), A.D.parse(100)) : null);
@@ -655,13 +689,284 @@
     };
     tentarRetry(0).then(function () {
       fecharForm();
-      aviso("Nota " + (nf || "") + " salva · " + linhas.length + (linhas.length === 1 ? " item" : " itens"));
+      aviso(td.nome + (nf ? " " + nf : "") + " salvo · " + linhas.length + (linhas.length === 1 ? " item" : " itens"));
     }).catch(function (e) {
       botao.disabled = false;
       botao.textContent = "Salvar nota";
       var c = String(e && (e.code || e.message) || "");
       falhar(c.indexOf("PERMISSION") >= 0 ? "Sem permissão para gravar com este usuário (ou código repetido). Nada foi gravado." : "Não foi possível salvar. Confira a internet e tente de novo. Nada foi gravado.");
     });
+  }
+  /* ---------- editar lançamento (pedido do Márcio, 10/12/2026 14h22) ----------
+     Edita o lançamento no lugar e grava, no mesmo update, um registro de auditoria só acrescentado em
+     /almoxarifado/edicoes (quem, quando, antes, depois, motivo). O extrato e o CSV mostram só os valores atuais:
+     o histórico aparece na tela de edição e na aba "Edições" da diretoria. */
+  function lerNumerosSel(form, sels) {
+    var brutos = {};
+    Object.keys(sels).forEach(function (k) { var i = form.querySelector(sels[k]); brutos[k] = i ? String(i.value || "").trim() : ""; });
+    var virg = Object.keys(brutos).some(function (k) { return A.D.virgulaDecimal(brutos[k]); });
+    var out = { virg: virg };
+    Object.keys(brutos).forEach(function (k) {
+      var b = brutos[k];
+      if (!b) { out[k] = null; out[k + "Invalido"] = false; return; }
+      var r = A.D.ler(b, { virgulaDecimal: virg });
+      out[k] = r ? Object.assign({ bruto: b }, r) : null;
+      out[k + "Invalido"] = !r;
+    });
+    return out;
+  }
+  function valorEdicao(chave, v) {
+    if (v == null || v === "") return "—";
+    if (chave === "tipoDoc") return A.tipoDocDe(v).nome;
+    if (chave === "nfEmissao" || chave === "dataChegada") return A.dataBR(v) || v;
+    if (/Txt$/.test(chave) && chave !== "ipiAliquotaTxt" && chave !== "qtdTxt") return "R$ " + v;
+    if (chave === "ipiAliquotaTxt") return v + "%";
+    return v;
+  }
+  function htmlHistorico(lista) {
+    if (!lista.length) return '<p class="ax-hist-vazio">Este lançamento nunca foi editado.</p>';
+    return lista.map(function (e) {
+      var h = '<div class="ax-hist-item"><div class="ax-hist-cab"><b>' + esc(A.dataHoraSP(e.ts)) + "</b> · " + esc(e.nome || "—") + "</div>";
+      Object.keys(e.depois || {}).forEach(function (k) {
+        h += '<div class="ax-hist-linha"><span>' + esc(A.ROTULOS_EDICAO[k] || k) + "</span><s>" + esc(valorEdicao(k, (e.antes || {})[k])) + "</s> → <b>" + esc(valorEdicao(k, e.depois[k])) + "</b></div>";
+      });
+      return h + '<div class="ax-hist-motivo">Motivo: ' + esc(e.motivo || "") + "</div></div>";
+    }).join("");
+  }
+  function carregarEdicoes() {
+    if (EXEMPLO) { edicoes = mem.edicoes || {}; return Promise.resolve(edicoes); }
+    return firebase.database().ref("almoxarifado/edicoes").once("value").then(function (sn) { edicoes = sn.val() || {}; return edicoes; });
+  }
+  function edicoesDe(id) {
+    return Object.keys(edicoes || {}).map(function (k) { return Object.assign({ id: k }, edicoes[k]); })
+      .filter(function (e) { return e.movimentoId === id; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+  }
+  function abrirEdicao(id) {
+    var orig = (movs || {})[id];
+    if (!orig) return;
+    if (folha) folha.remove();
+    var entrada = orig.tipo === "entrada";
+    var hoje = hojeSP();
+    var qA = A.lerBanco(orig.qtdTxt, orig.qtd) || { txt: "" };
+    var uA = A.lerBanco(orig.valorUnitarioTxt, orig.valorUnitario);
+    var tL = entrada && typeof orig.valorTotalTxt === "string" && orig.valorTotalTxt.trim() ? A.D.ler(orig.valorTotalTxt) : null;
+    var totTxt = "", totAuto = true;
+    if (entrada) {
+      var totCalc = uA && qA.f ? A.D.mul(qA.f, uA.f) : A.D.zero();
+      if (tL) { totTxt = tL.txt; totAuto = A.D.cmp(tL.f, totCalc) === 0; } else totTxt = A.D.fmt(totCalc, 0, false);
+    }
+    var ipiA = A.lerBanco(orig.ipiTxt, orig.ipi);
+    var alA = orig.ipiAliquotaTxt || (orig.ipiAliquota != null ? A.D.ler(orig.ipiAliquota).txt : "");
+    var tipoA = A.tipoDocId(orig.tipoDoc);
+    var grupo = A.grupoDoc(movs, id);
+    var chA = orig.dataChegada || A.diaSP(orig.em);
+    folha = document.createElement("div");
+    folha.className = "ax-folha";
+    folha.setAttribute("role", "dialog");
+    folha.setAttribute("aria-modal", "true");
+    var h = '<form class="ax-form f-edicao ' + (entrada ? "f-entrada" : "f-saida") + '" novalidate>';
+    h += '<div class="ax-form-cab"><h2>Editar lançamento <span>' + (entrada ? "entrada" : "saída") + " · " + esc(orig.produto || "") + '</span></h2><button type="button" class="ax-x" data-fechar aria-label="Fechar">×</button></div>';
+    h += '<div class="ax-form-corpo">';
+    h += '<p class="ax-ed-info">Lançado em <b>' + esc(A.dataHoraSP(orig.em)) + "</b> por <b>" + esc(orig.responsavelNome || "—") + "</b>. A data e hora do lançamento e o responsável não mudam; toda edição fica registrada com o motivo.</p>";
+    h += '<div class="ax-ed-grade">';
+    h += comboHtml("codigo", "Produto (código)", "Código ou nome do produto", { mode: "numeric", max: 8, sufixo: "ed" });
+    h += '<p class="ax-cod-info ed-prod-info" id="ed-prod-info"></p>';
+    h += '<label><span>Quantidade <i class="obrig">*</i></span><input id="ed-qtd" inputmode="decimal" autocomplete="off" value="' + esc(qA.txt) + '"></label>';
+    h += '<label><span>Valor unitário (R$)' + (entrada ? ' <i class="obrig">*</i>' : " <small class=\"opc\">(vazio = custo médio)</small>") + '</span><input id="ed-vu" inputmode="decimal" autocomplete="off" value="' + esc(uA ? uA.txt : "") + '"></label>';
+    if (entrada) {
+      h += '<label><span>Valor total (R$)</span><input id="ed-total" inputmode="decimal" autocomplete="off" value="' + esc(totTxt) + '" data-auto="' + (totAuto ? "1" : "0") + '"></label>';
+      h += '<label><span>IPI do item (R$)</span><input id="ed-ipi" inputmode="decimal" autocomplete="off" value="' + esc(ipiA ? ipiA.txt : "") + '" placeholder="0,00 — em branco se não houver"></label>';
+      h += '<label><span>Alíquota IPI (%)</span><input id="ed-aliq" inputmode="decimal" autocomplete="off" value="' + esc(alA) + '" placeholder="Opcional"></label>';
+      h += '<div class="ed-calc"><button type="button" class="mini" id="ed-calc-tot">↺ total = qtd × unitário</button><button type="button" class="mini" id="ed-calc-ipi">↺ IPI pela alíquota</button></div>';
+    }
+    h += "</div>";
+    h += '<div class="ax-total ed-resumo" id="ed-resumo">—</div>';
+    h += '<div class="ax-nota-cab ax-ed-doc"><p class="ax-nota-tit">' + (entrada ? "Documento" : "Documento / romaneio") + "</p>";
+    if (entrada) h += '<label class="ax-tipodoc"><span>Tipo de documento</span><select id="ax-tipodoc">' + tiposDocOpcoes(tipoA) + "</select></label>";
+    h += '<div class="ax-nf-linha">';
+    h += '<label class="ed-nf"><span id="ed-nf-rot">Número</span><input id="ed-nf" maxlength="20" autocomplete="off" value="' + esc(orig.nf || "") + '"></label>';
+    h += '<label class="ed-serie"><span>Série</span><input id="ed-serie" maxlength="8" autocomplete="off" value="' + esc(orig.nfSerie || "") + '"></label>';
+    h += '<label><span id="ax-emissao-rot">Emissão</span><input id="ed-emissao" type="date" autocomplete="off" value="' + esc(orig.nfEmissao || "") + '"></label>';
+    h += "</div>";
+    h += '<label class="ed-cheg"><span>' + (entrada ? "Data de chegada na fábrica" : "Data da retirada") + '</span><input id="ed-chegada" type="date" autocomplete="off" value="' + esc(chA) + '" max="' + esc(hoje) + '"></label>';
+    if (grupo.length > 1) h += '<label class="ed-todos"><input type="checkbox" id="ed-todos"> <span>Aplicar tipo, número, série, emissão e chegada aos <b>' + grupo.length + " itens</b> deste documento</span></label>";
+    h += "</div>";
+    h += '<label class="ed-motivo"><span>Motivo da edição <i class="obrig">*</i></span><textarea id="ed-motivo" rows="2" maxlength="200" placeholder="Ex.: unitário digitado com 2 casas; conferido na NF"></textarea></label>';
+    h += '<div class="ed-hist"><button type="button" class="btn sec" id="ed-hist-btn">Ver histórico de edições</button><div id="ed-hist-box" hidden></div></div>';
+    h += "</div>";
+    h += '<div class="ax-form-pe"><p class="hgi-erro" id="ax-erro" role="alert"></p><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn ok">Salvar edição</button></div>';
+    h += "</form>";
+    folha.innerHTML = h;
+    document.body.appendChild(folha);
+    document.body.classList.add("ax-travado");
+    var form = folha.querySelector("form");
+    var codIn = form.querySelector('.cb[data-campo="codigo"] input');
+    codIn.value = orig.codigo;
+    var SEL = { q: "#ed-qtd", u: "#ed-vu", total: "#ed-total", ipi: "#ed-ipi", aliq: "#ed-aliq" };
+    function itemAtual() { return (itens || {})[A.limpar(codIn.value)] || null; }
+    function infoProduto() {
+      var it = itemAtual(), el = form.querySelector("#ed-prod-info");
+      if (!it) { el.textContent = "Código não encontrado. Escolha um item já cadastrado na lista."; el.className = "ax-cod-info ed-prod-info erro"; return; }
+      var sd = A.saldos(itens, movs)[it.codigo] || {};
+      el.innerHTML = "<b>" + esc(it.produto) + "</b>" + (it.marca ? " · " + esc(it.marca) : "") + " · " + esc(it.unidade || "") + " · saldo atual " + esc(A.fmtQtd(sd.saldoEx || sd.saldo || 0)) + (it.codigo !== orig.codigo ? ' · <b class="ed-troca">produto trocado</b>' + (it.unidade !== (orig.unidade || it.unidade) ? " · atenção: a unidade muda de " + esc(orig.unidade) + " para " + esc(it.unidade) : "") : "");
+      el.className = "ax-cod-info ed-prod-info existe";
+    }
+    function resumo() {
+      var c = lerNumerosSel(form, SEL), el = form.querySelector("#ed-resumo");
+      if (!c.q || !c.u) { el.textContent = "Total do item: —"; return; }
+      var auto = entrada ? form.querySelector("#ed-total").getAttribute("data-auto") === "1" : true;
+      var tot = !entrada || auto || !c.total ? A.D.mul(c.q.f, c.u.f) : c.total.f;
+      var ipi = c.ipi ? c.ipi.f : (c.aliq ? A.D.div(A.D.mul(tot, c.aliq.f), A.D.parse(100)) : A.D.zero());
+      var dif = entrada && !auto && c.total && A.D.cmp(c.total.f, A.D.mul(c.q.f, c.u.f)) !== 0;
+      el.innerHTML = "Total do item: <b>" + esc(A.fmtExatoRS(tot)) + "</b>" + (entrada && A.D.cmp(ipi, A.D.zero()) !== 0 ? " · IPI <b>" + esc(A.fmtExatoRS(ipi)) + "</b> · com IPI <b>" + esc(A.fmtExatoRS(A.D.add(tot, ipi))) + "</b>" : "") +
+        "<small>" + esc(c.q.txt) + " × " + esc(c.u.txt) + (dif ? " — o total digitado difere de qtd × unitário (R$ " + esc(A.D.fmt(A.D.mul(c.q.f, c.u.f), 2, false)) + "); vale o total digitado." : "") + "</small>";
+    }
+    function autoTotal() {
+      var t = form.querySelector("#ed-total");
+      if (!t || t.getAttribute("data-auto") !== "1") return;
+      var c = lerNumerosSel(form, SEL);
+      t.value = c.q && c.u ? A.D.fmt(A.D.mul(c.q.f, c.u.f), 0, false) : "";
+    }
+    fontes = { codigo: { novo: false, opts: function () { return opcoesItens(false); }, aoEscolher: function () { infoProduto(); resumo(); } } };
+    ligarCombos(form);
+    var selTipo = form.querySelector("#ax-tipodoc");
+    function ajustarDoc() {
+      var td = A.tipoDocDe(entrada && selTipo ? selTipo.value : "nota");
+      form.querySelector("#ed-nf-rot").textContent = entrada ? td.numero + (td.obrigNumero ? "" : " (opcional)") : "Número (NF ou romaneio)";
+      form.querySelector(".ed-serie").hidden = !td.serie;
+      form.querySelector("#ax-emissao-rot").textContent = td.emissao;
+    }
+    if (selTipo) selTipo.addEventListener("change", ajustarDoc);
+    ajustarDoc();
+    infoProduto(); resumo();
+    form.addEventListener("input", function (e) {
+      var id2 = e.target.id;
+      if (id2 === "ed-total") { e.target.setAttribute("data-auto", "0"); }
+      if (id2 === "ed-qtd" || id2 === "ed-vu") autoTotal();
+      if (e.target === codIn) infoProduto();
+      resumo();
+    });
+    folha.addEventListener("click", function (e) {
+      if (e.target === folha || e.target.closest("[data-fechar]")) { fecharForm(); return; }
+      if (e.target.id === "ed-calc-tot") { form.querySelector("#ed-total").setAttribute("data-auto", "1"); autoTotal(); resumo(); return; }
+      if (e.target.id === "ed-calc-ipi") {
+        var c = lerNumerosSel(form, SEL);
+        if (!c.q || !c.u || !c.aliq) { form.querySelector("#ax-erro").textContent = "Para calcular o IPI informe quantidade, unitário e alíquota."; return; }
+        var auto = form.querySelector("#ed-total").getAttribute("data-auto") === "1";
+        var tot = auto || !c.total ? A.D.mul(c.q.f, c.u.f) : c.total.f;
+        form.querySelector("#ed-ipi").value = A.D.fmt(A.D.div(A.D.mul(tot, c.aliq.f), A.D.parse(100)), 2, false, 6);
+        form.querySelector("#ax-erro").textContent = ""; resumo(); return;
+      }
+      if (e.target.id === "ed-hist-btn") {
+        var box = form.querySelector("#ed-hist-box");
+        if (!box.hidden) { box.hidden = true; e.target.textContent = "Ver histórico de edições"; return; }
+        e.target.textContent = "Carregando…";
+        carregarEdicoes().then(function () {
+          box.innerHTML = htmlHistorico(edicoesDe(id)); box.hidden = false; e.target.textContent = "Ocultar histórico de edições";
+        }).catch(function () { e.target.textContent = "Ver histórico de edições"; form.querySelector("#ax-erro").textContent = "Não foi possível carregar o histórico."; });
+      }
+    });
+    folha.addEventListener("keydown", function (e) { if (e.key === "Escape" && !comboAberto) fecharForm(); });
+    form.addEventListener("submit", function (e) { e.preventDefault(); salvarEdicao(form, id, grupo, SEL); });
+  }
+  function salvarEdicao(form, id, grupo, SEL) {
+    var erro = form.querySelector("#ax-erro"), botao = form.querySelector('button[type="submit"]');
+    erro.textContent = "";
+    var falhar = function (m) { erro.textContent = m; };
+    var orig = movs[id], eu = quem(), Z = A.D.zero(), entrada = orig.tipo === "entrada";
+    var c = lerNumerosSel(form, SEL);
+    if (c.qInvalido) return falhar("Quantidade inválida. Use só números, com vírgula ou ponto para os decimais.");
+    if (!c.q || A.D.cmp(c.q.f, Z) <= 0) return falhar("Informe a quantidade (maior que zero).");
+    if (c.uInvalido) return falhar("Valor unitário inválido. Use só números, com vírgula ou ponto para os decimais.");
+    if (c.u && A.D.cmp(c.u.f, Z) < 0) return falhar("O valor unitário não pode ser negativo.");
+    if (entrada && !c.u) return falhar("Informe o valor unitário em R$.");
+    var totAuto = true;
+    if (entrada) {
+      if (c.totalInvalido) return falhar("Valor total inválido.");
+      if (c.total && A.D.cmp(c.total.f, Z) < 0) return falhar("O valor total não pode ser negativo.");
+      totAuto = form.querySelector("#ed-total").getAttribute("data-auto") === "1" || !c.total;
+      if (c.ipiInvalido) return falhar("IPI inválido (ex.: 12,34).");
+      if (c.ipi && A.D.cmp(c.ipi.f, Z) < 0) return falhar("O IPI não pode ser negativo.");
+      if (c.aliqInvalido) return falhar("Alíquota do IPI inválida (ex.: 5 ou 3,25).");
+      if (c.aliq && (A.D.cmp(c.aliq.f, Z) < 0 || A.D.cmp(c.aliq.f, A.D.parse(100)) > 0)) return falhar("A alíquota do IPI deve ficar entre 0 e 100%.");
+    }
+    var codigo = A.limpar(form.querySelector('.cb[data-campo="codigo"] input').value);
+    var item = (itens || {})[codigo];
+    if (!item) return falhar("Escolha um produto já cadastrado (código de 8 dígitos).");
+    var tipoDoc = entrada ? A.tipoDocId(form.querySelector("#ax-tipodoc").value) : A.tipoDocId(orig.tipoDoc);
+    var td = A.TIPOS_DOC[tipoDoc];
+    var nf = A.limparNf(form.querySelector("#ed-nf").value);
+    if (entrada && !nf && td.obrigNumero) return falhar("Informe " + td.numero.replace("Nº do ", "o número do ").replace("Nº da ", "o número da ") + ".");
+    var nfSerie = entrada && !td.serie ? "" : A.limpar(form.querySelector("#ed-serie").value);
+    var nfEmissao = (form.querySelector("#ed-emissao").value || "").trim();
+    if (nfEmissao && !/^\d{4}-\d{2}-\d{2}$/.test(nfEmissao)) return falhar("Data de emissão inválida.");
+    var chegada = (form.querySelector("#ed-chegada").value || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(chegada)) return falhar("Data de chegada inválida.");
+    if (chegada > hojeSP()) return falhar("A data de chegada não pode ser no futuro.");
+    var motivo = A.limpar(form.querySelector("#ed-motivo").value);
+    if (motivo.length < 3) return falhar("Escreva o motivo da edição (mínimo 3 letras). É obrigatório.");
+    var novo = { q: c.q, u: c.u, total: entrada && !totAuto ? c.total : null, ipi: entrada ? c.ipi : null, aliq: entrada ? c.aliq : null,
+      tipoDoc: tipoDoc, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada, codigo: codigo, item: item };
+    var lote = novaChave();
+    var edits = [];
+    var d0 = A.diffEdicao(orig, novo);
+    if (d0.mudou) edits.push({ id: id, d: d0 });
+    var todos = form.querySelector("#ed-todos");
+    if (todos && todos.checked) {
+      grupo.forEach(function (gid) {
+        if (gid === id) return;
+        var dg = A.diffEdicao(movs[gid], { tipoDoc: tipoDoc, nf: nf, nfSerie: nfSerie, nfEmissao: nfEmissao, dataChegada: chegada }, { soCab: true });
+        if (dg.mudou) edits.push({ id: gid, d: dg });
+      });
+    }
+    if (!edits.length) return falhar("Nada foi alterado. Mude algum campo para salvar a edição.");
+    /* simula o extrato depois da edição: o saldo de nenhum produto pode ficar negativo */
+    var sim = {};
+    Object.keys(movs).forEach(function (k) { sim[k] = Object.assign({}, movs[k]); });
+    var cods = {};
+    edits.forEach(function (ed) {
+      cods[movs[ed.id].codigo] = 1;
+      Object.keys(ed.d.set).forEach(function (k) { if (ed.d.set[k] === null) delete sim[ed.id][k]; else sim[ed.id][k] = ed.d.set[k]; });
+      cods[sim[ed.id].codigo] = 1;
+    });
+    var antesNeg = A.saldoNegativo(itens, movs, Object.keys(cods));
+    var depoisNeg = A.saldoNegativo(itens, sim, Object.keys(cods));
+    if (depoisNeg && !antesNeg) return falhar("Esta edição deixaria o estoque de " + (depoisNeg.produto || depoisNeg.codigo) + " negativo em " + A.dataHoraSP(depoisNeg.em) + ". Nada foi gravado.");
+    var up = {};
+    edits.forEach(function (ed, i) {
+      var eid = novaChave(), m = sim[ed.id], base = "almoxarifado/movimentos/" + ed.id + "/";
+      Object.keys(ed.d.set).forEach(function (k) { up[base + k] = ed.d.set[k]; });
+      up[base + "editId"] = eid;
+      var tdm = A.tipoDocDe(m.tipoDoc);
+      up["almoxarifado/edicoes/" + eid] = { uid: eu.uid, nome: eu.nome, ts: agora(), movimentoId: ed.id, codigo: m.codigo, produto: String(m.produto || "").slice(0, 120), tipoMov: m.tipo,
+        doc: ((m.tipo === "entrada" ? tdm.nome : "Documento") + (m.nf ? " " + m.nf : "")).slice(0, 80), lote: lote, motivo: motivo, antes: ed.d.antes, depois: ed.d.depois };
+    });
+    botao.disabled = true; botao.textContent = "Salvando…";
+    gravar(up).then(function () {
+      fecharForm();
+      edicoes = null;
+      aviso("Lançamento editado" + (edits.length > 1 ? " (" + edits.length + " itens)" : "") + " · saldo e custo médio recalculados");
+    }).catch(function (e) {
+      botao.disabled = false; botao.textContent = "Salvar edição";
+      var cc = String(e && (e.code || e.message) || "");
+      falhar(cc.indexOf("PERMISSION") >= 0 ? "Sem permissão para editar com este usuário. Nada foi gravado." : "Não foi possível salvar. Confira a internet e tente de novo. Nada foi gravado.");
+    });
+  }
+  /* aba "Edições" (só diretoria): lista o registro de auditoria, fora do extrato */
+  function htmlEdicoes() {
+    var lst = Object.keys(edicoes || {}).map(function (k) { return Object.assign({ id: k }, edicoes[k]); }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    if (!lst.length) return '<div class="ax-vazio"><b>Nenhuma edição registrada.</b><p>Quando alguém editar um lançamento, o registro (quem, quando, antes, depois e motivo) aparece aqui.</p></div>';
+    var h = '<div class="ax-extrato ax-edicoes"><table><thead><tr><th>Quando</th><th>Quem</th><th>Documento</th><th>Produto</th><th>Alteração</th><th>Motivo</th></tr></thead><tbody>';
+    lst.forEach(function (e) {
+      h += "<tr>";
+      h += '<td data-l="Quando">' + esc(A.dataHoraSP(e.ts)) + "</td>";
+      h += '<td data-l="Quem">' + esc(e.nome || "—") + "</td>";
+      h += '<td data-l="Documento">' + esc(e.doc || "—") + "</td>";
+      h += '<td data-l="Produto">' + esc(e.produto || e.codigo || "—") + "<small>" + esc(e.codigo || "") + "</small></td>";
+      h += '<td data-l="Alteração">' + Object.keys(e.depois || {}).map(function (k) { return '<div class="ax-hist-linha"><span>' + esc(A.ROTULOS_EDICAO[k] || k) + "</span><s>" + esc(valorEdicao(k, (e.antes || {})[k])) + "</s> → <b>" + esc(valorEdicao(k, e.depois[k])) + "</b></div>"; }).join("") + "</td>";
+      h += '<td data-l="Motivo">' + esc(e.motivo || "") + "</td></tr>";
+    });
+    return h + "</tbody></table></div>";
   }
   function fecharForm() {
     if (folha) folha.remove();
@@ -779,15 +1084,16 @@
     h += '<section class="ax-cartoes" id="ax-cartoes"></section>';
     h += '<section class="ax-filtros"><details id="ax-det"' + (window.innerWidth > 800 ? " open" : "") + '><summary>Filtros <span id="ax-nf"></span></summary><div class="ax-fgrid">';
     h += '<label class="ax-busca">Busca livre<input id="f-busca" type="search" placeholder="Código, produto, marca, obra…" autocomplete="off"></label>';
-    [["produto", "Produto"], ["marca", "Marca"], ["obra", "Obra"], ["categoria", "Categoria"], ["responsavelNome", "Responsável"], ["nf", "NF"]].forEach(function (c) {
+    [["produto", "Produto"], ["marca", "Marca"], ["obra", "Obra"], ["categoria", "Categoria"], ["responsavelNome", "Responsável"], ["nf", "Nº do documento"]].forEach(function (c) {
       h += "<label>" + c[1] + '<select id="f-' + c[0] + '"><option value="">Todos</option></select></label>';
     });
+    h += '<label>Documento<select id="f-tipoDoc"><option value="">Todos os documentos</option>' + tiposDocOpcoes("") + '</select></label>';
     h += '<label>Tipo<select id="f-tipo"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select></label>';
     h += '<label>Lançado de<input id="f-de" type="date"></label><label>Lançado até<input id="f-ate" type="date"></label>';
     h += '<label>Chegada de<input id="f-chegadaDe" type="date"></label><label>Chegada até<input id="f-chegadaAte" type="date"></label>';
     h += '<div class="ax-fbot"><button type="button" class="btn sec" id="f-limpar">Limpar filtros</button><button type="button" class="btn sec" id="f-csv">Exportar CSV</button></div>';
     h += "</div></details></section>";
-    h += '<nav class="ax-abas" role="tablist"><button type="button" role="tab" data-aba="extrato">Extrato</button><button type="button" role="tab" data-aba="saldo">Saldo por item</button></nav>';
+    h += '<nav class="ax-abas" role="tablist"><button type="button" role="tab" data-aba="extrato">Extrato</button><button type="button" role="tab" data-aba="saldo">Saldo por item</button>' + (meuPapel === "total" ? '<button type="button" role="tab" data-aba="edicoes">Edições</button>' : "") + "</nav>";
     h += '<section id="ax-conteudo"></section>';
     app.innerHTML = h;
     app.addEventListener("click", function (e) {
@@ -798,8 +1104,14 @@
         if (ac === "etiquetas") { if (window.HGIAlmoxEtiquetas) HGIAlmoxEtiquetas.abrir(b.getAttribute("data-cod")); return; }
         abrirForm(ac, b.getAttribute("data-cod")); return;
       }
+      var ed = e.target.closest("[data-ed]");
+      if (ed) { abrirEdicao(ed.getAttribute("data-ed")); return; }
       var t = e.target.closest("[data-aba]");
-      if (t) { aba = t.getAttribute("data-aba"); limite = 200; pintar(); return; }
+      if (t) {
+        aba = t.getAttribute("data-aba"); limite = 200;
+        if (aba === "edicoes") { edicoes = null; alvo0("Carregando as edições…"); carregarEdicoes().then(pintar).catch(function () { alvo0("Não foi possível carregar as edições."); }); }
+        pintar(); return;
+      }
       if (e.target.id === "ax-mais") { limite += 300; pintar(); return; }
       if (e.target.id === "f-limpar") {
         Object.keys(filtro).forEach(function (k) { filtro[k] = ""; var el = document.getElementById("f-" + k); if (el) el.value = ""; });
@@ -813,6 +1125,7 @@
       el.addEventListener(el.tagName === "SELECT" || el.type === "date" ? "change" : "input", function () { filtro[k] = el.value; limite = 200; pintar(); });
     });
   }
+  function alvo0(msg) { var a = document.getElementById("ax-conteudo"); if (a) a.innerHTML = '<p class="ax-carregando">' + esc(msg) + "</p>"; }
   function preencherSelect(id, valores) {
     var sel = document.getElementById("f-" + id);
     if (!sel) return;
@@ -849,7 +1162,7 @@
     document.getElementById("ax-cartoes").innerHTML = c;
     app.querySelectorAll("[data-aba]").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-aba") === aba ? "true" : "false"); });
     var alvo = document.getElementById("ax-conteudo");
-    alvo.innerHTML = aba === "extrato" ? htmlExtrato(lin, todas.length) : htmlSaldo(sal, lin);
+    alvo.innerHTML = aba === "extrato" ? htmlExtrato(lin, todas.length) : aba === "edicoes" ? (edicoes ? htmlEdicoes() : '<p class="ax-carregando">Carregando as edições…</p>') : htmlSaldo(sal, lin);
   }
   function valorEstoqueTotal(sal) {
     var z = A.D.zero(), r = { v: z, ipi: z };
@@ -879,14 +1192,18 @@
     if (!lin.length) return vazio(total);
     var rev = lin.slice().reverse();
     var resumoNf = "";
-    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Chegada</th><th>Código</th><th>Produto</th><th>NF</th><th>Marca</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total sem IPI</th><th class="n">IPI</th><th class="n">Total com IPI</th><th class="n">Saldo após</th><th class="n">Saldo R$</th></tr></thead><tbody>';
+    var h = '<div class="ax-extrato"><table><thead><tr><th>Hora</th><th>Chegada</th><th>Código</th><th>Produto</th><th>Documento</th><th>Marca</th><th>Obra</th><th>Responsável</th><th class="n">Quantidade</th><th class="n">Unitário</th><th class="n">Total sem IPI</th><th class="n">IPI</th><th class="n">Total com IPI</th><th class="n">Saldo após</th><th class="n">Saldo R$</th><th class="ax-ed-th"></th></tr></thead><tbody>';
     var diaAt = "";
     var porNf = A.totaisPorNf(lin);
     var ultNf = {};
-    rev.forEach(function (m, i) { if (m.tipo === "entrada" && m.nf) ultNf[A.norm(m.nf)] = i; });
+    rev.forEach(function (m, i) { var k = A.chaveDoc(m); if (k) ultNf[k] = i; });
     if (filtro.nf) {
-      var kf = A.norm(filtro.nf), tf = porNf[kf];
-      if (tf) resumoNf = '<div class="ax-nf-resumo"><b>Total da NF ' + esc(tf.nf) + '</b> · ' + tf.n + (tf.n === 1 ? " item" : " itens") + ' no filtro<br><span>sem IPI <b>' + esc(A.fmtExatoRS(tf.semIpi)) + '</b> · IPI <b>' + esc(A.fmtExatoRS(tf.ipi)) + '</b> · com IPI <b>' + esc(A.fmtExatoRS(tf.comIpi)) + "</b></span></div>";
+      var kf = A.norm(filtro.nf);
+      Object.keys(porNf).forEach(function (k) {
+        var tf = porNf[k], td = A.TIPOS_DOC[tf.tipoDoc];
+        if (A.norm(tf.nf) !== kf) return;
+        resumoNf += '<div class="ax-nf-resumo"><b>' + esc(td.total) + " " + esc(tf.nf) + '</b> · ' + tf.n + (tf.n === 1 ? " item" : " itens") + ' no filtro<br><span>sem IPI <b>' + esc(A.fmtExatoRS(tf.semIpi)) + '</b> · IPI <b>' + esc(A.fmtExatoRS(tf.ipi)) + '</b> · com IPI <b>' + esc(A.fmtExatoRS(tf.comIpi)) + "</b></span></div>";
+      });
     }
     var mostraNf = rev.slice(0, limite);
     mostraNf.forEach(function (m, idxRev) {
@@ -896,7 +1213,7 @@
         var doDia = rev.filter(function (x) { return A.diaSP(x.em) === d; });
         var ne = doDia.filter(function (x) { return x.tipo === "entrada"; }).length;
         var vt = A.totais(doDia);
-        h += '<tr class="ax-dia"><td colspan="15"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + esc(A.fmtExatoRS(vt.valorEntradasEx)) + " ent. / " + esc(A.fmtExatoRS(vt.valorSaidasEx)) + " saídas" + (A.D.cmp(vt.ipiEntradasEx, A.D.zero()) !== 0 ? " · IPI " + esc(A.fmtExatoRS(vt.ipiEntradasEx)) : "") + "</span></td></tr>";
+        h += '<tr class="ax-dia"><td colspan="16"><b>' + esc(diaLongo(m.em)) + "</b><span>" + ne + " entrada" + (ne === 1 ? "" : "s") + " · " + (doDia.length - ne) + " saída" + (doDia.length - ne === 1 ? "" : "s") + " · " + esc(A.fmtExatoRS(vt.valorEntradasEx)) + " ent. / " + esc(A.fmtExatoRS(vt.valorSaidasEx)) + " saídas" + (A.D.cmp(vt.ipiEntradasEx, A.D.zero()) !== 0 ? " · IPI " + esc(A.fmtExatoRS(vt.ipiEntradasEx)) : "") + "</span></td></tr>";
       }
       var e = m.tipo === "entrada";
       h += '<tr class="' + (e ? "mv-e" : "mv-s") + '">';
@@ -904,7 +1221,7 @@
       h += '<td class="cheg" data-l="Chegada">' + esc(A.dataBR(m.dataChegada)) + (m.chegadaInformada && m.dataChegada !== A.diaSP(m.em) ? "<small>lançado " + esc(A.dataBR(A.diaSP(m.em))) + "</small>" : "") + "</td>";
       h += '<td class="cod" data-l="Código">' + esc(m.codigo) + "</td>";
       h += '<td class="prod" data-l="Produto"><b>' + esc(m.produto) + "</b>" + (m.categoria ? "<small>" + esc(m.categoria) + "</small>" : "") + (m.observacao ? '<small class="obs">' + esc(m.observacao) + "</small>" : "") + "</td>";
-      h += '<td class="nf" data-l="NF">' + (m.nf ? esc(m.nf) + (m.nfSerie ? "<small>Série " + esc(m.nfSerie) + "</small>" : "") + (m.nfEmissao ? "<small>" + esc(m.nfEmissao.split("-").reverse().join("/")) + "</small>" : "") : "—") + "</td>";
+      h += '<td class="nf" data-l="Documento">' + (m.nf || (e && m.notaId) ? (e ? '<small class="tdoc">' + esc(A.TIPOS_DOC[m.tipoDoc].nome) + "</small>" : "") + (m.nf ? esc(m.nf) : "<i>sem número</i>") + (m.nfSerie ? "<small>Série " + esc(m.nfSerie) + "</small>" : "") + (m.nfEmissao ? "<small>" + esc(m.nfEmissao.split("-").reverse().join("/")) + "</small>" : "") : "—") + "</td>";
       h += '<td data-l="Marca">' + esc(m.marca || "—") + "</td>";
       h += '<td data-l="Obra">' + esc(m.obra || "—") + "</td>";
       h += '<td data-l="Responsável">' + esc(m.responsavelNome || "—") + "</td>";
@@ -915,11 +1232,12 @@
       h += '<td class="n vtc" data-l="Total com IPI">' + (e ? "+" : "−") + esc(A.D.fmt(m.totalComIpiEx, 2, true, 6)) + "</td>";
       h += '<td class="n saldo" data-l="Saldo após">' + esc(A.fmtQtd(m.saldoAposEx)) + " <small>" + esc(m.unidade) + "</small></td>";
       h += '<td class="n saldo-r" data-l="Saldo R$">' + esc(A.fmtExatoRS(m.saldoValorEx)) + (A.D.cmp(m.saldoIpiEx, A.D.zero()) !== 0 ? "<small>com IPI " + esc(A.fmtExatoRS(m.saldoComIpiEx)) + "</small>" : "") + "</td>";
+      h += '<td class="acoes-ed" data-l=""><button type="button" class="mini ed" data-ed="' + esc(m.id) + '" title="Editar este lançamento">Editar</button></td>';
       h += "</tr>";
-      var kn = e && m.nf ? A.norm(m.nf) : "";
+      var kn = A.chaveDoc(m);
       if (kn && ultNf[kn] === idxRev) {
         var tn = porNf[kn];
-        h += '<tr class="ax-nf-sub"><td colspan="15"><div class="ax-nf-sub-in"><b>Total da NF ' + esc(tn.nf) + '</b> · ' + tn.n + (tn.n === 1 ? " item" : " itens") +
+        h += '<tr class="ax-nf-sub"><td colspan="16"><div class="ax-nf-sub-in"><b>' + esc(A.TIPOS_DOC[tn.tipoDoc].total) + (tn.nf ? " " + esc(tn.nf) : "") + '</b> · ' + tn.n + (tn.n === 1 ? " item" : " itens") +
           '<span>sem IPI <b>' + esc(A.fmtExatoRS(tn.semIpi)) + '</b> · IPI <b>' + esc(A.fmtExatoRS(tn.ipi)) + '</b> · com IPI <b>' + esc(A.fmtExatoRS(tn.comIpi)) + "</b></span></td></tr>";
       }
     });
@@ -971,6 +1289,7 @@
 
   HGI.aoEntrar(function (s) {
     if (s.papel !== "total" && s.papel !== "almoxarife") { HGI.mostrarSemPapel(); return; }
+    meuPapel = s.papel;
     document.body.classList.add("hgi-ok");
     HGI.montarChrome("almoxarifado");
     app.innerHTML = '<p class="ax-carregando">Carregando o estoque…</p>';

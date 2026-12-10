@@ -146,10 +146,10 @@
       },
       "movimentos": {
         "$id": {
-          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife') && (!data.exists() || root.child('usuarios').child(auth.uid).child('papel').val() == 'total')",
-          ".validate": "newData.hasChildren(['tipo', 'codigo', 'qtd', 'em', 'responsavelUid', 'responsavelNome']) && newData.parent().parent().child('itens').child(newData.child('codigo').val()).exists()",
+          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife') && newData.exists()",
+          ".validate": "newData.hasChildren(['tipo', 'codigo', 'qtd', 'em', 'responsavelUid', 'responsavelNome']) && newData.parent().parent().child('itens').child(newData.child('codigo').val()).exists() && (!data.exists() || (newData.child('editId').exists() && newData.child('editId').val() != data.child('editId').val() && newData.parent().parent().child('edicoes').child(newData.child('editId').val()).exists()))",
           "tipo": {
-            ".validate": "newData.val() == 'entrada' || newData.val() == 'saida'"
+            ".validate": "(newData.val() == 'entrada' || newData.val() == 'saida') && (!data.exists() || data.val() == newData.val())"
           },
           "codigo": {
             ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{7}$/)"
@@ -182,7 +182,7 @@
             ".validate": "newData.isString() && (newData.val() == auth.uid || data.val() == newData.val())"
           },
           "responsavelNome": {
-            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80 && (!data.exists() || data.val() == newData.val())"
           },
           "nf": {
             ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 20"
@@ -198,9 +198,6 @@
           },
           "valorTotal": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000"
-          },
-          "$other": {
-            ".validate": false
           },
           "qtdTxt": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val().matches(/^-?[0-9]+(,[0-9]+)?$/)"
@@ -227,10 +224,19 @@
             ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)"
           },
           "notaId": {
-            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && (!data.exists() || data.val() == newData.val())"
           },
           "notaItem": {
-            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000 && newData.val() % 1 == 0"
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000 && newData.val() % 1 == 0 && (!data.exists() || data.val() == newData.val())"
+          },
+          "tipoDoc": {
+            ".validate": "newData.isString() && (newData.val() == 'nota' || newData.val() == 'cupom' || newData.val() == 'recibo')"
+          },
+          "editId": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       },
@@ -249,6 +255,61 @@
           },
           "porNome": {
             ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 80"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "edicoes": {
+        ".indexOn": [
+          "movimentoId",
+          "ts"
+        ],
+        "$id": {
+          ".write": "auth != null && (root.child('usuarios').child(auth.uid).child('papel').val() == 'total' || root.child('usuarios').child(auth.uid).child('papel').val() == 'almoxarife') && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['uid', 'nome', 'ts', 'movimentoId', 'codigo', 'tipoMov', 'antes', 'depois', 'motivo']) && newData.parent().parent().child('movimentos').child(newData.child('movimentoId').val()).child('editId').val() == $id",
+          "uid": {
+            ".validate": "newData.isString() && newData.val() == auth.uid"
+          },
+          "nome": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() == now"
+          },
+          "movimentoId": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+          },
+          "codigo": {
+            ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{7}$/)"
+          },
+          "produto": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "tipoMov": {
+            ".validate": "newData.val() == 'entrada' || newData.val() == 'saida'"
+          },
+          "doc": {
+            ".validate": "newData.isString() && newData.val().length <= 80"
+          },
+          "lote": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "motivo": {
+            ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 200"
+          },
+          "antes": {
+            ".validate": "newData.hasChildren()",
+            "$k": {
+              ".validate": "($k == 'qtdTxt' || $k == 'valorUnitarioTxt' || $k == 'valorTotalTxt' || $k == 'ipiTxt' || $k == 'ipiAliquotaTxt' || $k == 'tipoDoc' || $k == 'nf' || $k == 'nfSerie' || $k == 'nfEmissao' || $k == 'dataChegada' || $k == 'codigo' || $k == 'produto') && newData.isString() && newData.val().length <= 200"
+            }
+          },
+          "depois": {
+            ".validate": "newData.hasChildren()",
+            "$k": {
+              ".validate": "($k == 'qtdTxt' || $k == 'valorUnitarioTxt' || $k == 'valorTotalTxt' || $k == 'ipiTxt' || $k == 'ipiAliquotaTxt' || $k == 'tipoDoc' || $k == 'nf' || $k == 'nfSerie' || $k == 'nfEmissao' || $k == 'dataChegada' || $k == 'codigo' || $k == 'produto') && newData.isString() && newData.val().length <= 200"
+            }
           },
           "$other": {
             ".validate": false

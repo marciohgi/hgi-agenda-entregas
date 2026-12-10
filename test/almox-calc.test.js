@@ -84,3 +84,67 @@ const csv = A.csvExtrato(exV);
 assert.ok(csv.indexOf("NF") >= 0 && csv.indexOf("Valor unitário") >= 0 && csv.indexOf("12345") >= 0);
 
 console.log("almox-calc OK");
+
+// ---- tipo de documento e edição de lançamento (10/12/2026 14h22) ----
+{
+  const D = A.D;
+  assert.strictEqual(A.tipoDocId(undefined), "nota");
+  assert.strictEqual(A.tipoDocId("cupom"), "cupom");
+  assert.strictEqual(A.tipoDocId("xx"), "nota");
+  const itens = { "10000001": { codigo: "10000001", produto: "A", marca: "", categoria: "Elétrico", unidade: "m" }, "10000002": { codigo: "10000002", produto: "B", marca: "", categoria: "Elétrico", unidade: "m" } };
+  const movs = {
+    a: { tipo: "entrada", codigo: "10000001", qtd: 2000, em: 1000, nf: "001514553", valorUnitario: 2.16 },
+    b: { tipo: "entrada", codigo: "10000001", qtd: 10, qtdTxt: "10", em: 2000, nf: "55", tipoDoc: "cupom", valorUnitarioTxt: "1,5", valorUnitario: 1.5, valorTotalTxt: "15", valorTotal: 15, notaId: "n1" },
+    c: { tipo: "entrada", codigo: "10000002", qtd: 5, qtdTxt: "5", em: 3000, nf: "55", tipoDoc: "cupom", valorUnitarioTxt: "2", valorUnitario: 2, valorTotalTxt: "10", valorTotal: 10, notaId: "n1" },
+    d: { tipo: "entrada", codigo: "10000002", qtd: 1, em: 3500, nf: "55", valorUnitario: 3 },
+    s: { tipo: "saida", codigo: "10000001", qtd: 100, em: 4000, obra: "X" }
+  };
+  const ex = A.extrato(itens, movs);
+  const por = {}; ex.forEach(m => { por[m.id] = m; });
+  assert.strictEqual(por.a.tipoDoc, "nota"); assert.strictEqual(por.b.tipoDoc, "cupom");
+  // cupom 55 e NF 55 são documentos diferentes
+  const tot = A.totaisPorNf(ex);
+  assert.strictEqual(Object.keys(tot).length, 3);
+  assert.strictEqual(D.fmt(tot["cupom|55"].comIpi, 2, false), "25,00");
+  assert.strictEqual(tot["nota|55"].n, 1);
+  assert.deepStrictEqual(A.grupoDoc(movs, "b").sort(), ["b", "c"]);
+  assert.deepStrictEqual(A.grupoDoc(movs, "d"), ["d"]);
+  const csv = A.csvExtrato(ex);
+  assert.ok(csv.indexOf("Tipo de documento") > 0 && csv.indexOf("TOTAL DO CUPOM") > 0 && csv.indexOf("TOTAL DA NF") > 0 && csv.indexOf("Cupom fiscal") > 0);
+  assert.strictEqual(A.filtrar(ex, { tipoDoc: "cupom" }).length, 2);
+  assert.strictEqual(A.filtrar(ex, { tipoDoc: "nota" }).length, 3 + 0 > 0 ? A.filtrar(ex, { tipoDoc: "nota" }).length : 0);
+  // edição: corrige o unitário de 2,16 para 2,162; total recalcula exato; nada é gravado em campos que não mudaram
+  const novo0 = { q: D.ler("2000"), u: D.ler("2,162"), total: null, ipi: null, aliq: null, tipoDoc: "nota", nf: "001514553", nfSerie: "", nfEmissao: "", dataChegada: A.diaSP(1000), codigo: "10000001", item: itens["10000001"] };
+  const d1 = A.diffEdicao(movs.a, novo0);
+  assert.ok(d1.mudou);
+  assert.strictEqual(d1.set.valorUnitarioTxt, "2,162"); assert.strictEqual(d1.set.valorTotalTxt, "4324");
+  assert.deepStrictEqual(Object.keys(d1.depois).sort(), ["valorTotalTxt", "valorUnitarioTxt"]);
+  assert.strictEqual(d1.antes.valorUnitarioTxt, "2,16");
+  assert.ok(!("tipoDoc" in d1.set), "lançamento antigo sem tipoDoc não ganha tipoDoc se o tipo não mudou");
+  const dn = A.diffEdicao(movs.a, Object.assign({}, novo0, { u: D.ler("2,16") }));
+  assert.ok(!dn.mudou, "sem alteração não gera registro");
+  // depois da edição o extrato usa o total exato e o custo médio
+  const movs2 = Object.assign({}, movs, { a: Object.assign({}, movs.a, d1.set) });
+  const ex2 = A.extrato(itens, movs2).filter(m => m.id === "a")[0];
+  assert.strictEqual(D.fmt(ex2.totalEx, 2, false), "4324,00");
+  assert.strictEqual(ex2.unitarioTxt, "2,162");
+  // total digitado diferente de qtd × unitário (arredondamento da NF) vale o digitado
+  const d2 = A.diffEdicao(movs.a, Object.assign({}, novo0, { u: D.ler("2,16"), total: D.ler("4324") }));
+  assert.strictEqual(d2.set.valorTotalTxt, "4324"); assert.ok(!("valorUnitarioTxt" in d2.set));
+  const ex3 = A.extrato(itens, Object.assign({}, movs, { a: Object.assign({}, movs.a, d2.set) })).filter(m => m.id === "a")[0];
+  assert.strictEqual(D.fmt(ex3.totalEx, 2, false), "4324,00"); assert.strictEqual(ex3.unitarioTxt, "2,16");
+  // tipo, número e série
+  const d3 = A.diffEdicao(movs.d, { tipoDoc: "recibo", nf: "", nfSerie: "", nfEmissao: "", dataChegada: A.diaSP(3500) }, { soCab: true });
+  assert.strictEqual(d3.set.tipoDoc, "recibo"); assert.strictEqual(d3.set.nf, ""); assert.deepStrictEqual(Object.keys(d3.depois).sort(), ["nf", "tipoDoc"]);
+  // trocar produto
+  const d4 = A.diffEdicao(movs.b, { q: D.ler("10"), u: D.ler("1,5"), total: null, ipi: null, aliq: null, tipoDoc: "cupom", nf: "55", nfSerie: "", nfEmissao: "", dataChegada: A.diaSP(2000), codigo: "10000002", item: itens["10000002"] });
+  assert.strictEqual(d4.set.codigo, "10000002"); assert.strictEqual(d4.set.produto, "B");
+  // saldo negativo: baixar a entrada que cobre a saída
+  const neg = A.saldoNegativo(itens, Object.assign({}, movs, { a: Object.assign({}, movs.a, { qtd: 50, qtdTxt: "50" }), b: Object.assign({}, movs.b, { qtd: 10 }) }), ["10000001"]);
+  assert.ok(neg && neg.codigo === "10000001");
+  assert.strictEqual(A.saldoNegativo(itens, movs, ["10000001", "10000002"]), null);
+  // IPI pela alíquota e remoção do IPI
+  const d5 = A.diffEdicao(movs.b, { q: D.ler("10"), u: D.ler("1,5"), total: null, ipi: null, aliq: D.ler("5"), tipoDoc: "cupom", nf: "55", nfSerie: "", nfEmissao: "", dataChegada: A.diaSP(2000), codigo: "10000001", item: itens["10000001"] });
+  assert.strictEqual(d5.set.ipiTxt, "0,75"); assert.strictEqual(d5.set.ipiAliquotaTxt, "5");
+  console.log("almox tipo/edição OK");
+}

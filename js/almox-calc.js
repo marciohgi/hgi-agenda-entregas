@@ -9,6 +9,15 @@
   var UNIDADES_BASE = ["un", "m", "rolo", "cx", "pç", "kg"];
   var CAMPOS_TEXTO = ["produto", "marca", "categoria", "unidade", "obra", "observacao", "responsavelNome", "nf", "nfSerie"];
 
+  /* Tipo de documento do lançamento (pedido do Márcio, 10/12/2026 14h22). Sem tipoDoc = Nota fiscal. */
+  var TIPOS_DOC = {
+    nota: { id: "nota", nome: "Nota fiscal", curto: "NF", numero: "Nº da NF", emissao: "Emissão da NF", total: "Total da NF", totalCsv: "TOTAL DA NF", serie: true, obrigNumero: true },
+    cupom: { id: "cupom", nome: "Cupom fiscal", curto: "Cupom", numero: "Nº do cupom", emissao: "Emissão do cupom", total: "Total do cupom", totalCsv: "TOTAL DO CUPOM", serie: false, obrigNumero: true },
+    recibo: { id: "recibo", nome: "Recibo", curto: "Recibo", numero: "Nº do recibo", emissao: "Emissão do recibo", total: "Total do recibo", totalCsv: "TOTAL DO RECIBO", serie: false, obrigNumero: false }
+  };
+  function tipoDocId(v) { return v && TIPOS_DOC[v] ? v : "nota"; }
+  function tipoDocDe(v) { return TIPOS_DOC[tipoDocId(v)]; }
+
   function norm(s) {
     return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   }
@@ -197,14 +206,14 @@
   /* Custo médio ponderado, exato (frações): a entrada soma quantidade × unitário no estoque em R$;
      a saída baixa o estoque pelo unitário informado (se houver) ou, na falta, pelo custo médio exato até então.
      Se o saldo em quantidade zera, o saldo em R$ também zera. O IPI acompanha o valor, proporcional na saída. */
-  function aplicarCusto(est, tipo, qtd, unitario, ipi) {
+  function aplicarCusto(est, tipo, qtd, unitario, ipi, totalForcado) {
     est = est || {};
     var q0 = est.q || D.zero(), v0 = est.v || D.zero(), i0 = est.ipi || D.zero();
     var medio = D.cmp(q0, D.zero()) > 0 ? D.div(v0, q0) : null;
     var un, tot, q1, v1, ipiMov, i1;
     if (tipo === "entrada") {
       un = unitario || null;
-      tot = un === null ? D.zero() : D.mul(qtd, un);
+      tot = totalForcado ? totalForcado : (un === null ? D.zero() : D.mul(qtd, un));
       ipiMov = ipi || D.zero();
       q1 = D.add(q0, qtd);
       v1 = D.add(v0, tot);
@@ -233,7 +242,9 @@
       var qL = lerBanco(m.qtdTxt, m.qtd) || { f: D.zero(), txt: "0" };
       var uL = lerBanco(m.valorUnitarioTxt, m.valorUnitario);
       var iL = lerBanco(m.ipiTxt, m.ipi);
-      var r = aplicarCusto(est[m.codigo], m.tipo, qL.f, uL ? uL.f : null, iL ? iL.f : null);
+      /* Valor total digitado/gravado (entrada): vale o texto exato do banco. Sem texto (lançamentos antigos), qtd × unitário. */
+      var tL = m.tipo === "entrada" && typeof m.valorTotalTxt === "string" && m.valorTotalTxt.trim() ? D.ler(m.valorTotalTxt) : null;
+      var r = aplicarCusto(est[m.codigo], m.tipo, qL.f, uL ? uL.f : null, iL ? iL.f : null, tL ? tL.f : null);
       est[m.codigo] = { q: r.q, v: r.v, ipi: r.ipi };
       var un = r.unitario;
       var totComIpi = D.add(r.total, r.ipiMov || D.zero());
@@ -244,6 +255,8 @@
         categoria: m.categoria || it.categoria || "",
         unidade: m.unidade || it.unidade || "",
         nf: m.nf || "",
+        tipoDoc: tipoDocId(m.tipoDoc),
+        notaId: m.notaId || "",
         nfSerie: m.nfSerie || "",
         nfEmissao: m.nfEmissao || "",
         sinal: m.tipo === "entrada" ? 1 : -1,
@@ -369,6 +382,7 @@
       });
       if (!ok) return false;
       if (f.tipo && m.tipo !== f.tipo) return false;
+      if (f.tipoDoc && tipoDocId(m.tipoDoc) !== f.tipoDoc) return false;
       var d = diaSP(m.em);
       if (f.de && d < f.de) return false;
       if (f.ate && d > f.ate) return false;
@@ -376,7 +390,7 @@
       if (f.chegadaDe && dc < f.chegadaDe) return false;
       if (f.chegadaAte && dc > f.chegadaAte) return false;
       if (b) {
-        var alvo = norm([m.codigo, m.produto, m.marca, m.categoria, m.unidade, m.obra, m.observacao, m.responsavelNome, m.nf, m.nfSerie].join(" "));
+        var alvo = norm([m.codigo, m.produto, m.marca, m.categoria, m.unidade, m.obra, m.observacao, m.responsavelNome, m.nf, m.nfSerie, tipoDocDe(m.tipoDoc).nome].join(" "));
         var partes = b.split(" ");
         for (var i = 0; i < partes.length; i++) if (alvo.indexOf(partes[i]) < 0) return false;
       }
@@ -409,13 +423,21 @@
     var x = sinal === -1 ? D.neg(f) : f;
     return D.fmt(x, min || 0, false, 6);
   }
-  /* Totais por nota fiscal (só entradas). Chave = NF normalizada. Linhas sem NF não entram. */
+  /* Documento (nota, cupom ou recibo) a que a entrada pertence. Chave = tipo + número normalizado; sem número, vale o lote (notaId). */
+  function chaveDoc(m) {
+    if (m.tipo !== "entrada") return "";
+    var t = tipoDocId(m.tipoDoc);
+    if (m.nf) return t + "|" + norm(m.nf);
+    if (m.notaId) return t + "|#" + m.notaId;
+    return "";
+  }
+  /* Totais por documento (só entradas). Linhas sem número e sem lote não entram. */
   function totaisPorNf(linhas) {
     var out = {};
     (linhas || []).forEach(function (m) {
-      if (m.tipo !== "entrada" || !m.nf) return;
-      var k = norm(m.nf);
-      var o = out[k] || (out[k] = { nf: m.nf, n: 0, semIpi: D.zero(), ipi: D.zero(), comIpi: D.zero() });
+      var k = chaveDoc(m);
+      if (!k) return;
+      var o = out[k] || (out[k] = { chave: k, nf: m.nf || "", tipoDoc: tipoDocId(m.tipoDoc), n: 0, semIpi: D.zero(), ipi: D.zero(), comIpi: D.zero() });
       o.n++;
       o.semIpi = D.add(o.semIpi, m.totalEx || D.zero());
       o.ipi = D.add(o.ipi, m.ipiEx || D.zero());
@@ -424,20 +446,20 @@
     return out;
   }
   function csvExtrato(linhas) {
-    var cab = ["Data de chegada", "Lançado em (data e hora)", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF",
+    var cab = ["Data de chegada", "Lançado em (data e hora)", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "Tipo de documento", "Nº do documento", "Série", "Emissão do documento",
       "Valor unitário", "Total sem IPI", "IPI", "Alíquota IPI (%)", "Total com IPI", "Saldo em R$ após (sem IPI)", "IPI no saldo", "Saldo em R$ após (com IPI)", "Obra", "Responsável", "Observação",
-      "Itens da NF (no filtro)", "Total da NF sem IPI", "IPI da NF", "Total da NF com IPI"];
+      "Itens do documento (no filtro)", "Total do documento sem IPI", "IPI do documento", "Total do documento com IPI"];
     var out = [cab.join(";")];
     var porNf = totaisPorNf(linhas);
     var ultimo = {};
-    linhas.forEach(function (m, i) { if (m.tipo === "entrada" && m.nf) ultimo[norm(m.nf)] = i; });
+    linhas.forEach(function (m, i) { var k = chaveDoc(m); if (k) ultimo[k] = i; });
     linhas.forEach(function (m, i) {
-      var k = m.nf ? norm(m.nf) : "";
-      var tn = (m.tipo === "entrada" && k && ultimo[k] === i) ? porNf[k] : null;
+      var k = chaveDoc(m);
+      var tn = (k && ultimo[k] === i) ? porNf[k] : null;
       out.push([dataBR(m.dataChegada), dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.categoria, m.unidade,
         csvDec(m.qtdEx, m.sinal), csvDec(m.saldoAposEx),
-        m.nf || "", m.nfSerie || "", m.nfEmissao ? dataBR(m.nfEmissao) : "",
-        m.unitarioTxt == null ? "" : (m.sinal === -1 ? "" : "") + m.unitarioTxt,
+        m.tipo === "entrada" ? tipoDocDe(m.tipoDoc).nome : "", m.nf || "", m.nfSerie || "", m.nfEmissao ? dataBR(m.nfEmissao) : "",
+        m.unitarioTxt == null ? "" : m.unitarioTxt,
         csvDec(m.totalEx, m.sinal, 2),
         csvDec(m.ipiEx, m.sinal, 2),
         m.ipiAliquotaTxt || "",
@@ -446,12 +468,118 @@
         m.obra, m.responsavelNome, m.observacao,
         tn ? tn.n : "", tn ? csvDec(tn.semIpi, 1, 2) : "", tn ? csvDec(tn.ipi, 1, 2) : "", tn ? csvDec(tn.comIpi, 1, 2) : ""].map(csvCampo).join(";"));
       if (tn) {
-        out.push([dataBR(m.dataChegada), "", "TOTAL DA NF", "", "NF " + tn.nf + " · " + tn.n + (tn.n === 1 ? " item" : " itens"), "", "", "", "", "", tn.nf, "", "", "",
-          csvDec(tn.semIpi, 1, 2), csvDec(tn.ipi, 1, 2), "", csvDec(tn.comIpi, 1, 2), "", "", "", "", "", "",
+        var td = tipoDocDe(tn.tipoDoc);
+        out.push([dataBR(m.dataChegada), "", td.totalCsv, "", td.curto + (tn.nf ? " " + tn.nf : "") + " · " + tn.n + (tn.n === 1 ? " item" : " itens"), "", "", "", "", "", td.nome, tn.nf, "", "",
+          "", csvDec(tn.semIpi, 1, 2), csvDec(tn.ipi, 1, 2), "", csvDec(tn.comIpi, 1, 2), "", "", "", "", "", "",
           tn.n, csvDec(tn.semIpi, 1, 2), csvDec(tn.ipi, 1, 2), csvDec(tn.comIpi, 1, 2)].map(csvCampo).join(";"));
       }
     });
     return "\ufeff" + out.join("\r\n");
+  }
+  /* ---------- edição de lançamento (pedido do Márcio, 10/12/2026 14h22) ---------- */
+  /* Movimentos que fazem parte do mesmo documento (mesmo lote notaId ou mesmo tipo + número). Só entradas. */
+  function grupoDoc(movs, id) {
+    var m = (movs || {})[id];
+    if (!m) return [];
+    if (m.tipo !== "entrada") return [id];
+    var k = chaveDoc(m);
+    return Object.keys(movs).filter(function (x) {
+      var o = movs[x];
+      if (!o || o.tipo !== "entrada") return false;
+      return x === id || (m.notaId && o.notaId === m.notaId) || (k && chaveDoc(o) === k);
+    });
+  }
+  /* Confere se algum item fica com saldo negativo em algum ponto do histórico. Devolve o primeiro problema ou null. */
+  function saldoNegativo(itens, movs, codigos) {
+    var q = {};
+    var quais = {};
+    (codigos || []).forEach(function (c) { quais[c] = 1; });
+    var ruim = null;
+    lista(movs).forEach(function (m) {
+      if (ruim || !quais[m.codigo]) return;
+      var qL = lerBanco(m.qtdTxt, m.qtd);
+      var f = qL ? qL.f : D.zero();
+      q[m.codigo] = m.tipo === "entrada" ? D.add(q[m.codigo] || D.zero(), f) : D.sub(q[m.codigo] || D.zero(), f);
+      if (D.cmp(q[m.codigo], D.zero()) < 0) ruim = { codigo: m.codigo, produto: m.produto || ((itens || {})[m.codigo] || {}).produto || "", em: m.em, saldo: q[m.codigo] };
+    });
+    return ruim;
+  }
+  var CHAVES_EDICAO = ["qtdTxt", "valorUnitarioTxt", "valorTotalTxt", "ipiTxt", "ipiAliquotaTxt", "tipoDoc", "nf", "nfSerie", "nfEmissao", "dataChegada", "codigo", "produto"];
+  var ROTULOS_EDICAO = { qtdTxt: "Quantidade", valorUnitarioTxt: "Valor unitário", valorTotalTxt: "Valor total", ipiTxt: "IPI", ipiAliquotaTxt: "Alíquota IPI (%)", tipoDoc: "Tipo de documento", nf: "Número", nfSerie: "Série", nfEmissao: "Emissão", dataChegada: "Data de chegada", codigo: "Código", produto: "Produto" };
+  /* Compara o lançamento gravado (orig) com o que foi digitado (novo) e devolve só o que mudou:
+     set = campos a gravar (null apaga o campo opcional), antes/depois = textos para o registro de auditoria.
+     novo: { q:{f,txt}, u:{f,txt}|null, total:{f,txt}|null (digitado) , ipi, aliq, tipoDoc, nf, nfSerie, nfEmissao, dataChegada, codigo, item }.
+     opts.soCab: só tipo, número, série, emissão e chegada (edição do cabeçalho aplicada aos outros itens da nota). */
+  function diffEdicao(orig, novo, opts) {
+    opts = opts || {};
+    var set = {}, antes = {}, depois = {};
+    var entrada = orig.tipo === "entrada";
+    function reg(k, a, d) { antes[k] = a == null ? "" : String(a); depois[k] = d == null ? "" : String(d); }
+    function texto(campo, atual, novoV) {
+      atual = atual == null ? "" : String(atual); novoV = novoV == null ? "" : String(novoV);
+      if (atual !== novoV) { set[campo] = novoV; reg(campo, atual, novoV); }
+    }
+    if (entrada) {
+      var tdA = tipoDocId(orig.tipoDoc), tdN = tipoDocId(novo.tipoDoc);
+      if (tdA !== tdN) { set.tipoDoc = tdN; reg("tipoDoc", tdA, tdN); }
+    }
+    texto("nf", orig.nf, novo.nf);
+    texto("nfSerie", orig.nfSerie, novo.nfSerie);
+    texto("nfEmissao", orig.nfEmissao, novo.nfEmissao);
+    var chA = orig.dataChegada || diaSP(orig.em);
+    if (novo.dataChegada && novo.dataChegada !== chA) { set.dataChegada = novo.dataChegada; reg("dataChegada", chA, novo.dataChegada); }
+    if (opts.soCab) return { set: set, antes: antes, depois: depois, mudou: Object.keys(depois).length > 0 };
+
+    var qA = lerBanco(orig.qtdTxt, orig.qtd) || { f: D.zero(), txt: "0" };
+    var uA = lerBanco(orig.valorUnitarioTxt, orig.valorUnitario);
+    var qMudou = qA.txt !== novo.q.txt, uMudou = (uA ? uA.txt : "") !== (novo.u ? novo.u.txt : "");
+    if (qMudou) { set.qtd = D.num(novo.q.f); set.qtdTxt = novo.q.txt; reg("qtdTxt", qA.txt, novo.q.txt); }
+    if (uMudou) {
+      if (novo.u) { set.valorUnitario = D.num(novo.u.f); set.valorUnitarioTxt = novo.u.txt; }
+      else { set.valorUnitario = null; set.valorUnitarioTxt = null; }
+      reg("valorUnitarioTxt", uA ? uA.txt : "", novo.u ? novo.u.txt : "");
+    }
+    /* total: entrada vale o texto gravado (ou qtd × unitário nos antigos); saída só existe se houver unitário informado */
+    var totA = null, totN = null;
+    if (entrada) {
+      var tL = typeof orig.valorTotalTxt === "string" && orig.valorTotalTxt.trim() ? D.ler(orig.valorTotalTxt) : null;
+      totA = tL ? tL.f : (uA ? D.mul(qA.f, uA.f) : D.zero());
+      totN = novo.total ? novo.total.f : (novo.u ? D.mul(novo.q.f, novo.u.f) : D.zero());
+      if (qMudou || uMudou || D.cmp(totA, totN) !== 0) {
+        var txtN = novo.total ? novo.total.txt : D.fmt(totN, 0, false);
+        set.valorTotal = D.num(totN); set.valorTotalTxt = txtN;
+        var txtA = tL ? tL.txt : D.fmt(totA, 0, false);
+        if (txtA !== txtN && D.cmp(totA, totN) !== 0) reg("valorTotalTxt", txtA, txtN);
+      }
+    } else if (qMudou || uMudou) {
+      if (novo.u) { var tS = D.mul(novo.q.f, novo.u.f); set.valorTotal = D.num(tS); set.valorTotalTxt = D.fmt(tS, 0, false); }
+      else { set.valorTotal = null; set.valorTotalTxt = null; }
+    }
+    if (entrada) {
+      var ipiA = lerBanco(orig.ipiTxt, orig.ipi);
+      if (ipiA && D.cmp(ipiA.f, D.zero()) === 0) ipiA = null;
+      var ipiN = null;
+      if (novo.ipi) ipiN = novo.ipi;
+      else if (novo.aliq) { var base = totN || D.zero(); var v = D.div(D.mul(base, novo.aliq.f), D.parse(100)); ipiN = { f: v, txt: D.fmt(v, 2, false, 6) }; }
+      if (ipiN && D.cmp(ipiN.f, D.zero()) === 0) ipiN = null;
+      if ((ipiA ? ipiA.txt : "") !== (ipiN ? ipiN.txt : "")) {
+        if (ipiN) { set.ipi = D.num(ipiN.f); set.ipiTxt = ipiN.txt; } else { set.ipi = null; set.ipiTxt = null; }
+        reg("ipiTxt", ipiA ? ipiA.txt : "", ipiN ? ipiN.txt : "");
+      }
+      var alA = orig.ipiAliquotaTxt || (orig.ipiAliquota != null ? D.ler(orig.ipiAliquota).txt : "");
+      var alN = novo.aliq ? novo.aliq.txt : "";
+      if (alA !== alN) {
+        if (novo.aliq) { set.ipiAliquota = D.num(novo.aliq.f); set.ipiAliquotaTxt = novo.aliq.txt; } else { set.ipiAliquota = null; set.ipiAliquotaTxt = null; }
+        reg("ipiAliquotaTxt", alA, alN);
+      }
+    }
+    if (novo.codigo && novo.codigo !== orig.codigo && novo.item) {
+      var it = novo.item;
+      set.codigo = novo.codigo; set.produto = it.produto || ""; set.marca = it.marca || ""; set.categoria = it.categoria || ""; set.unidade = it.unidade || "";
+      reg("codigo", orig.codigo, novo.codigo);
+      reg("produto", orig.produto, it.produto || "");
+    }
+    return { set: set, antes: antes, depois: depois, mudou: Object.keys(depois).length > 0 };
   }
   return {
     CATEGORIAS_BASE: CATEGORIAS_BASE,
@@ -484,6 +612,15 @@
     exatoDifere: exatoDifere,
     fmtMedioRS: fmtMedioRS,
     dataBR: dataBR,
-    lerBanco: lerBanco
+    lerBanco: lerBanco,
+    TIPOS_DOC: TIPOS_DOC,
+    tipoDocId: tipoDocId,
+    tipoDocDe: tipoDocDe,
+    chaveDoc: chaveDoc,
+    grupoDoc: grupoDoc,
+    saldoNegativo: saldoNegativo,
+    diffEdicao: diffEdicao,
+    CHAVES_EDICAO: CHAVES_EDICAO,
+    ROTULOS_EDICAO: ROTULOS_EDICAO
   };
 });
