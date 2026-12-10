@@ -390,3 +390,35 @@ body.ax-travado{overflow:hidden}
 .ax-cartao small.ax-lin{display:block}
 .ax-cartao small.ax-lin.forte{font-weight:800;color:#111}
 .ax-extrato{overflow-x:auto}
+
+/* 10/12/2026 10h44: lançamento por nota com vários itens e total da NF no extrato */
+.ax-form.f-nota{max-width:980px}
+.ax-nota-cab{border:1px solid #e3d3bd;background:#fffaf3;border-radius:12px;padding:12px;display:grid;gap:10px}
+.ax-nota-tit{margin:0;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#7a4b00}
+.ax-nitens{display:grid;gap:12px}
+.ax-nitem{border:1px solid #d9d9d9;border-left:5px solid var(--verde);border-radius:12px;padding:10px 12px 12px;background:#fff}
+.ax-nitem-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.ax-nitem-cab b{font-size:15px}
+.ni-rm{border:1px solid #e3b4b4;background:#fff5f5;color:#a32020;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ax-nitem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ax-nitem-grid>*{min-width:0}
+.ax-nitem-grid>.cb[data-campo="produto"],.ax-nitem-grid>.ni-info{grid-column:span 3}
+.ax-nitem-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#222}
+.ax-nitem-grid input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cfcfcf;border-radius:8px;background:#fff;color:#111}
+.ni-total{grid-column:1/-1;background:#f4faf5;border:1px dashed #bcd9c2;border-radius:8px;padding:8px 10px;font-size:14px}
+.ni-total small{display:block;color:#666;font-size:12px}
+.ax-add-item{justify-self:start;font-weight:800;border-style:dashed!important;padding:12px 18px}
+.ax-nota-total{background:#f4faf5}
+.ax-extrato tr.ax-nf-sub td{background:#eef6ff;border-top:2px solid #9cc0e8;border-bottom:2px solid #9cc0e8;font-size:13px;padding:8px}
+@media (min-width:801px){
+  .ax-extrato tr.ax-nf-sub td{position:sticky;left:0}
+  .ax-extrato tr.ax-nf-sub .ax-nf-sub-in{position:sticky;left:8px;display:inline-block;white-space:nowrap}
+  .ax-extrato tr.ax-nf-sub .ax-nf-sub-in span{float:none;display:inline;margin-left:24px}
+}
+.ax-nf-resumo{background:#eef6ff;border:1px solid #9cc0e8;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+@media (max-width:800px){
+  .ax-nitem-grid{grid-template-columns:1fr 1fr}
+  .ax-nitem-grid>.cb[data-campo="produto"],.ax-nitem-grid>.ni-info{grid-column:1/-1}
+  .ax-extrato tr.ax-nf-sub{display:block;background:#eef6ff;border:1px solid #9cc0e8}
+  .ax-extrato tr.ax-nf-sub span{float:none;display:block}
+}

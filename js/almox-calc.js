@@ -409,11 +409,31 @@
     var x = sinal === -1 ? D.neg(f) : f;
     return D.fmt(x, min || 0, false, 6);
   }
+  /* Totais por nota fiscal (só entradas). Chave = NF normalizada. Linhas sem NF não entram. */
+  function totaisPorNf(linhas) {
+    var out = {};
+    (linhas || []).forEach(function (m) {
+      if (m.tipo !== "entrada" || !m.nf) return;
+      var k = norm(m.nf);
+      var o = out[k] || (out[k] = { nf: m.nf, n: 0, semIpi: D.zero(), ipi: D.zero(), comIpi: D.zero() });
+      o.n++;
+      o.semIpi = D.add(o.semIpi, m.totalEx || D.zero());
+      o.ipi = D.add(o.ipi, m.ipiEx || D.zero());
+      o.comIpi = D.add(o.semIpi, o.ipi);
+    });
+    return out;
+  }
   function csvExtrato(linhas) {
     var cab = ["Data de chegada", "Lançado em (data e hora)", "Tipo", "Código", "Produto", "Marca", "Categoria", "Unidade", "Quantidade", "Saldo após", "NF", "Série", "Emissão NF",
-      "Valor unitário", "Total sem IPI", "IPI", "Alíquota IPI (%)", "Total com IPI", "Saldo em R$ após (sem IPI)", "IPI no saldo", "Saldo em R$ após (com IPI)", "Obra", "Responsável", "Observação"];
+      "Valor unitário", "Total sem IPI", "IPI", "Alíquota IPI (%)", "Total com IPI", "Saldo em R$ após (sem IPI)", "IPI no saldo", "Saldo em R$ após (com IPI)", "Obra", "Responsável", "Observação",
+      "Itens da NF (no filtro)", "Total da NF sem IPI", "IPI da NF", "Total da NF com IPI"];
     var out = [cab.join(";")];
-    linhas.forEach(function (m) {
+    var porNf = totaisPorNf(linhas);
+    var ultimo = {};
+    linhas.forEach(function (m, i) { if (m.tipo === "entrada" && m.nf) ultimo[norm(m.nf)] = i; });
+    linhas.forEach(function (m, i) {
+      var k = m.nf ? norm(m.nf) : "";
+      var tn = (m.tipo === "entrada" && k && ultimo[k] === i) ? porNf[k] : null;
       out.push([dataBR(m.dataChegada), dataHoraSP(m.em), m.tipo === "entrada" ? "Entrada" : "Saída", m.codigo, m.produto, m.marca, m.categoria, m.unidade,
         csvDec(m.qtdEx, m.sinal), csvDec(m.saldoAposEx),
         m.nf || "", m.nfSerie || "", m.nfEmissao ? dataBR(m.nfEmissao) : "",
@@ -423,7 +443,13 @@
         m.ipiAliquotaTxt || "",
         csvDec(m.totalComIpiEx, m.sinal, 2),
         csvDec(m.saldoValorEx, 1, 2), csvDec(m.saldoIpiEx, 1, 2), csvDec(m.saldoComIpiEx, 1, 2),
-        m.obra, m.responsavelNome, m.observacao].map(csvCampo).join(";"));
+        m.obra, m.responsavelNome, m.observacao,
+        tn ? tn.n : "", tn ? csvDec(tn.semIpi, 1, 2) : "", tn ? csvDec(tn.ipi, 1, 2) : "", tn ? csvDec(tn.comIpi, 1, 2) : ""].map(csvCampo).join(";"));
+      if (tn) {
+        out.push([dataBR(m.dataChegada), "", "TOTAL DA NF", "", "NF " + tn.nf + " · " + tn.n + (tn.n === 1 ? " item" : " itens"), "", "", "", "", "", tn.nf, "", "", "",
+          csvDec(tn.semIpi, 1, 2), csvDec(tn.ipi, 1, 2), "", csvDec(tn.comIpi, 1, 2), "", "", "", "", "", "",
+          tn.n, csvDec(tn.semIpi, 1, 2), csvDec(tn.ipi, 1, 2), csvDec(tn.comIpi, 1, 2)].map(csvCampo).join(";"));
+      }
     });
     return "\ufeff" + out.join("\r\n");
   }
@@ -452,6 +478,7 @@
     filtrar: filtrar,
     fmtQtd: fmtQtd,
     csvExtrato: csvExtrato,
+    totaisPorNf: totaisPorNf,
     fmtRS: fmtRS,
     fmtExatoRS: fmtExatoRS,
     exatoDifere: exatoDifere,
