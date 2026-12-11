@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0B0D">
+<title>Apresentação executiva · Grupo HGI</title>
+<link rel="icon" href="logo-grupo-hgi.png">
+<link rel="stylesheet" href="css/roboto.css?v=20261211-0905">
+<link rel="stylesheet" href="css/modulos.css?v=20261211-0905">
+<link rel="stylesheet" href="css/apresentacao.css?v=20261211-0905">
+</head>
+<body class="pagina ap">
+<div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
+  <div class="hgi-gate-card">
+    <img src="logo-grupo-hgi.png" alt="Grupo HGI">
+    <h2 id="hgi-gate-titulo">Entrar · Grupo HGI</h2>
+    <p class="sub">Apresentação executiva. Só a diretoria vê estoque, fábrica e agenda.</p>
+    <form id="hgi-gate-form">
+      <label>Usuário ou setor<input type="text" id="hgi-setor" autocomplete="username" required placeholder="Ex.: jose, marcio"></label>
+      <label>Senha<input type="password" id="hgi-senha" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p id="hgi-gate-erro" class="hgi-erro" role="alert"></p>
+    </form>
+  </div>
+</div>
+<div class="miolo ap-miolo">
+  <header class="ap-topo">
+    <div class="ap-marca">
+      <span class="ap-logo" role="img" aria-label="Grupo HGI"></span>
+      <div class="ap-tit"><h1>Apresentação executiva</h1><p>Estoque · Fábrica · Agenda · ao vivo</p></div>
+    </div>
+    <nav class="ap-abas" id="ap-abas" role="tablist" aria-label="Painéis">
+      <button type="button" role="tab" data-slide="0" aria-selected="true"><i>1</i>Visão Geral</button>
+      <button type="button" role="tab" data-slide="1" aria-selected="false"><i>2</i>Estoque</button>
+      <button type="button" role="tab" data-slide="2" aria-selected="false"><i>3</i>Fábrica</button>
+      <button type="button" role="tab" data-slide="3" aria-selected="false"><i>4</i>Agenda</button>
+    </nav>
+    <div class="ap-relogio">
+      <span class="ap-vivo" id="ap-vivo" title="Dados lidos ao vivo do banco (somente leitura)"><i></i><b>AO VIVO</b></span>
+      <div class="ap-hora"><b id="ap-hora">--:--:--</b><small id="ap-data"></small></div>
+    </div>
+  </header>
+  <div class="ap-barra" id="ap-barra">
+    <div class="ap-seg" id="ap-periodo" role="group" aria-label="Período">
+      <button type="button" data-p="7">7 dias</button>
+      <button type="button" data-p="15">15 dias</button>
+      <button type="button" data-p="30">30 dias</button>
+      <button type="button" data-p="mes" aria-pressed="true">Mês atual</button>
+    </div>
+    <div class="ap-seg" id="ap-tipo" role="group" aria-label="Tipo de gráfico">
+      <button type="button" data-t="linhas" aria-pressed="true" title="Linhas suaves com área (C alterna)">⌇ Linhas</button>
+      <button type="button" data-t="candles" title="Candles / variação diária (C alterna)">▮ Candles</button>
+    </div>
+    <button type="button" class="ap-btn" id="ap-tv" aria-pressed="false" title="Rotação automática entre os 4 painéis, fontes maiores (T)">▣ Modo TV</button>
+    <button type="button" class="ap-btn ap-icone" id="ap-voltar" title="Slide anterior (←)" aria-label="Slide anterior">‹</button>
+    <button type="button" class="ap-btn ap-icone" id="ap-play" title="Pausar / continuar a rotação (Espaço)" aria-label="Pausar rotação" hidden>❚❚</button>
+    <button type="button" class="ap-btn ap-icone" id="ap-avancar" title="Próximo slide (→)" aria-label="Próximo slide">›</button>
+    <button type="button" class="ap-btn" id="ap-fs" aria-pressed="false" title="Tela cheia (F · ESC sai)">⛶ Tela cheia</button>
+    <span class="ap-fim"></span>
+    <details class="ap-mod"><summary>Módulos</summary><nav id="hgi-nav" class="hgi-modnav" aria-label="Módulos"></nav></details>
+    <div id="hgi-quem" class="ap-quem"></div>
+  </div>
+  <div class="ap-prog" id="ap-prog" aria-hidden="true"><i></i></div>
+  <main id="app" class="ap-palco" aria-live="polite">
+    <section class="ap-slide on" id="sl-geral" data-id="geral" aria-label="Visão Geral"></section>
+    <section class="ap-slide" id="sl-estoque" data-id="estoque" aria-label="Estoque"></section>
+    <section class="ap-slide" id="sl-fabrica" data-id="fabrica" aria-label="Fábrica"></section>
+    <section class="ap-slide" id="sl-agenda" data-id="agenda" aria-label="Agenda"></section>
+  </main>
+  <footer class="ap-rodape"><span id="ap-fonte">Grupo HGI · somente leitura · Estoque, Fábrica e Agenda</span><span id="ap-atual"></span><span class="ap-atalhos">F tela cheia · T modo TV · C linhas/candles · ← → slides · 1–4 ir ao painel · Espaço pausa</span></footer>
+</div>
+<script src="js/firebase-config.js?v=20261211-0905"></script>
+<script src="js/calculos.js?v=20261211-0905"></script>
+<script src="js/sessao.js?v=20261211-0905"></script>
+<script src="js/almox-calc.js?v=20261211-0905"></script>
+<script src="js/setor-calc.js?v=20261211-0905"></script>
+<script src="js/apresentacao-calc.js?v=20261211-0905"></script>
+<script src="js/apresentacao-graficos.js?v=20261211-0905"></script>
+<script src="js/apresentacao.js?v=20261211-0905"></script>
+</body>
+</html>

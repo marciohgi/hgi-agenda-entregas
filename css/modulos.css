@@ -170,3 +170,13 @@ body.pagina .topo-acoes .btn.lar{background:var(--laranja);color:#111}
 .cli-soma.cli-diverge{color:#c0392b}
 body.pagina .btn.mini{padding:7px 10px;font-size:13px}
 @media (max-width:640px){.cli-lotes-cab,.cli-lote{grid-template-columns:32px 1fr 1fr}.cli-lotes-cab span:nth-child(n+4){display:none}.cli-lote .cli-dag{grid-column:2/3}.cli-lote button{grid-column:3/4}}
+
+/* Botão de destaque "Apresentação" (barra de módulos e topo do Painel) · pedido do Márcio, 11/12 */
+html body .hgi-modnav a.hgi-apres,html body a.hgi-apres-btn{background:#E87731;border:1px solid #FF9A52;color:#fff;font-weight:800;letter-spacing:.02em;box-shadow:0 0 0 0 rgba(232,119,49,.55),0 4px 14px rgba(232,119,49,.35);animation:hgi-apres-brilho 2.8s ease-in-out infinite}
+html body .hgi-modnav a.hgi-apres:hover,html body a.hgi-apres-btn:hover{background:#FF8A3D;color:#fff}
+html body a.hgi-apres-btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;border-radius:8px;padding:10px 18px;font-size:15px;white-space:nowrap}
+@keyframes hgi-apres-brilho{0%,100%{box-shadow:0 0 0 0 rgba(232,119,49,.0),0 4px 14px rgba(232,119,49,.35)}50%{box-shadow:0 0 0 5px rgba(232,119,49,.18),0 4px 18px rgba(232,119,49,.55)}}
+@media (prefers-reduced-motion:reduce){html body .hgi-modnav a.hgi-apres,html body a.hgi-apres-btn{animation:none}}
+
+/* Painel: o botão em destaque já aparece ao lado; evita duplicar o atalho na barra de módulos */
+.hgi-apres-btn + #hgi-nav a.hgi-apres{display:none}

@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261210-1620";
+  var VERSAO = "20261211-0905";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -53,6 +53,8 @@
     return "?exemplo=1" + (state.papel === "almoxarife" ? "&papel=almoxarife" : "");
   }
   var LINKS = [
+    // Apresentação executiva (pedido do Márcio, 11/12): gráficos de estoque, fábrica e agenda para reunião e TV. Só diretoria, só leitura.
+    { id: "apresentacao", href: "apresentacao.html", rot: "▶ Apresentação", papeis: ["total"], destaque: true },
     { id: "agenda", href: "index.html", rot: "Agenda", papeis: ["total"] },
     { id: "almoxarifado", href: "almoxarifado.html", rot: "Almoxarifado", papeis: ["total", "almoxarife"] },
     { id: "romaneio", href: "romaneio.html", rot: "Romaneio", papeis: ["total", "almoxarife"] },
@@ -98,6 +100,7 @@
         var a = document.createElement("a");
         a.href = l.href + qs();
         a.textContent = l.rot;
+        if (l.destaque) a.className = "hgi-apres";
         if (l.id === pagina) a.setAttribute("aria-current", "page");
         nav.appendChild(a);
       });
