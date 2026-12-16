@@ -8,7 +8,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261216-0830";
+  var VERSAO = "20261216-0840";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-separar-tela", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,

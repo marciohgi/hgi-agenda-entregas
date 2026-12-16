@@ -153,7 +153,9 @@
   var CSS = ''
     + '.kp-abrir{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:700;cursor:pointer;border-radius:8px;padding:10px 16px;background:#E87731;color:#111;border:2px solid #E87731;text-decoration:none;line-height:1.2}'
     + '.kp-abrir:hover{filter:brightness(1.06)}'
-    + '.kp-abrir-setor{display:flex;width:100%;margin:10px 0 4px;padding:13px 14px;font-size:16px}'
+    + '.kp-lugar-topo{display:flex;justify-content:flex-start;align-items:center;padding:10px 16px 0;box-sizing:border-box}'
+    + '.kp-lugar-topo[hidden]{display:none}'
+    + '.kp-abrir-setor,.kp-abrir-dir{display:inline-flex;width:auto;margin:0;padding:10px 18px;font-size:15px}'
     + '.kp-abrir-dir{display:flex;width:calc(100% - 24px);max-width:420px;margin:12px auto 4px}'
     + '.kp-ov{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;box-sizing:border-box}'
     + '.kp-ov.on{display:flex}'
@@ -255,7 +257,7 @@
     estilo();
     var b = document.createElement("button");
     b.type = "button"; b.id = "kp-abrir"; b.className = "kp-abrir" + (classe ? " " + classe : "");
-    b.textContent = "Relatório";
+    b.textContent = "Relatório filtrado";
     b.title = "Kits produzidos por mês ou por período (elétrico, hidráulico e gás)";
     b.onclick = abrir;
     lugar.appendChild(b);
