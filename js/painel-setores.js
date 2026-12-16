@@ -1098,6 +1098,7 @@
   if (querTV) document.body.classList.add("ps-tv");
   HGI.aoEntrar(function (s) {
     if (s.papel !== "total") { HGI.mostrarBloqueio("painel-setores"); return; }
+    if (window.HGIKitsProduzidos) window.HGIKitsProduzidos.botao(document.getElementById("kp-lugar"), "kp-abrir-dir"); /* Relatório: kits produzidos por mês/período (16/12) */
     document.body.classList.add("hgi-ok");
     HGI.montarChrome("painel-setores");
     st.dia = hoje(); st.seguirHoje = true;

@@ -8,7 +8,7 @@
    Nunca grava em /entregas, /producao (Financeiro) nem em /producaoLideres. */
 (function () {
   var cfg = window.HGI_FIREBASE || {}, S = window.HGISetorCalc;
-  var VERSAO = "20261211-0905";
+  var VERSAO = "20261216-0830";
   var JANELA_DESFAZER = 30000;
   var TELAS = ["sx-login", "sx-carregando", "sx-setor", "sx-escolher", "sx-nova", "sx-corte", "sx-unidade", "sx-inspecao", "sx-ronda", "sx-ronda-form", "sx-separar-tela", "sx-sem-acesso"];
   var st = { uid: "", perfil: null, atual: {}, obras: {}, evs: {}, offset: 0, online: true, trocandoObra: false, escolhendoSetor: false,
@@ -21,6 +21,15 @@
     $("sx-trocar-setor").hidden = !(st.perfil && setoresDe(st.perfil).length > 1) || id === "sx-setor" || id === "sx-login" || id === "sx-carregando";
     if ($("sx-turno")) $("sx-turno").hidden = !st.perfil || st.diretoria || id === "sx-login" || id === "sx-carregando" || id === "sx-sem-acesso";
     if (st.perfil && id !== "sx-login" && id !== "sx-carregando" && id !== "sx-sem-acesso") pintarTurno();
+    kpBotaoRelatorio(id);
+  }
+  /* Botão "Relatório" (kits produzidos por mês ou por período) na Qualidade e no Acabamento, e para a diretoria (pedido do Márcio, 16/12). Só leitura. */
+  function kpBotaoRelatorio(id) {
+    var box = $("kp-lugar-setor"); if (!box) return;
+    var set = st.perfil ? setorAtual() : "";
+    var pode = !!st.perfil && (st.diretoria || set === "qualidade" || set === "acabamento") && id !== "sx-login" && id !== "sx-carregando" && id !== "sx-sem-acesso" && id !== "sx-setor";
+    box.hidden = !pode;
+    if (pode && window.HGIKitsProduzidos) window.HGIKitsProduzidos.botao(box, "kp-abrir-setor");
   }
   function status(t, cls) { var el = $("sx-status"); el.textContent = t || ""; el.className = "ld-status" + (cls ? " " + cls : ""); }
   function agora() { return Date.now() + (st.offset || 0); }
@@ -47,9 +56,16 @@
         if (st.inspecao || st.ronda) return;
         var k = "hgi-setor-recarregou-" + j.versao;
         if (sessionStorage.getItem(k)) return;
-        sessionStorage.setItem(k, "1"); location.reload();
+        sessionStorage.setItem(k, "1"); kpRecarregarSemCache(j.versao);
       }).catch(function () {});
     } catch (e) {}
+  }
+  /* Recarrega buscando o HTML de novo no servidor (no GitHub Pages o navegador guarda a página por até 10 min). */
+  function kpRecarregarSemCache(v) {
+    try {
+      var u = new URL(location.href); u.searchParams.set("nv", v);
+      fetch(u.toString(), { cache: "reload" }).catch(function () {}).then(function () { location.replace(u.toString()); });
+    } catch (e) { location.reload(); }
   }
   conferirVersao();
   setInterval(conferirVersao, 120000);

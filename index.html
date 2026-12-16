@@ -624,7 +624,7 @@
 
   <div class="outras" id="outras"><div class="rot" id="outras-rot">Sem data definida</div><div class="lista" id="outras-lista"></div></div>
 
-  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261216-0800</span></footer>
+  <footer>Meta mínima: 50 apartamentos/dia<span class="versao" id="hgi-versao"> · versão 20261216-0830</span></footer>
 </div></div>
 
 <div class="ov" id="ov">
@@ -821,13 +821,14 @@
 
 <script src="js/firebase-config.js?v=20261203-1215"></script>
 <script src="js/calculos.js?v=20261203-1215"></script>
-<script src="js/sessao.js?v=20261211-0905"></script>
+<script src="js/sessao.js?v=20261216-0830"></script>
 <script src="js/kits-resumo.js?v=20261203-1215"></script>
 <script src="js/relatorio-pdf.js?v=20261203-1215"></script>
 <script src="js/checklist.js?v=20261203-1215"></script>
 <script src="js/lider-calc.js?v=20261203-1215"></script>
 <script src="js/lider-obras-sync.js?v=20261203-1215"></script>
 <script src="js/setor-calc.js?v=20261211-0905"></script>
+<script src="js/kits-produzidos.js?v=20261216-0830"></script>
 <script>
 (function(){
   var DB="https://hgi-agenda-entregas-ab559-default-rtdb.firebaseio.com";
@@ -2953,128 +2954,21 @@
   document.getElementById("rel-print").onclick=function(){imprimirRel(false)};
   document.getElementById("rel-pdf").onclick=function(){imprimirRel(true)};
   /* ===== Kits produzidos por mês ou por período (pedido do Márcio, 16/12) · SOMENTE LEITURA =====
-     Mesma regra da produção da fábrica (HGISetorCalc): produzido = fechamento dos líderes (imóveis/apartamentos + halls,
-     /producaoLideres/eventos) + hall direto do acabamento (/producaoSetores/eventos), sem dupla contagem.
-     Imóveis do acabamento e halls até o número fechado na obra são etapa e não somam; a qualidade não soma.
-     O dia de cada lançamento é o dia (horário de Brasília) em que foi lançado = chave do dia no banco.
-     Tipo do kit = tipo da obra na Agenda (/entregas), pela mesma regra de tipo do relatório (tipoDe/obra sem tipo = Elétrico).
-     Correções de quantidade do FECHADO feitas pela diretoria entram pelo dia da correção. Nada é gravado. */
-  var KP={dados:null,promessa:null};
-  function kpDia(e){var d=e&&e.dia;if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d))return d;return S_KP().diaSP(+e.ts)}
-  function S_KP(){return window.HGISetorCalc}
-  function kpLer(){
-    if(KP.dados)return Promise.resolve(KP.dados);
-    if(KP.promessa)return KP.promessa;
-    function ler(p){return firebase.database().ref(p).once("value").then(function(s){return s.val()||{}})}
-    KP.promessa=Promise.all([ler("producaoLideres/eventos"),ler("producaoSetores/eventos"),ler("producaoSetores/ajustes"),ler("producaoLideres/obras")]).then(function(r){
-      KP.dados={fech:r[0],sets:r[1],aj:r[2],cad:r[3]};KP.promessa=null;return KP.dados;
-    },function(e){KP.promessa=null;throw e});
-    return KP.promessa;
-  }
-  function kpAgenda(){var f=fonte()||{},m={};Object.keys(f).forEach(function(id){m[id]=f[id]});return m}
-  function kpTipoObra(o,agenda,S){
-    var a=null;
-    if(o.obraId&&agenda[o.obraId])a=agenda[o.obraId];
-    if(!a){for(var id in agenda){if(Object.prototype.hasOwnProperty.call(agenda,id)&&agenda[id]&&S.chaveObra(agenda[id].nome)===o.chave){a=agenda[id];break}}}
-    if(!a)return "sem-tipo";
-    var t=tipoDe(a);
-    return t==="hidraulica"?"hidraulica":t==="gas"?"gas":t==="qdc"?"qdc":"eletrica";
-  }
-  /* Halls do acabamento classificados em etapa/direto, guardando a obra de cada um (mesma ordem e regra de classificarHallsAcabamento). */
-  function kpHallsDiretos(S,dados,cadeia){
-    var sets=S.achatar(dados.sets||{}),idChave={};
-    (cadeia.obras||[]).forEach(function(o){if(o.obraId)idChave[o.obraId]=o.chave});
-    function chEv(e){return (e.obraId&&idChave[e.obraId])||S.chaveObra(e.obra)||S.chaveObra(e.obraId)}
-    var grupos={};
-    sets.forEach(function(e){
-      if(!(+e.ts>0)||!(Number(e.qtd)>0)||/^teste/i.test(String(e.nome||e.equipe||""))||e.setor!=="acabamento"||e.tipo!=="unidade"||e.unidade!=="hall")return;
-      var ch=chEv(e);if(!ch)return;
-      (grupos[ch]=grupos[ch]||[]).push({ts:+e.ts,id:String(e.id),q:Math.max(1,Math.round(Number(e.qtd)||1)),dia:kpDia(e)});
-    });
-    S.ajustesValidos(dados.aj||{}).forEach(function(a){
-      if(a.etapa!=="acabado"||a.unidade!=="hall")return;
-      var ch=chEv(a);if(!ch)return;
-      (grupos[ch]=grupos[ch]||[]).push({ts:+a.ts,id:"~"+String(a.id),q:a.delta,dia:kpDia(a)});
-    });
-    var out=[];
-    Object.keys(grupos).forEach(function(ch){
-      var o=cadeia.porChave[ch],limite=o?o.fechado.hall:0;
-      grupos[ch].sort(function(a,b){return a.ts-b.ts||(a.id<b.id?-1:a.id>b.id?1:0)});
-      var pilha=[];
-      grupos[ch].forEach(function(it){
-        if(it.q>0){for(var i=0;i<it.q;i++)pilha.push(it.dia)}
-        else{for(var k=0;k<-it.q&&pilha.length;k++)pilha.pop()}
-      });
-      pilha.forEach(function(dia,idx){if(idx+1>limite)out.push({chave:ch,dia:dia})});
-    });
-    return out;
-  }
-  function kpCalcular(dados,ini,fim){
-    var S=S_KP(),agenda=kpAgenda();
-    var cadeia=S.cadeiaPorObra({fechamento:dados.fech,setores:dados.sets,ajustes:dados.aj,cadastro:dados.cad,agenda:agenda});
-    var idChave={};(cadeia.obras||[]).forEach(function(o){if(o.obraId)idChave[o.obraId]=o.chave});
-    function chEv(e){return (e.obraId&&idChave[e.obraId])||S.chaveObra(e.obra)||S.chaveObra(e.obraId)}
-    var porObra={};
-    function slot(ch){return porObra[ch]||(porObra[ch]={imoveis:0,halls:0,hallDireto:0,correcoes:0})}
-    function dentro(d){return !!d&&d>=ini&&d<=fim}
-    S.achatar(dados.fech||{}).forEach(function(e){
-      if(!(+e.ts>0)||/^teste/i.test(String(e.nome||e.equipe||"")))return;
-      var q=e.qtd==null?1:Number(e.qtd);if(!(q>0))return;
-      if(!dentro(kpDia(e)))return;
-      var ch=chEv(e);if(!ch)return;
-      if(e.unidade==="hall")slot(ch).halls+=q;else slot(ch).imoveis+=q;
-    });
-    S.ajustesValidos(dados.aj||{}).forEach(function(a){
-      if(a.etapa!=="fechado"||!dentro(kpDia(a)))return;
-      var ch=chEv(a);if(!ch)return;
-      if(a.unidade==="hall")slot(ch).halls+=a.delta;else slot(ch).imoveis+=a.delta;
-      slot(ch).correcoes++;
-    });
-    kpHallsDiretos(S,dados,cadeia).forEach(function(h){if(dentro(h.dia)){slot(h.chave).hallDireto++;slot(h.chave).halls++}});
-    var tipos={eletrica:0,qdc:0,hidraulica:0,gas:0,"sem-tipo":0},det={eletrica:{imoveis:0,halls:0},qdc:{imoveis:0,halls:0},hidraulica:{imoveis:0,halls:0},gas:{imoveis:0,halls:0},"sem-tipo":{imoveis:0,halls:0}};
-    var obras=[];
-    Object.keys(porObra).forEach(function(ch){
-      var p=porObra[ch],o=cadeia.porChave[ch]||{chave:ch,obra:ch,obraId:""};
-      var t=kpTipoObra(o,agenda,S),tot=p.imoveis+p.halls;
-      tipos[t]+=tot;det[t].imoveis+=p.imoveis;det[t].halls+=p.halls;
-      if(tot||p.correcoes)obras.push({obra:o.obra||ch,tipo:t,imoveis:p.imoveis,halls:p.halls,hallDireto:p.hallDireto,total:tot});
-    });
-    obras.sort(function(a,b){return (a.obra||"").localeCompare(b.obra||"","pt-BR",{sensitivity:"base"})});
-    var geral=0;Object.keys(tipos).forEach(function(k){geral+=tipos[k]});
-    return {tipos:tipos,det:det,geral:geral,obras:obras};
-  }
-  var KP_ROT={eletrica:"Elétrico",qdc:"QDC",hidraulica:"Hidráulico",gas:"Gás","sem-tipo":"Sem tipo na Agenda"};
-  function kpNum(n){n=Number(n)||0;var s=String(n);return s.replace(".",",")}
-  function kpHtml(ini,fim,rotulo,r){
-    var hojeTxt;try{hojeTxt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"}).format(new Date())+" (horário de Brasília)"}catch(e){hojeTxt=""}
-    var html='<div class="rel-topo"><img src="logo-grupo-hgi.png" alt="Grupo HGI"><div><h1>Kits produzidos · '+esc(rotulo)+'</h1><p>Grupo HGI · Kits elétricos, hidráulicos e gás</p><p>Período: '+esc(rotDataCurto(ini))+" a "+esc(rotDataCurto(fim))+(hojeTxt?" · Gerado em "+esc(hojeTxt):"")+"</p></div></div>";
-    var linhas=["eletrica","hidraulica","gas"];
-    if(r.tipos.qdc)linhas.splice(1,0,"qdc");
-    if(r.tipos["sem-tipo"])linhas.push("sem-tipo");
-    html+='<div class="rel-dia rel-kp"><h3>Total por tipo</h3><table><thead><tr><th>Tipo</th><th class="n">Imóveis</th><th class="n">Halls</th><th class="n">Kits produzidos</th></tr></thead><tbody>';
-    linhas.forEach(function(t){html+="<tr><td>"+esc(KP_ROT[t])+"</td><td class=\"n\">"+kpNum(r.det[t].imoveis)+"</td><td class=\"n\">"+kpNum(r.det[t].halls)+"</td><td class=\"n\"><b>"+kpNum(r.tipos[t])+"</b></td></tr>"});
-    html+='</tbody><tfoot><tr><td class="tot-dia">Total geral</td><td class="n tot-dia">'+kpNum(linhas.reduce(function(s,t){return s+r.det[t].imoveis},0))+'</td><td class="n tot-dia">'+kpNum(linhas.reduce(function(s,t){return s+r.det[t].halls},0))+'</td><td class="n tot-dia">'+kpNum(r.geral)+"</td></tr></tfoot></table></div>";
-    if(r.obras.length){
-      html+='<div class="rel-dia rel-kp"><h3>Por obra</h3><table><thead><tr><th>Obra</th><th>Tipo</th><th class="n">Imóveis</th><th class="n">Halls</th><th class="n">Total</th></tr></thead><tbody>';
-      r.obras.forEach(function(o){html+="<tr><td>"+esc(o.obra)+"</td><td>"+esc(KP_ROT[o.tipo])+"</td><td class=\"n\">"+kpNum(o.imoveis)+"</td><td class=\"n\">"+kpNum(o.halls)+(o.hallDireto?" <small>("+kpNum(o.hallDireto)+" direto)</small>":"")+"</td><td class=\"n\">"+kpNum(o.total)+"</td></tr>"});
-      html+="</tbody></table></div>";
-    }else html+='<p class="rel-vazio">Nenhum kit produzido lançado neste período.</p>';
-    html+='<div class="rel-geral">Total geral de kits produzidos: '+kpNum(r.geral)+"</div>";
-    html+='<p class="rel-kp-regra">Produzido = fechamento (imóveis + halls) + hall direto do acabamento, sem dupla contagem, pela data do lançamento (horário de Brasília). Tipo do kit = tipo da obra na Agenda. Valores exatos, sem arredondar.</p>';
-    return html;
-  }
+     Lógica única em js/kits-produzidos.js (HGIKitsProduzidos), a mesma usada no botão "Relatório" das telas de
+     Qualidade/Acabamento (setor.html), Fábrica, Tempo real e Relatório por líder. */
   function kpMostrar(ini,fim,rotulo){
     var folha=document.getElementById("relatorio-print");if(!folha)return;
-    if(!window.HGISetorCalc){folha.hidden=false;folha.innerHTML='<p class="rel-vazio">Não foi possível carregar as regras de produção.</p>';return}
+    if(!window.HGIKitsProduzidos){folha.hidden=false;folha.innerHTML='<p class="rel-vazio">Não foi possível carregar as regras de produção.</p>';return}
     folha.hidden=false;folha.innerHTML='<p class="rel-vazio">Lendo a produção…</p>';
-    kpLer().then(function(d){folha.innerHTML=kpHtml(ini,fim,rotulo,kpCalcular(d,ini,fim))}).catch(function(){folha.innerHTML='<p class="rel-vazio">Não foi possível ler a produção (sem conexão ou sem permissão).</p>'});
+    var ag=fonte()||{};
+    HGIKitsProduzidos.gerar(ini,fim,rotulo,ag).then(function(h){folha.innerHTML=h});
   }
   function kpMes(){
     var m=+document.getElementById("rel-kp-mes").value,a=+document.getElementById("rel-kp-ano").value;
     if(!(m>=1&&m<=12)||!(a>=2000&&a<=2100))return;
-    var mm=(m<10?"0":"")+m,ini=a+"-"+mm+"-01",ult=new Date(Date.UTC(a,m,0)).getUTCDate(),fim=a+"-"+mm+"-"+(ult<10?"0":"")+ult;
+    var fx=HGIKitsProduzidos.faixaMes(m,a);
     var nome=document.getElementById("rel-kp-mes").options[m-1].textContent;
-    kpMostrar(ini,fim,nome+"/"+a);
+    kpMostrar(fx.ini,fx.fim,nome+"/"+a);
   }
   function kpPeriodo(){
     var ini=document.getElementById("rel-ini"),fim=document.getElementById("rel-fim"),folha=document.getElementById("relatorio-print");

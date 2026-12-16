@@ -3,7 +3,7 @@
   var calc = window.HGICalc;
   var EQUIPE_OCULTA = true;
   /* Versão publicada: se a página aberta for de uma versão antiga, recarrega uma vez sem cache. */
-  var VERSAO = "20261211-0905";
+  var VERSAO = "20261216-0830";
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
@@ -15,7 +15,11 @@
         var k = "hgi-recarregou-" + j.versao;
         if (sessionStorage.getItem(k)) return;
         sessionStorage.setItem(k, "1");
-        location.reload();
+        /* Busca o HTML de novo no servidor antes de recarregar (no GitHub Pages o navegador guarda a página por até 10 min). */
+        try {
+          var u = new URL(location.href); u.searchParams.set("nv", j.versao);
+          fetch(u.toString(), { cache: "reload" }).catch(function () {}).then(function () { location.replace(u.toString()); });
+        } catch (e) { location.reload(); }
       }).catch(function () {});
     } catch (e) {}
   }

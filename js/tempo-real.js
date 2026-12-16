@@ -202,6 +202,7 @@
 
   HGI.aoEntrar(function (s) {
     if (s.papel !== "total") { HGI.mostrarBloqueio("tempo-real"); return; }
+    if (window.HGIKitsProduzidos) window.HGIKitsProduzidos.botao(document.getElementById("kp-lugar"), "kp-abrir-dir"); /* Relatório: kits produzidos por mês/período (16/12) */
     document.body.classList.add("hgi-ok");
     HGI.montarChrome("tempo-real");
     st.dia = hoje();
