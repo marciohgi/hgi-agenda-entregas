@@ -29,32 +29,44 @@
   var mesDash = "";
   var toastEl = null, toastT = 0;
 
+  function abaValida(id) { return ["acompanhamento", "fretes", "copo-anual", "copos-mensais", "prateleira"].indexOf(id) >= 0; }
   function lerAba() {
-    var q = /(?:\?|&)aba=([a-z]+)(?:&|$)/.exec(location.search);
-    if (q && (q[1] === "fretes" || q[1] === "acompanhamento")) return q[1];
-    if ((location.hash || "").replace("#", "") === "fretes") return "fretes";
-    try { var s = sessionStorage.getItem("hgi-heitor-aba"); if (s === "fretes" || s === "acompanhamento") return s; } catch (e) {}
+    var q = /(?:\?|&)aba=([a-z0-9-]+)(?:&|$)/.exec(location.search);
+    if (q && abaValida(q[1])) return q[1];
+    var h = (location.hash || "").replace("#", "");
+    if (abaValida(h)) return h;
+    try { var s = sessionStorage.getItem("hgi-heitor-aba"); if (abaValida(s)) return s; } catch (e) {}
     return "acompanhamento";
   }
   function gravarAba(id) {
-    aba = id;
-    try { sessionStorage.setItem("hgi-heitor-aba", id); } catch (e) {}
-    var hash = id === "fretes" ? "#fretes" : "#acompanhamento";
+    aba = abaValida(id) ? id : "acompanhamento";
+    try { sessionStorage.setItem("hgi-heitor-aba", aba); } catch (e) {}
+    var hash = "#" + aba;
     if (location.hash !== hash) {
       try { history.replaceState(null, "", location.pathname + location.search + hash); } catch (e) { location.hash = hash; }
     }
   }
   function mostrarAba(id) {
+    if (!abaValida(id)) id = "acompanhamento";
     gravarAba(id);
     document.body.classList.toggle("hz-aba-fretes", id === "fretes");
-    if (appDash) appDash.hidden = id === "fretes";
-    app.hidden = id !== "fretes";
     if (nav) {
       nav.querySelectorAll("[data-hz-aba]").forEach(function (b) {
-        b.setAttribute("aria-selected", b.getAttribute("data-hz-aba") === id ? "true" : "false");
+        var bid = b.getAttribute("data-hz-aba");
+        var ativo = bid === id;
+        b.setAttribute("aria-selected", ativo ? "true" : "false");
+        var alvo = b.getAttribute("aria-controls");
+        if (alvo) {
+          var painel = document.getElementById(alvo);
+          if (painel) painel.hidden = !ativo;
+        }
       });
+    } else {
+      if (appDash) appDash.hidden = id !== "acompanhamento";
+      app.hidden = id !== "fretes";
     }
     if (id === "fretes") pintar();
+    try { document.dispatchEvent(new CustomEvent("hgi-heitor-aba", { detail: id })); } catch (e) {}
   }
 
   function quem() {
@@ -698,7 +710,7 @@
   }
   window.addEventListener("hashchange", function () {
     var h = (location.hash || "").replace("#", "");
-    if (h === "fretes" || h === "acompanhamento") mostrarAba(h);
+    if (abaValida(h)) mostrarAba(h);
   });
 
   HGI.aoEntrar(function (s) {

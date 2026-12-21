@@ -1,0 +1,157 @@
+/* Abas Copo Anual 2027, Copos Mensais e Prateleira & KPIs 2027 — Grupo HGI
+   Cores HGI: preto (#0f0f10), branco (#f5f5f5) e laranja (#E87731). */
+
+#app-copo-anual[hidden],
+#app-copos-mensais[hidden],
+#app-prateleira[hidden]{display:none!important}
+
+.c27-wrap{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* Cabeçalho interno da aba + selo uso interno · diretoria */
+.c27-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--hz-card);border:1px solid var(--hz-linha);border-left:5px solid var(--hz-lar);border-radius:12px;padding:12px 16px}
+.c27-top-tit{display:flex;flex-direction:column;gap:3px;min-width:0}
+.c27-top-tit h2{margin:0;font-size:20px;font-weight:800;color:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.c27-top-tit p{margin:0;font-size:13px;color:var(--hz-mudo)}
+.c27-selo{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:rgba(232,119,49,.16);color:var(--hz-lar2);border:1px solid rgba(232,119,49,.45)}
+.c27-controles{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.c27-ano-btns{display:inline-flex;background:#0f0f10;border:1px solid var(--hz-linha);border-radius:9px;padding:3px;gap:3px}
+.c27-ano-btns button{font:inherit;font-size:13px;font-weight:800;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:var(--hz-mudo);cursor:pointer}
+.c27-ano-btns button.ativo{background:var(--hz-lar);color:#111}
+.c27-link-btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:8px;background:var(--hz-card2);color:#fff;border:1px solid var(--hz-linha);text-decoration:none;cursor:pointer}
+.c27-link-btn:hover{border-color:var(--hz-lar);color:var(--hz-lar2)}
+
+/* Avisos */
+.c27-alerta{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.45}
+.c27-alerta.warn{background:rgba(232,119,49,.14);border:1px solid rgba(232,119,49,.5);color:#ffd5b8}
+.c27-alerta.danger{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fecaca}
+.c27-alerta.info{background:rgba(255,255,255,.05);border:1px solid var(--hz-linha);color:var(--hz-mudo)}
+.c27-alerta b{color:#fff}
+
+/* 4 Copos (Anual e Detalhe Mensal) */
+.c27-copos4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.c27-copo-card{background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;min-width:0}
+.c27-copo-card.destaque{border-color:rgba(232,119,49,.6);box-shadow:0 0 0 1px rgba(232,119,49,.18)}
+.c27-copo-tag{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--hz-mudo)}
+.c27-copo-card.destaque .c27-copo-tag{color:var(--hz-lar2)}
+.c27-copo-svg{width:84px;height:112px;display:block}
+.c27-copo-val{font-size:clamp(18px,1.8vw,24px);font-weight:800;color:#fff;line-height:1.1}
+.c27-copo-val.vazio{font-size:15px;color:var(--hz-mudo);font-weight:700}
+.c27-copo-pct{font-size:13px;font-weight:800;color:var(--hz-lar2)}
+.c27-copo-sub{font-size:12px;color:var(--hz-mudo);line-height:1.35}
+
+/* Cards / Blocos */
+.c27-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px}
+.c27-card{background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:14px;padding:16px;min-width:0}
+.c27-card-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.c27-card-hd h3{margin:0;font-size:15px;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:.4px}
+.c27-card-hd small{font-size:12px;color:var(--hz-mudo)}
+
+/* Barras de Pulverização por Construtora */
+.c27-pulv-lista{display:flex;flex-direction:column;gap:9px}
+.c27-pulv-item{display:flex;flex-direction:column;gap:4px}
+.c27-pulv-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
+.c27-pulv-nome{font-weight:800;color:#fff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.c27-pulv-nums{color:var(--hz-mudo);font-size:12px;white-space:nowrap}
+.c27-pulv-nums b{color:#fff;font-size:13px}
+.c27-bar-bg{height:8px;background:#0f0f10;border-radius:999px;overflow:hidden;border:1px solid #26262b}
+.c27-bar-fill{height:100%;background:linear-gradient(90deg,var(--hz-lar),var(--hz-lar2));border-radius:999px}
+.c27-bar-fill.risco{background:linear-gradient(90deg,#ef4444,#f97316)}
+.c27-pill{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;padding:2px 7px;border-radius:999px}
+.c27-pill.risco{background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
+.c27-pill.ok{background:rgba(34,197,94,.18);color:#86efac;border:1px solid rgba(34,197,94,.4)}
+.c27-pill.lar{background:rgba(232,119,49,.2);color:var(--hz-lar2);border:1px solid rgba(232,119,49,.45)}
+.c27-pill.mudo{background:rgba(255,255,255,.07);color:var(--hz-mudo);border:1px solid var(--hz-linha)}
+
+/* Tabelas limpas */
+.c27-tab-wrap{overflow-x:auto;border:1px solid var(--hz-linha);border-radius:10px}
+.c27-tab{width:100%;border-collapse:collapse;font-size:13px}
+.c27-tab th,.c27-tab td{padding:8px 10px;border-bottom:1px solid #25252b;text-align:left;vertical-align:middle}
+.c27-tab th{background:#111114;color:var(--hz-mudo);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+.c27-tab tbody tr:hover{background:rgba(255,255,255,.03)}
+.c27-tab tbody tr:last-child td{border-bottom:0}
+.c27-tab .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.c27-tab .obra-nome{font-weight:700;color:#fff}
+
+/* Gráfico Evolução no Tempo */
+.c27-serie-btns{display:flex;flex-wrap:wrap;gap:6px}
+.c27-serie-btns button{font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--hz-linha);background:var(--hz-card2);color:var(--hz-mudo);cursor:pointer}
+.c27-serie-btns button.ativo{background:var(--hz-lar);color:#111;border-color:var(--hz-lar)}
+.c27-chart-box{width:100%;overflow-x:auto}
+.c27-chart-svg{width:100%;min-width:540px;height:210px;display:block}
+
+/* Faixa de Metas 2027 */
+.c27-metas5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+.c27-meta-mini{background:#111114;border:1px solid var(--hz-linha);border-top:3px solid var(--hz-lar);border-radius:10px;padding:10px 12px}
+.c27-meta-mini span{display:block;font-size:11px;text-transform:uppercase;color:var(--hz-mudo);font-weight:700}
+.c27-meta-mini b{display:block;font-size:16px;color:#fff;margin-top:4px}
+.c27-meta-mini small{display:block;font-size:11px;color:var(--hz-mudo);margin-top:2px}
+
+/* Filtros Aba 2 */
+.c27-filtros{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:12px;padding:12px 14px;align-items:end}
+.c27-filtros label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--hz-mudo);min-width:0}
+.c27-filtros select,.c27-filtros input{font:inherit;font-size:13px;font-weight:600;padding:7px 9px;border-radius:8px;border:1px solid var(--hz-linha);background:#0f0f10;color:#fff;min-width:0}
+.c27-filtros select:focus,.c27-filtros input:focus{outline:none;border-color:var(--hz-lar)}
+
+/* Grade 12 Copinhos Mensais */
+.c27-meses12{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.c27-mes-btn{font:inherit;background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:#fff;transition:border-color .15s,transform .15s}
+.c27-mes-btn:hover{border-color:var(--hz-lar);transform:translateY(-1px)}
+.c27-mes-btn.ativo{border-color:var(--hz-lar);background:linear-gradient(180deg,rgba(232,119,49,.16),var(--hz-card));box-shadow:0 0 0 1px var(--hz-lar)}
+.c27-mes-btn .m-sigla{font-size:12px;font-weight:800;letter-spacing:.6px;color:var(--hz-mudo)}
+.c27-mes-btn.ativo .m-sigla{color:var(--hz-lar2)}
+.c27-mes-svg{width:46px;height:62px;display:block}
+.c27-mes-btn .m-val{font-size:13px;font-weight:800;color:#fff}
+.c27-mes-btn .m-sub{font-size:11px;color:var(--hz-mudo)}
+
+/* Sprints S1-S4 */
+.c27-sprints4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.c27-sprint{background:#111114;border:1px solid var(--hz-linha);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:5px}
+.c27-sprint.final{border-color:rgba(232,119,49,.75);background:linear-gradient(180deg,rgba(232,119,49,.13),#111114)}
+.c27-sprint-hd{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.c27-sprint-hd b{font-size:13px;color:#fff}
+.c27-sprint .sp-val{font-size:18px;font-weight:800;color:#fff}
+.c27-sprint.final .sp-val{color:var(--hz-lar2)}
+.c27-sprint .sp-meta{font-size:12px;color:var(--hz-mudo)}
+
+/* Prateleira & Simulador (Aba 3) */
+.c27-cobertura{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.c27-cob-box{background:#111114;border:1px solid var(--hz-linha);border-radius:12px;padding:12px 14px}
+.c27-cob-box.alerta{border-color:rgba(239,68,68,.6);background:rgba(239,68,68,.08)}
+.c27-cob-box.ok{border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.07)}
+.c27-cob-box span{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--hz-mudo)}
+.c27-cob-box b{display:block;font-size:22px;font-weight:800;color:#fff;margin:4px 0 2px}
+.c27-cob-box small{font-size:12px;color:var(--hz-mudo)}
+
+.c27-sim-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111114;border:1px dashed rgba(232,119,49,.6);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px}
+.c27-sim-nums{display:flex;flex-wrap:wrap;gap:14px}
+.c27-sim-nums span b{color:var(--hz-lar2)}
+
+/* 5 KPIs Estratégicos */
+.c27-kpis5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.c27-kpi{background:var(--hz-card);border:1px solid var(--hz-linha);border-top:4px solid var(--hz-lar);border-radius:12px;padding:13px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.c27-kpi-eixo{font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--hz-lar2)}
+.c27-kpi-tit{font-size:14px;font-weight:800;color:#fff;margin:0}
+.c27-kpi-val{font-size:20px;font-weight:800;color:#fff}
+.c27-kpi-val.sem{font-size:14px;color:var(--hz-mudo);font-weight:700}
+.c27-kpi-meta{font-size:12px;color:#d4d4d8}
+.c27-kpi-freq{font-size:11px;color:var(--hz-mudo);margin-top:auto;padding-top:6px;border-top:1px solid #25252b}
+
+.c27-dre-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.c27-dre-item{background:#111114;border:1px solid var(--hz-linha);border-radius:9px;padding:9px 11px;font-size:12px}
+.c27-dre-item b{display:block;color:#fff;margin-bottom:2px}
+.c27-dre-item span{color:var(--hz-mudo)}
+
+.c27-vazio{padding:16px;text-align:center;color:var(--hz-mudo);font-size:13px}
+
+@media (max-width: 1120px){
+  .c27-copos4,.c27-sprints4,.c27-cobertura{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c27-kpis5,.c27-metas5{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c27-meses12{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .c27-filtros{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .c27-grid2{grid-template-columns:1fr}
+}
+@media (max-width: 640px){
+  .c27-copos4,.c27-sprints4,.c27-cobertura,.c27-kpis5,.c27-metas5,.c27-dre-list{grid-template-columns:1fr}
+  .c27-meses12{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .c27-filtros{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

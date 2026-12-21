@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/modulos.css?v=20261211-0905">
 <link rel="stylesheet" href="css/heitor.css?v=20261211-0905">
 <link rel="stylesheet" href="css/heitor-fretes.css?v=20261211-0905">
+<link rel="stylesheet" href="css/heitor-copinhos-2027.css?v=20261221-1015">
 </head>
 <body class="pagina heitor">
 <div id="hgi-gate" role="dialog" aria-modal="true" aria-labelledby="hgi-gate-titulo">
@@ -41,9 +42,15 @@
   <nav id="hz-modabas" class="hz-modabas" hidden role="tablist" aria-label="Áreas do Heitor">
     <button type="button" role="tab" id="hz-aba-acompanhamento" data-hz-aba="acompanhamento" aria-controls="app" aria-selected="true">Acompanhamento</button>
     <button type="button" role="tab" id="hz-aba-fretes" data-hz-aba="fretes" aria-controls="app-fretes" aria-selected="false">Fretes</button>
+    <button type="button" role="tab" id="hz-aba-copo-anual" data-hz-aba="copo-anual" aria-controls="app-copo-anual" aria-selected="false">Copo Anual 2027</button>
+    <button type="button" role="tab" id="hz-aba-copos-mensais" data-hz-aba="copos-mensais" aria-controls="app-copos-mensais" aria-selected="false">Copos Mensais</button>
+    <button type="button" role="tab" id="hz-aba-prateleira" data-hz-aba="prateleira" aria-controls="app-prateleira" aria-selected="false">Prateleira &amp; KPIs 2027</button>
   </nav>
   <main id="app" role="tabpanel" aria-labelledby="hz-aba-acompanhamento"></main>
   <section id="app-fretes" hidden role="tabpanel" aria-labelledby="hz-aba-fretes"></section>
+  <section id="app-copo-anual" hidden role="tabpanel" aria-labelledby="hz-aba-copo-anual"></section>
+  <section id="app-copos-mensais" hidden role="tabpanel" aria-labelledby="hz-aba-copos-mensais"></section>
+  <section id="app-prateleira" hidden role="tabpanel" aria-labelledby="hz-aba-prateleira"></section>
   <footer class="rodape hz-rodape">Grupo HGI · uso interno · dados da Agenda de Entregas em tempo real</footer>
 </div>
 <script src="js/firebase-config.js?v=20261211-0905"></script>
@@ -53,6 +60,8 @@
 <script src="js/kits-resumo.js?v=20261211-0905"></script>
 <script src="js/heitor-fretes-calc.js?v=20261211-0905"></script>
 <script src="js/heitor.js?v=20261211-0905"></script>
-<script src="js/heitor-fretes.js?v=20261211-0905"></script>
+<script src="js/heitor-fretes.js?v=20261221-1015"></script>
+<script src="js/heitor-copinhos-calc.js?v=20261221-1015"></script>
+<script src="js/heitor-copinhos-2027.js?v=20261221-1015"></script>
 </body>
 </html>
