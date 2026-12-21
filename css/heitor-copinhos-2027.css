@@ -1,157 +1,208 @@
-/* Abas Copo Anual 2027, Copos Mensais e Prateleira & KPIs 2027 — Grupo HGI
-   Cores HGI: preto (#0f0f10), branco (#f5f5f5) e laranja (#E87731). */
+/* Cockpit Visual 2027 — Teoria dos Copinhos · Grupo HGI
+   Cores HGI: grafite/preto (#0f1115 / #161920), branco (#f8fafc) e laranja (#E87731)
+   Semáforo dos copos: Verde >=80% (#16A34A) · Laranja 25-79% (#E87731) · Vermelho <25% (#DC2626) · Cinza sem dado */
 
 #app-copo-anual[hidden],
 #app-copos-mensais[hidden],
 #app-prateleira[hidden]{display:none!important}
 
-.c27-wrap{display:flex;flex-direction:column;gap:14px;min-width:0}
+.c27-wrap{display:flex;flex-direction:column;gap:16px;min-width:0}
 
-/* Cabeçalho interno da aba + selo uso interno · diretoria */
-.c27-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--hz-card);border:1px solid var(--hz-linha);border-left:5px solid var(--hz-lar);border-radius:12px;padding:12px 16px}
-.c27-top-tit{display:flex;flex-direction:column;gap:3px;min-width:0}
-.c27-top-tit h2{margin:0;font-size:20px;font-weight:800;color:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.c27-top-tit p{margin:0;font-size:13px;color:var(--hz-mudo)}
-.c27-selo{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:rgba(232,119,49,.16);color:var(--hz-lar2);border:1px solid rgba(232,119,49,.45)}
+/* Barra superior limpa */
+.c27-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#15181f;border:1px solid #262b36;border-left:6px solid #E87731;border-radius:14px;padding:12px 18px}
+.c27-top-tit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.c27-top-tit h2{margin:0;font-size:22px;font-weight:900;color:#fff;letter-spacing:-.2px}
+.c27-selo{display:inline-flex;align-items:center;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:rgba(232,119,49,.16);color:#ff9b54;border:1px solid rgba(232,119,49,.45)}
+.c27-meta-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#cbd5e1;background:#0e1015;border:1px solid #262b36;padding:5px 11px;border-radius:999px;font-variant-numeric:tabular-nums}
+.c27-meta-pill b{color:#ff9b54}
 .c27-controles{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.c27-ano-btns{display:inline-flex;background:#0f0f10;border:1px solid var(--hz-linha);border-radius:9px;padding:3px;gap:3px}
-.c27-ano-btns button{font:inherit;font-size:13px;font-weight:800;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:var(--hz-mudo);cursor:pointer}
-.c27-ano-btns button.ativo{background:var(--hz-lar);color:#111}
-.c27-link-btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:8px;background:var(--hz-card2);color:#fff;border:1px solid var(--hz-linha);text-decoration:none;cursor:pointer}
-.c27-link-btn:hover{border-color:var(--hz-lar);color:var(--hz-lar2)}
+.c27-ano-btns{display:inline-flex;background:#0c0e12;border:1px solid #2b313e;border-radius:10px;padding:3px;gap:3px}
+.c27-ano-btns button{font:inherit;font-size:13px;font-weight:800;padding:7px 14px;border:0;border-radius:7px;background:transparent;color:#94a3b8;cursor:pointer;transition:background .15s,color .15s}
+.c27-ano-btns button.ativo{background:#E87731;color:#111}
+.c27-link-btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:800;padding:8px 13px;border-radius:9px;background:#1e222d;color:#fff;border:1px solid #303746;text-decoration:none;cursor:pointer}
+.c27-link-btn:hover{border-color:#E87731;color:#ff9b54}
 
-/* Avisos */
-.c27-alerta{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.45}
-.c27-alerta.warn{background:rgba(232,119,49,.14);border:1px solid rgba(232,119,49,.5);color:#ffd5b8}
-.c27-alerta.danger{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fecaca}
-.c27-alerta.info{background:rgba(255,255,255,.05);border:1px solid var(--hz-linha);color:var(--hz-mudo)}
-.c27-alerta b{color:#fff}
+/* Animação suave da onda no líquido */
+@keyframes c27-wave-slide{
+  0%{transform:translateX(0)}
+  100%{transform:translateX(-60px)}
+}
+.c27-wave{animation:c27-wave-slide 3.8s linear infinite}
+@media (prefers-reduced-motion: reduce){
+  .c27-wave{animation:none}
+}
 
-/* 4 Copos (Anual e Detalhe Mensal) */
+/* Badges semânticas */
+.c27-pill{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.c27-pill.verde{background:rgba(22,163,74,.18);color:#4ade80;border:1px solid rgba(22,163,74,.45)}
+.c27-pill.laranja{background:rgba(232,119,49,.2);color:#ff9b54;border:1px solid rgba(232,119,49,.5)}
+.c27-pill.vermelho{background:rgba(220,38,38,.2);color:#f87171;border:1px solid rgba(220,38,38,.55)}
+.c27-pill.cinza{background:rgba(148,163,184,.12);color:#94a3b8;border:1px solid #334155}
+
+/* Cards de Cockpit */
+.c27-card{background:#15181f;border:1px solid #262b36;border-radius:16px;padding:18px;min-width:0}
+.c27-card-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.c27-card-hd h3{margin:0;font-size:14px;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:.6px}
+.c27-card-hd small{font-size:12px;color:#94a3b8;font-weight:600}
+
+/* HERO ABA 1: Copão Anual + 4 Copos */
+.c27-hero-anual{display:grid;grid-template-columns:minmax(250px,310px) minmax(0,1fr);gap:16px;align-items:stretch}
+.c27-copao-box{background:radial-gradient(circle at 50% 0%,rgba(232,119,49,.14),#15181f 68%);border:1px solid rgba(232,119,49,.5);border-radius:18px;padding:18px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px}
+.c27-copao-tag{font-size:11px;font-weight:900;letter-spacing:.8px;text-transform:uppercase;color:#ff9b54}
+.c27-copao-pct{font-size:38px;font-weight:900;color:#fff;line-height:1;font-variant-numeric:tabular-nums;margin-top:2px}
+.c27-copao-val{font-size:19px;font-weight:800;color:#ff9b54;font-variant-numeric:tabular-nums}
+.c27-copao-sub{font-size:12px;color:#94a3b8;font-weight:600}
+
+/* Grade de 4 Copos Grandes */
 .c27-copos4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.c27-copo-card{background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;min-width:0}
-.c27-copo-card.destaque{border-color:rgba(232,119,49,.6);box-shadow:0 0 0 1px rgba(232,119,49,.18)}
-.c27-copo-tag{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--hz-mudo)}
-.c27-copo-card.destaque .c27-copo-tag{color:var(--hz-lar2)}
-.c27-copo-svg{width:84px;height:112px;display:block}
-.c27-copo-val{font-size:clamp(18px,1.8vw,24px);font-weight:800;color:#fff;line-height:1.1}
-.c27-copo-val.vazio{font-size:15px;color:var(--hz-mudo);font-weight:700}
-.c27-copo-pct{font-size:13px;font-weight:800;color:var(--hz-lar2)}
-.c27-copo-sub{font-size:12px;color:var(--hz-mudo);line-height:1.35}
+.c27-copo-card{background:#15181f;border:1px solid #262b36;border-radius:16px;padding:16px 12px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;gap:6px;min-width:0;transition:border-color .15s,transform .15s}
+.c27-copo-card.st-verde{border-top:4px solid #16A34A}
+.c27-copo-card.st-laranja{border-top:4px solid #E87731}
+.c27-copo-card.st-vermelho{border-top:4px solid #DC2626}
+.c27-copo-card.st-cinza{border-top:4px solid #475569}
+.c27-copo-tag{font-size:11px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;color:#cbd5e1}
+.c27-copo-pct{font-size:28px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.c27-copo-pct.verde{color:#4ade80}
+.c27-copo-pct.laranja{color:#ff9b54}
+.c27-copo-pct.vermelho{color:#f87171}
+.c27-copo-pct.cinza{color:#64748b;font-size:16px;padding:6px 0}
+.c27-copo-val{font-size:16px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.c27-copo-sub{font-size:11px;color:#94a3b8;font-weight:600}
 
-/* Cards / Blocos */
-.c27-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px}
-.c27-card{background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:14px;padding:16px;min-width:0}
-.c27-card-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.c27-card-hd h3{margin:0;font-size:15px;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:.4px}
-.c27-card-hd small{font-size:12px;color:var(--hz-mudo)}
+/* Tamanhos dos SVGs de Copo */
+.c27-svg-hero{width:176px;height:218px;display:block}
+.c27-svg-grande{width:112px;height:142px;display:block}
+.c27-svg-kpi{width:96px;height:122px;display:block}
+.c27-svg-mini{width:60px;height:80px;display:block}
 
-/* Barras de Pulverização por Construtora */
-.c27-pulv-lista{display:flex;flex-direction:column;gap:9px}
-.c27-pulv-item{display:flex;flex-direction:column;gap:4px}
-.c27-pulv-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
-.c27-pulv-nome{font-weight:800;color:#fff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.c27-pulv-nums{color:var(--hz-mudo);font-size:12px;white-space:nowrap}
-.c27-pulv-nums b{color:#fff;font-size:13px}
-.c27-bar-bg{height:8px;background:#0f0f10;border-radius:999px;overflow:hidden;border:1px solid #26262b}
-.c27-bar-fill{height:100%;background:linear-gradient(90deg,var(--hz-lar),var(--hz-lar2));border-radius:999px}
-.c27-bar-fill.risco{background:linear-gradient(90deg,#ef4444,#f97316)}
-.c27-pill{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;padding:2px 7px;border-radius:999px}
-.c27-pill.risco{background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
-.c27-pill.ok{background:rgba(34,197,94,.18);color:#86efac;border:1px solid rgba(34,197,94,.4)}
-.c27-pill.lar{background:rgba(232,119,49,.2);color:var(--hz-lar2);border:1px solid rgba(232,119,49,.45)}
-.c27-pill.mudo{background:rgba(255,255,255,.07);color:var(--hz-mudo);border:1px solid var(--hz-linha)}
+/* Grid 2 colunas (Donut + Evolução) */
+.c27-grid2{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr);gap:16px}
 
-/* Tabelas limpas */
-.c27-tab-wrap{overflow-x:auto;border:1px solid var(--hz-linha);border-radius:10px}
+/* Donut Pulverização */
+.c27-donut-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:center}
+.c27-donut-svg{width:190px;height:190px;display:block;margin:0 auto}
+.c27-legenda{display:flex;flex-direction:column;gap:8px}
+.c27-leg-item{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:5px 8px;border-radius:8px;background:#0f1218;border:1px solid #202530}
+.c27-leg-esq{display:flex;align-items:center;gap:8px;min-width:0}
+.c27-leg-cor{width:11px;height:11px;border-radius:3px;flex-shrink:0}
+.c27-leg-nome{font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c27-leg-dir{display:flex;align-items:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.c27-leg-dir b{color:#fff;font-size:14px}
+.c27-leg-dir small{color:#94a3b8;font-size:12px}
+
+/* Gráfico Evolução */
+.c27-serie-btns{display:flex;flex-wrap:wrap;gap:6px}
+.c27-serie-btns button{font:inherit;font-size:12px;font-weight:800;padding:6px 12px;border-radius:8px;border:1px solid #2b313e;background:#0e1015;color:#94a3b8;cursor:pointer}
+.c27-serie-btns button.ativo{background:#E87731;color:#111;border-color:#E87731}
+.c27-chart-box{width:100%;overflow-x:auto}
+.c27-chart-svg{width:100%;min-width:520px;height:230px;display:block}
+
+/* 5 Copos de Meta / KPIs (Aba 1 e Aba 3) */
+.c27-copos5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+
+/* Filtros Aba 2 */
+.c27-filtros{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:#15181f;border:1px solid #262b36;border-radius:14px;padding:12px 14px;align-items:end}
+.c27-filtros label{display:flex;flex-direction:column;gap:4px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#94a3b8;min-width:0}
+.c27-filtros select,.c27-filtros input{font:inherit;font-size:13px;font-weight:700;padding:7px 9px;border-radius:8px;border:1px solid #2b313e;background:#0c0e12;color:#fff;min-width:0}
+.c27-filtros select:focus,.c27-filtros input:focus{outline:none;border-color:#E87731}
+
+/* Grade 12 Copinhos Mensais (6x2) */
+.c27-meses12{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.c27-mes-btn{font:inherit;background:#15181f;border:1px solid #262b36;border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#fff;transition:border-color .15s,transform .15s,box-shadow .15s}
+.c27-mes-btn:hover{border-color:#E87731;transform:translateY(-2px)}
+.c27-mes-btn.ativo{border-color:#E87731;background:radial-gradient(circle at 50% 0%,rgba(232,119,49,.22),#15181f 75%);box-shadow:0 0 0 1px #E87731,0 6px 20px rgba(232,119,49,.18)}
+.c27-mes-btn .m-sigla{font-size:12px;font-weight:900;letter-spacing:.7px;color:#94a3b8}
+.c27-mes-btn.ativo .m-sigla{color:#ff9b54}
+.c27-mes-btn .m-pct{font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.c27-mes-btn .m-val{font-size:13px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.c27-mes-btn .m-sub{font-size:11px;color:#94a3b8;font-weight:600}
+
+/* Sprints S1-S4 Visuais */
+.c27-sprints4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.c27-sprint{background:#0f1218;border:1px solid #262b36;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.c27-sprint.final{border:1px solid rgba(232,119,49,.8);background:linear-gradient(180deg,rgba(232,119,49,.16),#0f1218 85%)}
+.c27-sprint-hd{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.c27-sprint-hd b{font-size:13px;color:#fff;font-weight:900}
+.c27-sprint .sp-val{font-size:22px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
+.c27-sprint.final .sp-val{color:#ff9b54}
+.c27-sp-bar{height:10px;background:#1e222d;border-radius:999px;overflow:hidden}
+.c27-sp-fill{height:100%;border-radius:999px}
+.c27-sprint .sp-meta{display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;font-weight:600}
+
+/* HERO ABA 3: Copo da Prateleira + Velocímetro 30 dias */
+.c27-prat-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.c27-gauge-card{background:#15181f;border:1px solid #262b36;border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px}
+.c27-gauge-card.critico{border-color:rgba(220,38,38,.65);background:radial-gradient(circle at 50% 0%,rgba(220,38,38,.14),#15181f 70%)}
+.c27-gauge-card.ok{border-color:rgba(22,163,74,.55);background:radial-gradient(circle at 50% 0%,rgba(22,163,74,.12),#15181f 70%)}
+.c27-gauge-svg{width:230px;height:132px;display:block}
+.c27-gauge-num{font-size:32px;font-weight:900;color:#fff;line-height:1;font-variant-numeric:tabular-nums}
+.c27-gauge-sub{font-size:12px;color:#94a3b8;font-weight:700}
+
+/* Estante Visual da Prateleira */
+.c27-sim-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#0e1015;border:1px solid rgba(232,119,49,.55);border-radius:12px;padding:10px 16px;margin-bottom:14px}
+.c27-sim-nums{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.c27-sim-nums b{color:#ff9b54;font-size:16px}
+.c27-estante{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.c27-pr-card{background:#0f1218;border:1px solid #262b36;border-left:4px solid #E87731;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;transition:border-color .15s,background .15s}
+.c27-pr-card.puxada{border-color:#16A34A;border-left-color:#16A34A;background:rgba(22,163,74,.09)}
+.c27-pr-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.c27-pr-cons{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:#ff9b54}
+.c27-pr-nome{font-size:15px;font-weight:800;color:#fff;line-height:1.2}
+.c27-pr-nums{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums}
+.c27-pr-nums b{font-size:18px;font-weight:900;color:#fff}
+.c27-pr-nums span{font-size:13px;font-weight:800;color:#cbd5e1}
+.c27-pr-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid #1e232e}
+.c27-puxar-btn{font:inherit;font-size:12px;font-weight:800;padding:5px 12px;border-radius:8px;border:1px solid #E87731;background:transparent;color:#ff9b54;cursor:pointer}
+.c27-puxar-btn.ativo{background:#16A34A;border-color:#16A34A;color:#fff}
+
+/* Barras por Padrão + Cascata DRE */
+.c27-pad-lista{display:flex;flex-direction:column;gap:10px}
+.c27-pad-row{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:10px;align-items:center;font-size:13px}
+.c27-pad-nome{font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c27-pad-bar{height:14px;background:#0c0e12;border-radius:999px;overflow:hidden;border:1px solid #262b36}
+.c27-pad-fill{height:100%;background:linear-gradient(90deg,#E87731,#ff9b54);border-radius:999px}
+.c27-pad-val{text-align:right;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.c27-dre-fluxo{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.c27-dre-step{background:#0f1218;border:1px solid #262b36;border-top:3px solid #E87731;border-radius:10px;padding:10px 8px;text-align:center}
+.c27-dre-step.res{border-top-color:#16A34A;background:rgba(22,163,74,.08)}
+.c27-dre-step span{display:block;font-size:10px;font-weight:900;text-transform:uppercase;color:#94a3b8}
+.c27-dre-step b{display:block;font-size:13px;font-weight:800;color:#fff;margin-top:4px}
+
+/* Copinho de Mercadoria Cards */
+.c27-merc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.c27-merc-card{background:#0f1218;border:1px solid #262b36;border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:5px}
+.c27-merc-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.c27-merc-top b{font-size:14px;color:#fff}
+.c27-merc-sub{font-size:12px;color:#94a3b8;font-weight:600}
+
+/* Tabelas detalhadas RECOLHIDAS em <details> */
+.c27-det{background:#15181f;border:1px solid #262b36;border-radius:14px;overflow:hidden}
+.c27-det summary{cursor:pointer;padding:12px 16px;font-size:13px;font-weight:800;color:#cbd5e1;list-style:none;display:flex;align-items:center;justify-content:space-between}
+.c27-det summary::-webkit-details-marker{display:none}
+.c27-det summary::before{content:"▸ ";color:#E87731;margin-right:6px}
+.c27-det[open] summary::before{content:"▾ "}
+.c27-det-body{padding:0 14px 14px}
+.c27-tab-wrap{overflow-x:auto;border:1px solid #262b36;border-radius:10px}
 .c27-tab{width:100%;border-collapse:collapse;font-size:13px}
-.c27-tab th,.c27-tab td{padding:8px 10px;border-bottom:1px solid #25252b;text-align:left;vertical-align:middle}
-.c27-tab th{background:#111114;color:var(--hz-mudo);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
-.c27-tab tbody tr:hover{background:rgba(255,255,255,.03)}
-.c27-tab tbody tr:last-child td{border-bottom:0}
+.c27-tab th,.c27-tab td{padding:8px 10px;border-bottom:1px solid #222733;text-align:left;vertical-align:middle}
+.c27-tab th{background:#0e1015;color:#94a3b8;font-size:11px;font-weight:800;text-transform:uppercase;white-space:nowrap}
 .c27-tab .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .c27-tab .obra-nome{font-weight:700;color:#fff}
 
-/* Gráfico Evolução no Tempo */
-.c27-serie-btns{display:flex;flex-wrap:wrap;gap:6px}
-.c27-serie-btns button{font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--hz-linha);background:var(--hz-card2);color:var(--hz-mudo);cursor:pointer}
-.c27-serie-btns button.ativo{background:var(--hz-lar);color:#111;border-color:var(--hz-lar)}
-.c27-chart-box{width:100%;overflow-x:auto}
-.c27-chart-svg{width:100%;min-width:540px;height:210px;display:block}
+.c27-vazio{padding:18px;text-align:center;color:#94a3b8;font-size:13px;font-weight:600}
 
-/* Faixa de Metas 2027 */
-.c27-metas5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
-.c27-meta-mini{background:#111114;border:1px solid var(--hz-linha);border-top:3px solid var(--hz-lar);border-radius:10px;padding:10px 12px}
-.c27-meta-mini span{display:block;font-size:11px;text-transform:uppercase;color:var(--hz-mudo);font-weight:700}
-.c27-meta-mini b{display:block;font-size:16px;color:#fff;margin-top:4px}
-.c27-meta-mini small{display:block;font-size:11px;color:var(--hz-mudo);margin-top:2px}
-
-/* Filtros Aba 2 */
-.c27-filtros{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:12px;padding:12px 14px;align-items:end}
-.c27-filtros label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--hz-mudo);min-width:0}
-.c27-filtros select,.c27-filtros input{font:inherit;font-size:13px;font-weight:600;padding:7px 9px;border-radius:8px;border:1px solid var(--hz-linha);background:#0f0f10;color:#fff;min-width:0}
-.c27-filtros select:focus,.c27-filtros input:focus{outline:none;border-color:var(--hz-lar)}
-
-/* Grade 12 Copinhos Mensais */
-.c27-meses12{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.c27-mes-btn{font:inherit;background:var(--hz-card);border:1px solid var(--hz-linha);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:#fff;transition:border-color .15s,transform .15s}
-.c27-mes-btn:hover{border-color:var(--hz-lar);transform:translateY(-1px)}
-.c27-mes-btn.ativo{border-color:var(--hz-lar);background:linear-gradient(180deg,rgba(232,119,49,.16),var(--hz-card));box-shadow:0 0 0 1px var(--hz-lar)}
-.c27-mes-btn .m-sigla{font-size:12px;font-weight:800;letter-spacing:.6px;color:var(--hz-mudo)}
-.c27-mes-btn.ativo .m-sigla{color:var(--hz-lar2)}
-.c27-mes-svg{width:46px;height:62px;display:block}
-.c27-mes-btn .m-val{font-size:13px;font-weight:800;color:#fff}
-.c27-mes-btn .m-sub{font-size:11px;color:var(--hz-mudo)}
-
-/* Sprints S1-S4 */
-.c27-sprints4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.c27-sprint{background:#111114;border:1px solid var(--hz-linha);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:5px}
-.c27-sprint.final{border-color:rgba(232,119,49,.75);background:linear-gradient(180deg,rgba(232,119,49,.13),#111114)}
-.c27-sprint-hd{display:flex;justify-content:space-between;align-items:center;gap:6px}
-.c27-sprint-hd b{font-size:13px;color:#fff}
-.c27-sprint .sp-val{font-size:18px;font-weight:800;color:#fff}
-.c27-sprint.final .sp-val{color:var(--hz-lar2)}
-.c27-sprint .sp-meta{font-size:12px;color:var(--hz-mudo)}
-
-/* Prateleira & Simulador (Aba 3) */
-.c27-cobertura{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.c27-cob-box{background:#111114;border:1px solid var(--hz-linha);border-radius:12px;padding:12px 14px}
-.c27-cob-box.alerta{border-color:rgba(239,68,68,.6);background:rgba(239,68,68,.08)}
-.c27-cob-box.ok{border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.07)}
-.c27-cob-box span{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--hz-mudo)}
-.c27-cob-box b{display:block;font-size:22px;font-weight:800;color:#fff;margin:4px 0 2px}
-.c27-cob-box small{font-size:12px;color:var(--hz-mudo)}
-
-.c27-sim-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#111114;border:1px dashed rgba(232,119,49,.6);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px}
-.c27-sim-nums{display:flex;flex-wrap:wrap;gap:14px}
-.c27-sim-nums span b{color:var(--hz-lar2)}
-
-/* 5 KPIs Estratégicos */
-.c27-kpis5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.c27-kpi{background:var(--hz-card);border:1px solid var(--hz-linha);border-top:4px solid var(--hz-lar);border-radius:12px;padding:13px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.c27-kpi-eixo{font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--hz-lar2)}
-.c27-kpi-tit{font-size:14px;font-weight:800;color:#fff;margin:0}
-.c27-kpi-val{font-size:20px;font-weight:800;color:#fff}
-.c27-kpi-val.sem{font-size:14px;color:var(--hz-mudo);font-weight:700}
-.c27-kpi-meta{font-size:12px;color:#d4d4d8}
-.c27-kpi-freq{font-size:11px;color:var(--hz-mudo);margin-top:auto;padding-top:6px;border-top:1px solid #25252b}
-
-.c27-dre-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.c27-dre-item{background:#111114;border:1px solid var(--hz-linha);border-radius:9px;padding:9px 11px;font-size:12px}
-.c27-dre-item b{display:block;color:#fff;margin-bottom:2px}
-.c27-dre-item span{color:var(--hz-mudo)}
-
-.c27-vazio{padding:16px;text-align:center;color:var(--hz-mudo);font-size:13px}
-
-@media (max-width: 1120px){
-  .c27-copos4,.c27-sprints4,.c27-cobertura{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .c27-kpis5,.c27-metas5{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width: 1180px){
+  .c27-hero-anual,.c27-grid2,.c27-prat-hero{grid-template-columns:1fr}
+  .c27-copos4,.c27-sprints4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c27-copos5{grid-template-columns:repeat(3,minmax(0,1fr))}
   .c27-meses12{grid-template-columns:repeat(4,minmax(0,1fr))}
   .c27-filtros{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .c27-grid2{grid-template-columns:1fr}
+  .c27-estante{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media (max-width: 640px){
-  .c27-copos4,.c27-sprints4,.c27-cobertura,.c27-kpis5,.c27-metas5,.c27-dre-list{grid-template-columns:1fr}
+@media (max-width: 680px){
+  .c27-copos4,.c27-copos5,.c27-sprints4,.c27-estante,.c27-merc-grid,.c27-dre-fluxo,.c27-donut-wrap{grid-template-columns:1fr}
   .c27-meses12{grid-template-columns:repeat(3,minmax(0,1fr))}
   .c27-filtros{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c27-pad-row{grid-template-columns:110px minmax(0,1fr) 85px}
 }
